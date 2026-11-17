@@ -49,17 +49,15 @@ class SasukeBossTests(unittest.TestCase):
     def skills_of(self, template_id):
         return {attack.skill_id: attack.probability for attack in self.definition(template_id).attacks}
 
-    def test_phase_one_has_fifteen_thousand_attack_and_defence(self):
-        phase = self.definition(PHASE_ONE)
-        self.assertEqual((phase.attack, phase.defence), (15_000, 15_000))
+    def test_phase_two_attack_is_twenty_times_phase_one(self):
+        self.assertEqual(self.definition(PHASE_TWO).attack, self.definition(PHASE_ONE).attack * 20)
 
-    def test_phase_two_has_fifty_thousand_attack_and_defence(self):
-        phase = self.definition(PHASE_TWO)
-        self.assertEqual((phase.attack, phase.defence), (50_000, 50_000))
+    def test_phase_three_attack_is_ten_times_phase_two(self):
+        self.assertEqual(self.definition(PHASE_THREE).attack, self.definition(PHASE_TWO).attack * 10)
 
-    def test_phase_three_attack_and_defence_are_ten_times_phase_two(self):
-        phase = self.definition(PHASE_THREE)
-        self.assertEqual((phase.attack, phase.defence), (500_000, 500_000))
+    def test_the_phases_have_their_original_attack_and_defence(self):
+        stats = [(self.definition(phase).attack, self.definition(phase).defence) for phase in (PHASE_ONE, PHASE_TWO, PHASE_THREE)]
+        self.assertEqual(stats, [(100_000, 604), (2_000_000, 12_080), (20_000_000, 120_800)])
 
     def test_phase_one_uses_fire_and_lightning_class_skills(self):
         self.assertLessEqual({1001001, 1001002, 1001003, 3001001, 3001002, 3001003}, set(self.skills_of(PHASE_ONE)))
