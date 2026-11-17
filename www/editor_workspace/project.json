@@ -1,0 +1,4122 @@
+{
+  "schemaVersion": 1,
+  "revision": 83,
+  "updatedAt": "2026-08-12T10:21:07.338318+00:00",
+  "overrides": {
+    "maps": {
+      "100000000": {
+        "info": {
+          "bgm": "1",
+          "bgmSchedule": [
+            {
+              "start": "06:00",
+              "end": "08:00",
+              "track": "48"
+            },
+            {
+              "start": "14:00",
+              "end": "16:00",
+              "track": "49"
+            },
+            {
+              "start": "19:00",
+              "end": "21:00",
+              "track": "50"
+            }
+          ]
+        }
+      },
+      "464010000": {
+        "info": {
+          "bgm": "10"
+        }
+      },
+      "464020000": {
+        "info": {
+          "bgm": "11"
+        }
+      },
+      "464030000": {
+        "info": {
+          "bgm": "12"
+        }
+      },
+      "464040000": {
+        "info": {
+          "bgm": "13"
+        }
+      },
+      "464050000": {
+        "info": {
+          "bgm": "14,32"
+        }
+      },
+      "401000000": {
+        "info": {
+          "bgm": "15"
+        }
+      },
+      "409000000": {
+        "info": {
+          "bgm": "15"
+        }
+      },
+      "105040000": {
+        "info": {
+          "bgm": "14,32"
+        }
+      },
+      "105010000": {
+        "info": {
+          "bgm": "37"
+        }
+      },
+      "105020000": {
+        "info": {
+          "bgm": "37"
+        }
+      },
+      "105030000": {
+        "info": {
+          "bgm": "37"
+        }
+      },
+      "101010000": {
+        "info": {
+          "bgm": "16"
+        }
+      },
+      "108010000": {
+        "info": {
+          "bgm": "17,18"
+        }
+      },
+      "108020000": {
+        "info": {
+          "bgm": "17,18"
+        }
+      },
+      "108030000": {
+        "info": {
+          "bgm": "17,18"
+        }
+      },
+      "102030000": {
+        "info": {
+          "bgm": "21"
+        }
+      },
+      "103030000": {
+        "info": {
+          "bgm": "22"
+        }
+      },
+      "104040000": {
+        "info": {
+          "bgm": "23"
+        }
+      },
+      "106040000": {
+        "info": {
+          "bgm": "24"
+        }
+      },
+      "106010000": {
+        "info": {
+          "bgm": "38"
+        }
+      },
+      "106020000": {
+        "info": {
+          "bgm": "38"
+        }
+      },
+      "106030000": {
+        "info": {
+          "bgm": "38"
+        }
+      },
+      "107040000": {
+        "info": {
+          "bgm": "25,26"
+        }
+      },
+      "107010000": {
+        "info": {
+          "bgm": "39"
+        }
+      },
+      "107020000": {
+        "info": {
+          "bgm": "39"
+        }
+      },
+      "107030000": {
+        "info": {
+          "bgm": "39"
+        }
+      },
+      "109040000": {
+        "info": {
+          "bgm": "27,28"
+        }
+      },
+      "109010000": {
+        "info": {
+          "bgm": "41"
+        }
+      },
+      "109020000": {
+        "info": {
+          "bgm": "41"
+        }
+      },
+      "109030000": {
+        "info": {
+          "bgm": "42"
+        }
+      },
+      "110040000": {
+        "info": {
+          "bgm": "29"
+        }
+      },
+      "111010000": {
+        "info": {
+          "bgm": "46@99,47@1"
+        }
+      },
+      "111040000": {
+        "info": {
+          "bgm": "30"
+        }
+      },
+      "111020000": {
+        "info": {
+          "bgm": "43"
+        }
+      },
+      "111030000": {
+        "info": {
+          "bgm": "43"
+        }
+      },
+      "112040000": {
+        "info": {
+          "bgm": "31"
+        }
+      },
+      "112010000": {
+        "info": {
+          "bgm": "44,45"
+        }
+      },
+      "112020000": {
+        "info": {
+          "bgm": "44,45"
+        }
+      },
+      "112030000": {
+        "info": {
+          "bgm": "44,45"
+        }
+      },
+      "110010000": {
+        "info": {
+          "bgm": "33,40"
+        }
+      },
+      "110020000": {
+        "info": {
+          "bgm": "33,40"
+        }
+      },
+      "110030000": {
+        "info": {
+          "bgm": "33,40"
+        }
+      },
+      "104020000": {
+        "info": {
+          "bgm": "34,35"
+        }
+      },
+      "104030000": {
+        "info": {
+          "bgm": "34,35"
+        }
+      },
+      "400000900": {
+        "portal": {
+          "1": {
+            "pn": "west01",
+            "pt": 2,
+            "tm": 100000000,
+            "tn": "west01",
+            "x": 60,
+            "y": 968
+          }
+        }
+      }
+    },
+    "balance_rules": {
+      "monster_drops": {
+        "specialDrops": {
+          "1000001": [],
+          "2200019": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200020": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200021": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200022": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200023": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200024": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200025": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200026": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200027": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200028": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200029": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200030": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200031": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200032": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200033": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200034": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200035": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200036": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200037": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200038": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2200039": [
+            {
+              "itemId": 15009004,
+              "count": 3,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15009003,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 15029001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000122,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-pain-v1"
+            },
+            {
+              "itemId": 16000184,
+              "count": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-pain-v1"
+            }
+          ],
+          "2100022": [
+            {
+              "itemId": 15030010,
+              "count": 1,
+              "prob10000": 3000,
+              "bind": false,
+              "source": "designed-AS-scroll-v2"
+            }
+          ],
+          "2100023": [
+            {
+              "itemId": 15030011,
+              "count": 1,
+              "prob10000": 3000,
+              "bind": false,
+              "source": "designed-AS-scroll-v2"
+            }
+          ],
+          "5200017": [
+            {
+              "kind": "money",
+              "itemId": 0,
+              "count": 10000,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "kind": "money",
+              "itemId": 0,
+              "count": 10000,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "kind": "money",
+              "itemId": 0,
+              "count": 10000,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "kind": "money",
+              "itemId": 0,
+              "count": 10000,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "kind": "money",
+              "itemId": 0,
+              "count": 10000,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "kind": "money",
+              "itemId": 0,
+              "count": 10000,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "kind": "money",
+              "itemId": 0,
+              "count": 10000,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "kind": "money",
+              "itemId": 0,
+              "count": 10000,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 16000053,
+              "count": 7,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 11000277,
+              "count": 1,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 11000278,
+              "count": 1,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 11000279,
+              "count": 1,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 11000280,
+              "count": 1,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 11000281,
+              "count": 1,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 11000282,
+              "count": 1,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 11000162,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 11000160,
+              "count": 10,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            },
+            {
+              "itemId": 11000161,
+              "count": 5,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-naruto-trial-v2"
+            }
+          ],
+          "1000049": [
+            {
+              "itemId": 15022009,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022010,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022011,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022012,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "pool": "collection_card",
+              "count": 1,
+              "prob10000": 300,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            }
+          ],
+          "1000050": [
+            {
+              "itemId": 15022009,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022010,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022011,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022012,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "pool": "collection_card",
+              "count": 1,
+              "prob10000": 300,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            }
+          ],
+          "1000051": [
+            {
+              "itemId": 15022009,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022010,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022011,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022012,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "pool": "collection_card",
+              "count": 1,
+              "prob10000": 300,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            }
+          ],
+          "1000052": [
+            {
+              "itemId": 15022009,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022010,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022011,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022012,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "pool": "collection_card",
+              "count": 1,
+              "prob10000": 300,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            }
+          ],
+          "1000053": [
+            {
+              "itemId": 15022009,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022010,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022011,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022012,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "pool": "collection_card",
+              "count": 1,
+              "prob10000": 300,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            }
+          ],
+          "1000054": [
+            {
+              "itemId": 15022009,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022010,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022011,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15022012,
+              "count": 1,
+              "prob10000": 400,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "pool": "collection_card",
+              "count": 1,
+              "prob10000": 300,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            }
+          ],
+          "2100024": [
+            {
+              "itemId": 15030011,
+              "count": 1,
+              "prob10000": 3000,
+              "bind": false,
+              "source": "designed-tuzhiguo-v1"
+            }
+          ]
+        },
+        "spiritRatePerMillion": 200000,
+        "dropOverrides": {
+          "2200001": [
+            {
+              "itemId": 15031001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 15031002,
+              "count": 1,
+              "prob10000": 3000,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 15031003,
+              "count": 1,
+              "prob10000": 1000,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100000,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100001,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100002,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100003,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100004,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100005,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100006,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100007,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100008,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100009,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100010,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100011,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100012,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100013,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100014,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100015,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100016,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100017,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100018,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100019,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100020,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100021,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100022,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100023,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100024,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100025,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100026,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100027,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100028,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100029,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100030,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100031,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100032,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100033,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100034,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100035,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100036,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100037,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100038,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100039,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100040,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100041,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100042,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100043,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100044,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100045,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100046,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100047,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100048,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100049,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100050,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100051,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100052,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100053,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100054,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100055,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100056,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100057,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100058,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100059,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100060,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100061,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100062,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100063,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100064,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100065,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100066,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100067,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100068,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100069,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100070,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100071,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100072,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100073,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100074,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100075,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100076,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100077,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100078,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100079,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100080,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100081,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100082,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100083,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100084,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100085,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100086,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100087,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100088,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100089,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100090,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100091,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100092,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100093,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100094,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100095,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100096,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100097,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100098,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100099,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100100,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100101,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100102,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100103,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100104,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100105,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100106,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100107,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100108,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100109,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100110,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100111,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100112,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100113,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100114,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100115,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100116,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100117,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100118,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100119,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100120,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100121,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100122,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100123,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100124,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 16000016,
+              "count": 1,
+              "prob10000": 3600,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000018,
+              "count": 1,
+              "prob10000": 2400,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000019,
+              "count": 1,
+              "prob10000": 1800,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000015,
+              "count": 1,
+              "prob10000": 1800,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000033,
+              "count": 1,
+              "prob10000": 1200,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000035,
+              "count": 1,
+              "prob10000": 1200,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 15028002,
+              "count": 1,
+              "prob10000": 600,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 15028001,
+              "count": 1,
+              "prob10000": 600,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            }
+          ],
+          "2200055": [
+            {
+              "itemId": 15031001,
+              "count": 2,
+              "prob10000": 10000,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 15031002,
+              "count": 1,
+              "prob10000": 3000,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 15031003,
+              "count": 1,
+              "prob10000": 1000,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100000,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100001,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100002,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100003,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100004,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100005,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100006,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100007,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100008,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100009,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100010,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100011,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100012,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100013,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100014,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100015,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100016,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100017,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100018,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100019,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100020,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100021,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100022,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100023,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100024,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100025,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100026,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100027,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100028,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100029,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100030,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100031,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100032,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100033,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100034,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100035,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100036,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100037,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100038,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100039,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100040,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100041,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100042,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100043,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100044,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100045,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100046,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100047,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100048,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100049,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100050,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100051,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100052,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100053,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100054,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100055,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100056,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100057,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100058,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100059,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100060,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100061,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100062,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100063,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100064,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100065,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100066,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100067,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100068,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100069,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100070,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100071,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100072,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100073,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100074,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100075,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100076,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100077,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100078,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100079,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100080,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100081,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100082,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100083,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100084,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100085,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100086,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100087,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100088,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100089,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100090,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100091,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100092,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100093,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100094,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100095,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100096,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100097,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100098,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100099,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100100,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100101,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100102,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100103,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100104,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100105,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100106,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100107,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100108,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100109,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100110,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100111,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100112,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100113,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100114,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100115,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100116,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100117,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100118,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100119,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100120,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100121,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100122,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100123,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 12100124,
+              "count": 1,
+              "prob10000": 960,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v4"
+            },
+            {
+              "itemId": 16000016,
+              "count": 1,
+              "prob10000": 3600,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000018,
+              "count": 1,
+              "prob10000": 2400,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000019,
+              "count": 1,
+              "prob10000": 1800,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000015,
+              "count": 1,
+              "prob10000": 1800,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000033,
+              "count": 1,
+              "prob10000": 1200,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000035,
+              "count": 1,
+              "prob10000": 1200,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 15028002,
+              "count": 1,
+              "prob10000": 600,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 15028001,
+              "count": 1,
+              "prob10000": 600,
+              "bind": true,
+              "source": "designed-orochimaru-clone-v7"
+            }
+          ]
+        },
+        "heroBossDrops": [
+          {
+            "itemId": 16000016,
+            "count": 2,
+            "prob10000": 8000,
+            "bind": false,
+            "source": "designed-hero-copy-boss-v1"
+          },
+          {
+            "itemId": 16000015,
+            "count": 1,
+            "prob10000": 6000,
+            "bind": false,
+            "source": "designed-hero-copy-boss-v1"
+          },
+          {
+            "itemId": 16000012,
+            "count": 1,
+            "prob10000": 6000,
+            "bind": false,
+            "source": "designed-hero-copy-boss-v1"
+          },
+          {
+            "pool": "boss_jade_level1",
+            "count": 1,
+            "prob10000": 5000,
+            "bind": false,
+            "source": "designed-hero-copy-boss-v1"
+          },
+          {
+            "pool": "boss_world_skill_fragment",
+            "count": 1,
+            "prob10000": 7000,
+            "bind": false,
+            "source": "designed-hero-copy-boss-v1"
+          },
+          {
+            "pool": "boss_world_skill_fragment",
+            "count": 1,
+            "prob10000": 6000,
+            "bind": false,
+            "source": "designed-hero-copy-boss-v1"
+          },
+          {
+            "pool": "boss_world_skill_fragment",
+            "count": 1,
+            "prob10000": 5000,
+            "bind": false,
+            "source": "designed-hero-copy-boss-v1"
+          },
+          {
+            "itemId": 15004002,
+            "count": 2,
+            "minCount": 2,
+            "maxCount": 4,
+            "prob10000": 10000,
+            "bind": false,
+            "source": "designed-hero-copy-boss-v1"
+          },
+          {
+            "itemId": 18004001,
+            "count": 2,
+            "minCount": 2,
+            "maxCount": 4,
+            "prob10000": 10000,
+            "bind": false,
+            "source": "designed-hero-copy-boss-v1"
+          }
+        ],
+        "heroCopyInsectRatePer10000": 10000,
+        "heroBossRewards": {
+          "5200004": {
+            "drops": [
+              {
+                "itemId": 16000016,
+                "count": 2,
+                "prob10000": 8000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000015,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000012,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_jade_level1",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 7000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15004002,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 18004001,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030001,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030002,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030003,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              }
+            ]
+          },
+          "5200005": {
+            "drops": [
+              {
+                "itemId": 16000016,
+                "count": 2,
+                "prob10000": 8000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000015,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000012,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_jade_level1",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 7000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15004002,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 18004001,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030004,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030005,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030006,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              }
+            ]
+          },
+          "5200006": {
+            "drops": [
+              {
+                "itemId": 16000016,
+                "count": 2,
+                "prob10000": 8000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000015,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000012,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_jade_level1",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 7000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15004002,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 18004001,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030004,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030005,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030006,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              }
+            ]
+          },
+          "5200007": {
+            "drops": [
+              {
+                "itemId": 16000016,
+                "count": 2,
+                "prob10000": 8000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000015,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000012,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_jade_level1",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 7000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15004002,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 18004001,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030004,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030005,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030006,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              }
+            ]
+          },
+          "5200008": {
+            "drops": [
+              {
+                "itemId": 16000016,
+                "count": 2,
+                "prob10000": 8000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000015,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000012,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_jade_level1",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 7000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15004002,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 18004001,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030004,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030005,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030006,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              }
+            ]
+          },
+          "5200009": {
+            "drops": [
+              {
+                "itemId": 16000016,
+                "count": 2,
+                "prob10000": 8000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000015,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000012,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_jade_level1",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 7000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15004002,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 18004001,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030004,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030005,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030006,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              }
+            ]
+          },
+          "5200046": {
+            "drops": [
+              {
+                "itemId": 16000016,
+                "count": 2,
+                "prob10000": 8000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000015,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 16000012,
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_jade_level1",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 7000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 6000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "pool": "boss_world_skill_fragment",
+                "count": 1,
+                "prob10000": 5000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15004002,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 18004001,
+                "count": 2,
+                "minCount": 2,
+                "maxCount": 4,
+                "prob10000": 10000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030007,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030008,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              },
+              {
+                "itemId": 15030009,
+                "count": 1,
+                "prob10000": 2000,
+                "bind": false,
+                "source": "designed-hero-copy-boss-v1"
+              }
+            ]
+          }
+        }
+      },
+      "wild_boss_frenzy": {
+        "probabilityPer10000": 4000,
+        "maxHpMultiplier": 1
+      }
+    },
+    "game_texts": {
+      "welcome": {
+        "enabled": false
+      }
+    },
+    "monster_events": {
+      "13": {
+        "timePoint": "8:00",
+        "day": 0,
+        "lastTime": 3600
+      }
+    },
+    "monster_templates": {
+      "5400099": {
+        "info": {
+          "maxHP": 2000000000,
+          "skill": {
+            "13": {
+              "skillRate": 0
+            },
+            "14": {
+              "skillRate": 0
+            },
+            "15": {
+              "skillRate": 0
+            },
+            "3": {
+              "skillRate": 0
+            },
+            "7": {
+              "skillRate": 0
+            },
+            "4": {
+              "skillRate": 0
+            },
+            "2": {
+              "skillRate": 0
+            },
+            "5": {
+              "skillRate": 0
+            },
+            "6": {
+              "skillRate": 0
+            }
+          },
+          "def": 250400
+        }
+      },
+      "2200001": {
+        "info": {
+          "maxHP": 100
+        }
+      },
+      "2200055": {
+        "info": {
+          "maxHP": 100
+        }
+      }
+    }
+  }
+}

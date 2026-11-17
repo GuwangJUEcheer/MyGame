@@ -1,0 +1,14 @@
+# Backups, generated output, player data, logs and bundled runtimes are not tracked
+backups/
+output/
+save/
+logs/
+tmp/
+runtime/
+resources/
+NyaMicroClient/
+*.bak
+*.bak-*
+*.pyc
+__pycache__/
+local-server.pid
