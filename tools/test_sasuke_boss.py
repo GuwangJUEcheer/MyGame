@@ -46,11 +46,34 @@ class SasukeBossTests(unittest.TestCase):
         hp = [self.definition(phase).max_hp for phase in (PHASE_ONE, PHASE_TWO, PHASE_THREE)]
         self.assertEqual(hp[1:], [hp[0] * 2, hp[0] * 4])
 
-    def test_phase_two_attack_is_twenty_times_phase_one(self):
-        self.assertEqual(self.definition(PHASE_TWO).attack, self.definition(PHASE_ONE).attack * 20)
+    def skills_of(self, template_id):
+        return {attack.skill_id: attack.probability for attack in self.definition(template_id).attacks}
 
-    def test_phase_three_attack_is_ten_times_phase_two(self):
-        self.assertEqual(self.definition(PHASE_THREE).attack, self.definition(PHASE_TWO).attack * 10)
+    def test_phase_one_has_fifteen_thousand_attack_and_defence(self):
+        phase = self.definition(PHASE_ONE)
+        self.assertEqual((phase.attack, phase.defence), (15_000, 15_000))
+
+    def test_phase_two_has_fifty_thousand_attack_and_defence(self):
+        phase = self.definition(PHASE_TWO)
+        self.assertEqual((phase.attack, phase.defence), (50_000, 50_000))
+
+    def test_phase_three_attack_and_defence_are_ten_times_phase_two(self):
+        phase = self.definition(PHASE_THREE)
+        self.assertEqual((phase.attack, phase.defence), (500_000, 500_000))
+
+    def test_phase_one_uses_fire_and_lightning_class_skills(self):
+        self.assertLessEqual({1001001, 1001002, 1001003, 3001001, 3001002, 3001003}, set(self.skills_of(PHASE_ONE)))
+
+    def test_phase_two_uses_both_curse_marks_and_fire_skills(self):
+        self.assertLessEqual({3002, 3003, 1001001, 1001002, 1001003}, set(self.skills_of(PHASE_TWO)))
+
+    def test_phase_three_adds_shinra_tensei_to_the_chibaku_tensei(self):
+        self.assertLessEqual({4009, 4010}, set(self.skills_of(PHASE_THREE)))
+
+    def test_phase_three_prefers_its_big_skills_to_the_plain_hit(self):
+        weights = self.skills_of(PHASE_THREE)
+        plain = weights[8000]
+        self.assertTrue(all(weights[skill] > plain for skill in (4009, 4010, 3204, 3205)))
 
     def test_phase_three_is_level_150(self):
         self.assertEqual(self.definition(PHASE_THREE).level, 150)
