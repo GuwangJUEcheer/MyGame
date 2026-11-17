@@ -128,8 +128,27 @@ def portrait_picture(pictures) -> Image.Image:
 
 # --- compiling the pictures into swfs --------------------------------------------------
 
+def distinct_pictures(pictures: dict[str, Image.Image]) -> dict[str, Image.Image]:
+    """The compiler merges bitmaps with identical content into one; give every repeat its own picture
+    by shifting the opacity of its corner pixel by one level per repeat (invisible)."""
+    seen: dict[bytes, int] = {}
+    result = {}
+    for class_name, picture in pictures.items():
+        content = picture.convert('RGBA').tobytes()
+        repeats = seen.get(content, 0)
+        seen[content] = repeats + 1
+        if repeats:
+            picture = picture.convert('RGBA')
+            red, green, blue, alpha = picture.getpixel((0, 0))
+            shifted = alpha + repeats if alpha + repeats <= 255 else alpha - repeats
+            picture.putpixel((0, 0), (red, green, blue, shifted))
+        result[class_name] = picture
+    return result
+
+
 def compile_swf(bundle: str, pictures: dict[str, Image.Image]) -> bytes:
     """One swf of embedded bitmaps, the way the existing monster bundles are made."""
+    pictures = distinct_pictures(pictures)
     sdk = sasuke_models.SDK
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)

@@ -195,6 +195,11 @@ KILLER_BEE_BECOMES_EIGHT_TAILS = {
     KILLER_BEE_SUMMON_ID: SecondPhase((EIGHT_TAILS_ID,), "{player}玩家击败了奇拉比，八尾牛鬼现身了！"),
 }
 ALL_SECOND_PHASES = {**WORLD_BOSS_SECOND_PHASE, **KILLER_BEE_BECOMES_EIGHT_TAILS}
+# 干柿鬼鲛 (the Hidden Mist boss) calls two 鲛弹鲨 to his sides each time his HP falls through one
+# of these fractions; the sharks come again when he is back to full HP.
+KISAME_BOSS_ID, BULLET_SHARK_ID = 2_100_052, 1_000_061
+KISAME_SHARK_WAVE_HP_FRACTIONS = (0.7, 0.4)
+KISAME_SHARK_OFFSETS = (-240, 240)
 # 白眼 is its own cultivation page beside the 写轮眼: one stage opened with 柔拳灵符 and
 # filled with 叛忍精魄. A full 白眼 multiplies the 柔拳 bonuses and strengthens 八卦空掌.
 BYAKUGAN_CONFIG, BYAKUGAN_STATE_KEY, BYAKUGAN_OPEN_STAGE = "Byakugan", "白眼", 1
@@ -533,6 +538,9 @@ WORLD_BOSS_EXTRA_DROPS = {
     2_100_009: ((16_000_012, 1), (16_000_015, 1)),  # 佩恩六道: 进阶符 + 幸运符
     2_100_025: ((16_000_016, 8), (15_029_001, 2), (15_022_013, 5)),  # 角都: 8 灵珠 + 2 传说装备打造石 + 5 地怨虞精魄
     2_100_026: ((16_000_016, 8), (15_029_001, 2), (15_022_013, 5)),  # 飞段: 同上
+    2_100_052: (  # 干柿鬼鲛: his two cards, a 3-day transform card (50%), 5 大精华露, 3 传说装备打造石
+        (12_100_047, 1), (12_100_135, 1), (1_210_270, 1, 5_000), (15_009_004, 5), (15_029_001, 3),
+    ),
     2_100_022: ((15_009_004, 3), (15_029_001, 3)),  # 雷影: 3 大精华露 + 3 传说装备打造石
     2_100_023: ((15_009_004, 5), (15_029_001, 3)),  # 水影: 5 大精华露 + 3 传说装备打造石
     2_100_024: ((15_009_004, 8), (15_029_001, 5), (15_022_014, 5)),  # 土影: 8 大精华露 + 5 传说装备打造石 + 5 岩甲精魄
@@ -4551,6 +4559,7 @@ class MonsterState:
     world_boss_mutant: bool = False
     second_phase: bool = False
     summon_rolled: bool = False
+    shark_waves_called: int = 0
     flee_pause_until: float = 0.0
     attack_animation_until: float = 0.0
     motion_origin_x: int = 0
@@ -33286,6 +33295,7 @@ class FakeFlashSession:
         if damage <= 0:
             return
         self._maybe_summon_killer_bee(monster, damage)
+        self._maybe_summon_bullet_sharks(monster, damage)
         if GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss:
             monster.engaged_character_ids.add(self.character.character_id)
             monster.target_character_id = self.character.character_id
@@ -33314,6 +33324,23 @@ class FakeFlashSession:
             return
         self._spawn_second_phase_body(KILLER_BEE_SUMMON_ID, monster, KILLER_BEE_SUMMON_OFFSET)
         self._broadcast_scrolling_announcement("雷影召唤了他的弟弟——人柱力奇拉比！")
+
+    def _maybe_summon_bullet_sharks(self, monster: MonsterState, damage: int) -> None:
+        """干柿鬼鲛 sends out two 鲛弹鲨 at each HP wave he falls through."""
+        if monster.template_id != KISAME_BOSS_ID:
+            return
+        remaining = (monster.hp - damage) / monster.max_hp
+        if remaining > KISAME_SHARK_WAVE_HP_FRACTIONS[0]:
+            monster.shark_waves_called = 0
+            return
+        if not self._is_wild_boss(monster, GAME_DATA_CATALOG.get_monster_definition(monster.template_id)):
+            return
+        due = sum(remaining <= fraction for fraction in KISAME_SHARK_WAVE_HP_FRACTIONS)
+        while monster.shark_waves_called < due:
+            monster.shark_waves_called += 1
+            for offset in KISAME_SHARK_OFFSETS:
+                self._spawn_second_phase_body(BULLET_SHARK_ID, monster, offset)
+            self._broadcast_scrolling_announcement("干柿鬼鲛施展水遁·鲛弹之术，鲨鱼群扑来了！")
 
     def _record_world_boss_kill(self, monster: MonsterState) -> None:
         """Mark the final hitter's one-per-round kill reward."""
