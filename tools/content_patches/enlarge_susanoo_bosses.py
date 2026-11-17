@@ -70,6 +70,9 @@ def madara_frame(frame, picture, auras, position: int, strength: float, number: 
     origin = fields(fields(frame)['origin'])
     composed, (origin_x, origin_y) = compose(picture, (origin['x'], origin['y']),
                                              auras[position % len(auras)], strength)
+    crop_left, crop_top, crop_right, crop_bottom = composed.getchannel('A').getbbox()
+    composed = composed.crop((crop_left, crop_top, crop_right, crop_bottom))
+    origin_x, origin_y = origin_x - crop_left, origin_y - crop_top
     class_name = f'{MADARA_BUNDLE}_f{number}'
     record = story.clone(frame)
     put(record, 'value', obj(swfName=MADARA_BUNDLE, className=class_name))
