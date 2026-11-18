@@ -152,10 +152,25 @@ def book_record(template, shield: Shield):
     return record
 
 
+ELEMENT_NAME = {9301: '火遁', 9302: '水遁', 9303: '雷遁', 9304: '风遁', 9305: '土遁'}
+BROKEN_BY = {9301: 9302, 9302: 9305, 9303: 9304, 9304: 9301, 9305: 9303}    # the element that beats a shield's (五行)
+BEATS = {broken_by: shield for shield, broken_by in BROKEN_BY.items()}        # ... and the one a shield beats
+CONTROL_IMMUNE_ABOVE, REVERSE_COUNTER_ABOVE = 25, 50
+RESIST_PERCENT, REVERSE_COUNTER_PERCENT = 30, 50
+
+
+def rules_text(shield: Shield) -> str:
+    """The five-element and level rules every shield shares, with this shield's own two partners."""
+    broken_by, beats = ELEMENT_NAME[BROKEN_BY[shield.skill_id]], ELEMENT_NAME[BEATS[shield.skill_id]]
+    return (f'五行相克：被{broken_by}攻击击破；克制{beats}攻击，受到{beats}攻击时额外减伤{RESIST_PERCENT}%。\r\n'
+            f'技能等级大于{CONTROL_IMMUNE_ABOVE}：{shield.name}存在时，免疫眩晕、封印等控制效果。\r\n'
+            f'技能等级大于{REVERSE_COUNTER_ABOVE}：不再被{broken_by}攻击击破，反而对其额外减伤{REVERSE_COUNTER_PERCENT}%。')
+
+
 def skill_strings(shield: Shield) -> dict:
     duration = f'持续时间：{shield.duration_ms // 1000}秒。'
     return dict(name=shield.name, buffDesc=shield.buff_text, gain='忍术秘籍可在活动礼包中获得',
-                desc=f'效果说明：{shield.flavour}\r\n忍术作用：{shield.what}。\r\n{duration}')
+                desc=f'效果说明：{shield.flavour}\r\n忍术作用：{shield.what}。\r\n{duration}\r\n{rules_text(shield)}')
 
 
 def book_strings(shield: Shield) -> dict:

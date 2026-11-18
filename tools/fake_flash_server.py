@@ -1643,6 +1643,27 @@ COMBAT_DEBUFF_TYPE_BY_EFFECT = {
 
 
 PLAYER_PERIODIC_DAMAGE_EFFECTS = frozenset({"poison", "tian_zhao", "atk_buff"})
+
+# 盾术 (the shield ninjutsu 9301-9305) follow the five elements: 火克风, 风克雷, 雷克土, 土克水, 水克火.
+# An attack of the element that beats a shield's element breaks that shield, unless the shield's level
+# is above 50: then it holds and takes a further 50% off that hit (反克制). A shield resists the element
+# it beats (a further 30% off those hits). Above level 25 a live shield makes its owner immune to control.
+SHIELD_ELEMENT_BY_SKILL = {9_301: "fire", 9_302: "water", 9_303: "thunder", 9_304: "wind", 9_305: "earth"}
+SHIELD_NAME_BY_SKILL = {
+    9_301: "火遁·炎环盾", 9_302: "水遁·水镜盾", 9_303: "雷遁·雷光盾", 9_304: "风遁·风旋盾", 9_305: "土遁·岩壁盾",
+}
+ELEMENT_BEATS = {"fire": "wind", "wind": "thunder", "thunder": "earth", "earth": "water", "water": "fire"}
+ELEMENT_NAMES = {"fire": "火遁", "water": "水遁", "thunder": "雷遁", "wind": "风遁", "earth": "土遁"}
+ATTACK_ELEMENT_BY_SKILL_FAMILY = {1_001: "fire", 2_001: "water", 3_001: "thunder", 4_001: "wind"}   # skill id // 1000
+ATTACK_ELEMENT_BY_SKILL_ID = {3_120: "earth", 8_016: "thunder", 8_017: "thunder"}
+SHIELD_CONTROL_IMMUNE_ABOVE_LEVEL = 25
+SHIELD_REVERSE_COUNTER_ABOVE_LEVEL = 50
+SHIELD_REVERSE_COUNTER_REDUCTION = 50
+SHIELD_ADVANTAGE_REDUCTION = 30
+CONTROL_BUFF_TYPES = frozenset({
+    CombatBuffType.STUN, CombatBuffType.SEAL, CombatBuffType.SEDUCE, CombatBuffType.LOSE_JUMP,
+    CombatBuffType.SLOW, CombatBuffType.FIX_SLOW, CombatBuffType.LOSE_MP,
+})
 PLAYER_PERIODIC_RECOVERY_EFFECTS = frozenset(
     {"pet_cure_hp_buff", "pet_cure_mp_buff"}
 )
@@ -38266,6 +38287,7 @@ class FakeFlashSession:
             # Being hit starts the map-change lock but never extends it, so a
             # Boss that keeps chasing cannot trap the player on the map.
             self._mark_boss_combat(monster)
+        shield_reduction = self._resolve_shield_counters(attack_skill_id)
         monster_attack = self._monster_stat(
             monster, definition.attack, EliteAttribute.ATTACK
         )
@@ -38292,7 +38314,7 @@ class FakeFlashSession:
             * self.MONSTER_DAMAGE_REDUCTION_BASE
             / (self.MONSTER_DAMAGE_REDUCTION_BASE + max(0, effective_defence))
         )
-        damage_reduce = min(100, max(0, self._current_damage_reduce()))
+        damage_reduce = min(100, max(0, self._current_damage_reduce() + shield_reduction))
         reduced_damage = round(reduced_damage * (100 - damage_reduce) / 100)
         invincible = self._is_damage_invincible()
         avoided = invincible or self._roll_combat_rate(self._current_evasion())
@@ -42928,7 +42950,8 @@ class FakeFlashSession:
                 max(0, self._passive_skill_effect_value("damage_reduce_for_bsk")),
             )
             raw_damage = round(raw_damage * (100 - critical_reduction) / 100)
-        damage_reduction = min(100, max(0, self._current_damage_reduce()))
+        shield_reduction = self._resolve_shield_counters(skill_id)
+        damage_reduction = min(100, max(0, self._current_damage_reduce() + shield_reduction))
         raw_damage = round(raw_damage * (100 - damage_reduction) / 100.0)
         yata_reduction = self._yata_mirror_resistance_percent(skill_definition)
         raw_damage = round(raw_damage * (100 - yata_reduction) / 100.0)
@@ -43562,6 +43585,8 @@ class FakeFlashSession:
         metadata: dict[str, int | float | str] | None = None,
     ) -> None:
         """Persist and display one player or pet Buff on this session."""
+        if buff_type in CONTROL_BUFF_TYPES and self._shield_makes_control_immune():
+            return
         duration_ms = max(1, int(duration_ms))
         now_ms = int(time.time() * 1_000)
         with self.store.lock:
@@ -43740,6 +43765,50 @@ class FakeFlashSession:
             f"{self._current_max_hp()}:{self.character.hp}"
         )
         return True
+
+    @staticmethod
+    def _attack_element(skill_id: int) -> str | None:
+        """The element of a ninjutsu: the class skills of the four jobs, plus a few named ones."""
+        return ATTACK_ELEMENT_BY_SKILL_ID.get(skill_id) or ATTACK_ELEMENT_BY_SKILL_FAMILY.get(skill_id // 1_000)
+
+    def _live_shields(self) -> list[tuple[int, dict]]:
+        """The (buff type, payload) of every shield ninjutsu that is still running."""
+        now = int(time.time() * 1_000)
+        return [
+            (buff_type, payload)
+            for buff_type, payload in list(self.store.state.active_skill_buffs.items())
+            if payload.get("skill_id") in SHIELD_ELEMENT_BY_SKILL
+            and self._safe_int(payload.get("expires_at"), 0) > now
+        ]
+
+    def _shield_makes_control_immune(self) -> bool:
+        """Above level 25 a live shield keeps stuns, seals and the like off its owner."""
+        return any(
+            self._safe_int(payload.get("skill_level"), 0) > SHIELD_CONTROL_IMMUNE_ABOVE_LEVEL
+            for _, payload in self._live_shields()
+        )
+
+    def _resolve_shield_counters(self, attack_skill_id: int) -> int:
+        """Settle the five-element counters of one attack against the live shields.
+
+        A shield the attack's element beats is broken (above level 50 it holds instead); a shield that
+        beats the attack's element resists it. Returns the extra damage reduction percent for this hit."""
+        element = self._attack_element(attack_skill_id)
+        if element is None:
+            return 0
+        extra_reduction = 0
+        for buff_type, payload in self._live_shields():
+            skill_id = self._safe_int(payload.get("skill_id"), 0)
+            shield_element = SHIELD_ELEMENT_BY_SKILL[skill_id]
+            if ELEMENT_BEATS[element] == shield_element:
+                if self._safe_int(payload.get("skill_level"), 0) > SHIELD_REVERSE_COUNTER_ABOVE_LEVEL:
+                    extra_reduction += SHIELD_REVERSE_COUNTER_REDUCTION
+                else:
+                    self._consume_active_skill_buff(CombatBuffType(buff_type))
+                    self._send_character_notice(f"{SHIELD_NAME_BY_SKILL[skill_id]}被{ELEMENT_NAMES[element]}击破了！")
+            elif ELEMENT_BEATS[shield_element] == element:
+                extra_reduction += SHIELD_ADVANTAGE_REDUCTION
+        return extra_reduction
 
     def _consume_active_skill_buff(self, buff_type: CombatBuffType) -> bool:
         """Consume one active Buff immediately and synchronize its native removal."""
@@ -44865,8 +44934,9 @@ class FakeFlashSession:
         )
         if critical:
             raw_damage *= self.CRITICAL_DAMAGE_MULTIPLIER
+        shield_reduction = target._resolve_shield_counters(skill_definition.skill_id if skill_definition else 0)
         raw_damage = round(
-            raw_damage * (100 - min(100, max(0, target._current_damage_reduce()))) / 100
+            raw_damage * (100 - min(100, max(0, target._current_damage_reduce() + shield_reduction))) / 100
         )
         yata_reduction = target._yata_mirror_resistance_percent(skill_definition)
         raw_damage = round(raw_damage * (100 - yata_reduction) / 100.0)

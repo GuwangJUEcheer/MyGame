@@ -1,4 +1,4 @@
-"""Five shield ninjutsu: every one is a learnable self buff with its own mechanic and its own animation."""
+"""Five shield ninjutsu: self buffs with their own mechanic and animation, five-element counters, and the level 25 / 50 rules."""
 from pathlib import Path
 import socket
 import tempfile
@@ -14,7 +14,9 @@ BOOKS = {FIRE: 6_000_301, WATER: 6_000_302, THUNDER: 6_000_303, WIND: 6_000_304,
 EFFECT_TYPES = {FIRE: 'damage_reflect', WATER: 'damage_reduce', THUNDER: 'invincible', WIND: 'add_avd', EARTH: 'add_def'}
 
 
-class ShieldNinjutsuTests(unittest.TestCase):
+class ShieldTestCase(unittest.TestCase):
+    """The live data and a bare session."""
+
     @classmethod
     def setUpClass(cls):
         cls.catalog = game.GameDataCatalog(LIVE_DATA)
@@ -45,6 +47,9 @@ class ShieldNinjutsuTests(unittest.TestCase):
             buff_type=game.COMBAT_BUFF_TYPE_BY_EFFECT[definition.effect_type], skill_id=skill_id, skill_level=1,
             value_percent=definition.effect_value(1), duration_ms=definition.effect_duration_ms(1))
 
+
+
+class ShieldNinjutsuTests(ShieldTestCase):
     def test_each_shield_is_a_self_buff_of_its_own_type(self):
         types = {skill: self.catalog.get_skill_definition(skill).effect_type for skill in EFFECT_TYPES}
         self.assertEqual(types, EFFECT_TYPES)
@@ -86,6 +91,80 @@ class ShieldNinjutsuTests(unittest.TestCase):
             for relative in (f'swf/Skill/Skill_000_skill_{skill:07d}.swf', f'swf/Skill/Skill_000_skill_{skill:07d}_effect.swf',
                              f'swf/JiNengShu/JiNengShu_{book:08d}_info.swf'):
                 self.assertTrue((WWW / relative).exists(), relative)
+
+
+# Attacks of every element: the first skill of each class (and 黄泉沼 for earth); 8000 is the plain hit.
+FIRE_ATTACK, WATER_ATTACK, THUNDER_ATTACK, WIND_ATTACK, EARTH_ATTACK, PLAIN_HIT = 1_001_001, 2_001_001, 3_001_001, 4_001_001, 3_120, 8_000
+BROKEN_BY = {FIRE: WATER_ATTACK, WATER: EARTH_ATTACK, THUNDER: WIND_ATTACK, WIND: FIRE_ATTACK, EARTH: THUNDER_ATTACK}
+BEATS = {FIRE: WIND_ATTACK, WATER: FIRE_ATTACK, THUNDER: EARTH_ATTACK, WIND: THUNDER_ATTACK, EARTH: WATER_ATTACK}
+
+
+class ShieldCounterTests(ShieldTestCase):
+    """The five-element counters and the level 25 / 50 rules."""
+
+    def shield(self, skill_id, level=1):
+        definition = self.catalog.get_skill_definition(skill_id)
+        self.session._apply_timed_skill_buff(
+            buff_type=game.COMBAT_BUFF_TYPE_BY_EFFECT[definition.effect_type], skill_id=skill_id, skill_level=level,
+            value_percent=definition.effect_value(1), duration_ms=definition.effect_duration_ms(1))
+
+    def live(self):
+        return [payload['skill_id'] for _, payload in self.session._live_shields()]
+
+    def test_each_shield_is_broken_by_its_own_counter_element(self):
+        for skill_id, attack in BROKEN_BY.items():
+            self.store.state.active_skill_buffs.clear()
+            self.shield(skill_id)
+            self.session._resolve_shield_counters(attack)
+            self.assertEqual(self.live(), [], skill_id)
+
+    def test_the_other_elements_and_the_plain_hit_do_not_break_it(self):
+        for skill_id in BROKEN_BY:
+            for attack in {FIRE_ATTACK, WATER_ATTACK, THUNDER_ATTACK, WIND_ATTACK, EARTH_ATTACK, PLAIN_HIT} - {BROKEN_BY[skill_id]}:
+                self.store.state.active_skill_buffs.clear()
+                self.shield(skill_id)
+                self.session._resolve_shield_counters(attack)
+                self.assertEqual(self.live(), [skill_id], (skill_id, attack))
+
+    def test_a_shield_resists_the_element_it_beats(self):
+        for skill_id, attack in BEATS.items():
+            self.store.state.active_skill_buffs.clear()
+            self.shield(skill_id)
+            self.assertEqual(self.session._resolve_shield_counters(attack), 30, skill_id)
+
+    def test_a_shield_above_level_fifty_holds_against_its_counter_and_cuts_the_hit(self):
+        self.shield(FIRE, level=51)
+        reduction = self.session._resolve_shield_counters(WATER_ATTACK)
+        self.assertEqual((self.live(), reduction), ([FIRE], 50))
+
+    def test_level_fifty_exactly_is_still_broken(self):
+        self.shield(FIRE, level=50)
+        self.session._resolve_shield_counters(WATER_ATTACK)
+        self.assertEqual(self.live(), [])
+
+    def test_above_level_twenty_five_a_live_shield_blocks_control(self):
+        self.shield(EARTH, level=26)
+        self.session._apply_timed_skill_buff(buff_type=game.CombatBuffType.STUN, skill_id=1, skill_level=1, value_percent=0, duration_ms=5_000)
+        self.assertFalse(self.session._has_active_skill_buff(game.CombatBuffType.STUN))
+
+    def test_at_level_twenty_five_control_still_lands(self):
+        self.shield(EARTH, level=25)
+        self.session._apply_timed_skill_buff(buff_type=game.CombatBuffType.STUN, skill_id=1, skill_level=1, value_percent=0, duration_ms=5_000)
+        self.assertTrue(self.session._has_active_skill_buff(game.CombatBuffType.STUN))
+
+    def test_a_broken_shield_no_longer_blocks_control(self):
+        self.shield(FIRE, level=26)
+        self.session._resolve_shield_counters(WATER_ATTACK)
+        self.session._apply_timed_skill_buff(buff_type=game.CombatBuffType.SLOW, skill_id=1, skill_level=1, value_percent=50, duration_ms=5_000)
+        self.assertTrue(self.session._has_active_skill_buff(game.CombatBuffType.SLOW))
+
+    def test_a_monster_hit_with_the_counter_element_breaks_the_shield(self):
+        self.shield(FIRE)
+        definition = self.catalog.get_monster_definition(1_000_059)
+        monster = game.MonsterState(template_id=1_000_059, max_hp=definition.max_hp, hp=definition.max_hp)
+        self.session._monster_is_active = lambda monster: True
+        self.session._apply_server_monster_damage(monster, attack_action=50, attack_skill_id=2_001_001, attack_skill_level=1)
+        self.assertEqual(self.live(), [])
 
 
 if __name__ == '__main__':
