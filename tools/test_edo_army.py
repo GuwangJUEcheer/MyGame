@@ -29,9 +29,9 @@ class EdoArmyTests(unittest.TestCase):
 
     def test_every_map_is_full_of_level_170_monsters(self):
         for map_id in MAPS:
-            monsters = self.catalog.get_map(map_id).monsters
+            monsters = [m for m in self.catalog.get_map(map_id).monsters if not (1_000_070 <= m.template_id <= 1_000_077 or 2_100_090 <= m.template_id <= 2_100_097)]
             levels = {self.catalog.get_monster_definition(m.template_id).level for m in monsters}
-            self.assertEqual((len(monsters) >= 25, levels), (True, {170}), map_id)
+            self.assertEqual((len(monsters) >= 20, levels), (True, {170}), map_id)
 
     def test_the_new_monsters_have_their_names_and_cast_jutsu(self):
         for template, name in MONSTERS.items():

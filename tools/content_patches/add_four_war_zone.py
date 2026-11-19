@@ -214,12 +214,12 @@ def add_skills(root) -> dict:
 
 # --- 宇智波带土 ---------------------------------------------------------------------------------------
 
-def sheet_art(record, version: ObitoVersion) -> dict:
+def sheet_art(record, version, sheets=SHEETS, body_height=None) -> dict:
     """The record's animations filled from a painted sprite sheet (16 poses); returns the art swfs."""
-    cells = kage_skills.shields.sheet_frames(version.stem, SHEETS)
+    cells = kage_skills.shields.sheet_frames(version.stem, sheets)
     pictures = {f'{version.stem}_{index}': cell for index, cell in enumerate(cells)}
     standing = [cell.getchannel('A').point(lambda value: 255 if value >= 100 else 0).getbbox() for cell in cells[:4]]
-    scale = SHEET_BODY_HEIGHT / max(box[3] - box[1] for box in standing)
+    scale = (body_height or SHEET_BODY_HEIGHT) / max(box[3] - box[1] for box in standing)
     foot = {'x': kage_skills.shields.CELL // 2, 'y': 230}
     bundle, made = f'Mob_{version.template_id}', {}
     for animation, clip in SHEET_CLIPS.items():

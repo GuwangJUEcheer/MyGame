@@ -227,6 +227,17 @@ FIVE_KAGE_REWARD_TEMPLATES = (2_100_070, 2_100_071, 2_100_072, 2_100_074, 2_100_
 FIVE_KAGE_THEME_OF = {2_100_080: 2_100_072, 2_100_082: 2_100_074, 2_100_083: 2_100_071, 2_100_084: 2_100_070, 2_100_085: 2_100_075}
 FIVE_KAGE_MONEY_BAGS, FIVE_KAGE_MONEY_BAG_GOLD, FIVE_KAGE_YUANBAO_BAGS = 10, 500_000, 10
 FIVE_KAGE_KIND_RANGE = (70, 80)
+# Field bosses of the 四战 zone maps: template -> (money bags of 500k gold, 元宝袋, kinds of prize from the shared pool).
+TREASURE_RAT_ID, BLACK_ZETSU_ID, TEN_TAILS_CUB_ID = 2_100_095, 2_100_096, 2_100_097
+FIELD_BOSS_REWARDS = {
+    TREASURE_RAT_ID: (40, 0, 30),
+    BLACK_ZETSU_ID: (10, 3, 50),
+    TEN_TAILS_CUB_ID: (15, 5, 60),
+}
+FIELD_BOSS_CARD_COUNT = 10
+# The 【精英】 monsters of the 四战 zone maps: each pays extra money bags, album cards, prizes and sometimes a 元宝袋.
+ZONE_ELITE_IDS = tuple(range(1_000_070, 1_000_078))
+ZONE_ELITE_REWARD = dict(money_bags=3, cards=2, prizes=6, yuanbao_bag_chance=3_000)
 FIVE_KAGE_CARD_KINDS = 25
 # template -> (item, count, chance per 10000) every kill rolls; the permanent transform cards are 5%
 FIVE_KAGE_THEMED_PRIZES = {
@@ -47723,6 +47734,10 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(monster, self._kage_bonus_rows(), drop_batch_positions)
         if monster.template_id in FIVE_KAGE_REWARD_TEMPLATES:
             self._spawn_monster_drop_overrides(monster, self._five_kage_reward_rows(monster.template_id), drop_batch_positions)
+        if monster.template_id in FIELD_BOSS_REWARDS:
+            self._spawn_monster_drop_overrides(monster, self._field_boss_reward_rows(monster.template_id), drop_batch_positions)
+        if monster.template_id in ZONE_ELITE_IDS:
+            self._spawn_monster_drop_overrides(monster, self._zone_elite_reward_rows(), drop_batch_positions)
         if monster.world_boss_mutant:
             self._spawn_monster_drop_overrides(
                 monster, self._world_boss_mutant_rows(), drop_batch_positions,
@@ -48390,6 +48405,44 @@ class FakeFlashSession:
                 break
             rows.append({"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False})
             chosen.add(item_id)
+        return tuple(rows)
+
+    def _field_boss_reward_rows(self, template_id: int) -> tuple[dict[str, Any], ...]:
+        """What a field boss of the 四战 zone pays: money bags, 元宝袋, album cards and prizes from the shared pool."""
+        money_bags, yuanbao_bags, kinds = FIELD_BOSS_REWARDS[template_id]
+        rows: list[dict[str, Any]] = [
+            {"kind": "money", "count": FIVE_KAGE_MONEY_BAG_GOLD, "prob10000": 10_000} for _ in range(money_bags)
+        ]
+        rows += [{"itemId": YUANBAO_BAG_ID, "count": 1, "prob10000": 10_000, "bind": False} for _ in range(yuanbao_bags)]
+        cards = GAME_DATA_CATALOG.collection_card_candidates()
+        rows += [
+            {"itemId": item_id, "count": 1, "prob10000": 10_000, "bind": False}
+            for item_id in self.random.sample(cards, min(FIELD_BOSS_CARD_COUNT, len(cards)))
+        ]
+        pool = list(FIVE_KAGE_PRIZE_POOL)
+        self.random.shuffle(pool)
+        rows += [
+            {"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False} for item_id, count in pool[:kinds]
+        ]
+        return tuple(rows)
+
+    def _zone_elite_reward_rows(self) -> tuple[dict[str, Any], ...]:
+        """The extra drop of a 【精英】 monster of the 四战 zone maps."""
+        reward = ZONE_ELITE_REWARD
+        rows: list[dict[str, Any]] = [
+            {"kind": "money", "count": FIVE_KAGE_MONEY_BAG_GOLD, "prob10000": 10_000} for _ in range(reward["money_bags"])
+        ]
+        rows.append({"itemId": YUANBAO_BAG_ID, "count": 1, "prob10000": reward["yuanbao_bag_chance"], "bind": False})
+        cards = GAME_DATA_CATALOG.collection_card_candidates()
+        rows += [
+            {"itemId": item_id, "count": 1, "prob10000": 10_000, "bind": False}
+            for item_id in self.random.sample(cards, min(reward["cards"], len(cards)))
+        ]
+        pool = list(FIVE_KAGE_PRIZE_POOL)
+        self.random.shuffle(pool)
+        rows += [
+            {"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False} for item_id, count in pool[:reward["prizes"]]
+        ]
         return tuple(rows)
 
     def _kage_bonus_rows(self) -> tuple[dict[str, Any], ...]:
