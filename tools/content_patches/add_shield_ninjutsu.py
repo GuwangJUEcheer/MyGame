@@ -79,9 +79,9 @@ def book_key(book_id: int) -> str:
 
 # --- the animation, the icons -----------------------------------------------------------
 
-def sheet_frames(stem: str) -> list[Image.Image]:
+def sheet_frames(stem: str, folder=SHEETS) -> list[Image.Image]:
     """The sixteen frames of a sheet, the alpha fog cleared."""
-    sheet = Image.open(SHEETS / f'{stem}.png').convert('RGBA')
+    sheet = Image.open(folder / f'{stem}.png').convert('RGBA')
     if sheet.size != (COLUMNS * CELL, ROWS * CELL):
         raise ValueError(f'Unexpected sheet size: {stem} {sheet.size}')
     frames = []

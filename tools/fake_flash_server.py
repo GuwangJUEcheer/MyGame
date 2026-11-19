@@ -198,6 +198,14 @@ KILLER_BEE_BECOMES_EIGHT_TAILS = {
 # 风影 turns into the 一尾 守鹤 when he falls.
 FIVE_KAGE_BOSS_IDS = (2_100_070, 2_100_071, 2_100_072, 2_100_073, 2_100_075)
 GAARA_BOSS_ID, SHUKAKU_BOSS_ID = 2_100_073, 2_100_074
+# The Kage's own skills: the three shields are self buffs (skill id -> status, percent, seconds) the monster
+# keeps on itself; 尘遁·原界剥离 kills at once a player whose defence plus evasion is below the Kage's attack.
+KAGE_SHIELD_SKILLS = {
+    9_402: ("copy_damage_reduce", 70.0, 10.0),     # 砂之盾
+    9_404: ("copy_damage_reduce", 90.0, 8.0),      # 尘盾
+    9_407: ("copy_add_atk", 50.0, 20.0),           # 雷遁铠
+}
+DUST_RELEASE_SKILL_ID = 9_405
 GAARA_BECOMES_SHUKAKU = {
     GAARA_BOSS_ID: SecondPhase((SHUKAKU_BOSS_ID,), "{player}玩家击败了{boss}，一尾守鹤暴走了！"),
 }
@@ -19277,10 +19285,21 @@ class FakeFlashSession:
         else:
             self.xiulian_character_damage += damage
 
+    @staticmethod
+    def _apply_kage_shield(monster: MonsterState, damage: int) -> int:
+        """A Kage behind a live 砂之盾 or 尘盾 takes only what the shield lets through."""
+        if monster.template_id not in FIVE_KAGE_BOSS_IDS or damage <= 0:
+            return damage
+        shield = monster.skill_statuses.get("copy_damage_reduce")
+        if shield is None or float(shield.get("expires_at") or 0) <= time.monotonic():
+            return damage
+        return round(damage * max(0.0, 100.0 - float(shield.get("value") or 0)) / 100.0)
+
     def _apply_copy_damage_rules(self, monster: MonsterState, damage: int) -> int:
         """Apply authored special damage rules shared by visible copies."""
         if monster.copy_invincible:
             return 0
+        damage = self._apply_kage_shield(monster, damage)
         now = time.monotonic()
         if self.active_copy_id == 5 and damage > 0:
             reduction = monster.skill_statuses.get("copy_damage_reduce")
@@ -38258,6 +38277,7 @@ class FakeFlashSession:
             8_202: ("copy_ignore_def", 100.0, 30.0),
             8_203: ("copy_damage_reflect", 100.0, 60.0),
             8_204: ("copy_damage_reduce", 100.0, 120.0),
+            **KAGE_SHIELD_SKILLS,
         }
         effect = effects.get(skill_id)
         if effect is None:
@@ -38330,6 +38350,16 @@ class FakeFlashSession:
         return base / max(1.0, monster.frenzy_speed_multiplier)
 
     @synchronized_world_combat
+    def _dust_release_kills(self, monster: MonsterState, attack_skill_id: int, monster_attack: int) -> bool:
+        """The Tsuchikage's 尘遁·原界剥离 kills anyone whose defence plus evasion is below his attack,
+        unless they are invincible (death protection and revival still apply to the killing blow)."""
+        return (
+            attack_skill_id == DUST_RELEASE_SKILL_ID
+            and monster.template_id in FIVE_KAGE_BOSS_IDS
+            and not self._is_damage_invincible()
+            and self._current_defence() + self._current_evasion() < monster_attack
+        )
+
     def _apply_server_monster_damage(
         self,
         monster: MonsterState,
@@ -38410,6 +38440,8 @@ class FakeFlashSession:
                     reduced_damage * (100 - critical_reduction) / 100
                 )
             damage = min(max(self.MONSTER_MIN_DAMAGE, reduced_damage), self.character.hp)
+        if self._dust_release_kills(monster, attack_skill_id, monster_attack):
+            damage = self.character.hp
         reflect_payload = monster.skill_statuses.get("pet_damage_reflect")
         if (
             damage > 0
@@ -46220,7 +46252,7 @@ class FakeFlashSession:
         """Commit the native client's damage/critical/alive result without rerolling it."""
         claimed_damage, critical, client_alive = claim
         old_hp = max(0, int(monster.hp))
-        damage = max(0, min(old_hp, int(claimed_damage)))
+        damage = self._apply_kage_shield(monster, max(0, min(old_hp, int(claimed_damage))))
         if self.active_copy_id == 7:
             # Native impact reports used to bypass both affinity and Boss protection.
             damage = self._apply_copy_damage_rules(monster, damage)
