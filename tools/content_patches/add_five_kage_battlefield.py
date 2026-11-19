@@ -111,6 +111,7 @@ def model_art(root, record, kage: Kage):
     """Rebuild the record's animations from a transform-card model; returns the art swfs."""
     face = unpack(fields(root['M_Char'])[str(kage.model_face)])
     pictures = character_art((LIVE / f'swf/Char/Char_{kage.model_face}.swf').read_bytes())
+    mist.fill_missing_frames(face, pictures, CHAR_ANIMATIONS.values())
     bundle, made = f'Mob_{kage.template_id}', {}
     for animation, char_animation in CHAR_ANIMATIONS.items():
         rebuilt, new = bundles.rebuild_animation(fields(fields(record)[animation]), animation, mist.char_frames(face, char_animation),

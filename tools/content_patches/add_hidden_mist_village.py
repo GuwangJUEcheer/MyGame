@@ -99,6 +99,14 @@ def char_frames(face, animation: str):
     return [(fields(fields(body)['value'])['className'], fields(fields(body)['origin'])) for body in bodies]
 
 
+def fill_missing_frames(face, pictures: dict, animations) -> None:
+    """A model whose swf lacks a frame its definition names (阿凯's hit) shows its standing pose there."""
+    standing = pictures[char_frames(face, 'stand')[0][0]]
+    for animation in animations:
+        for class_name, _ in char_frames(face, animation):
+            pictures.setdefault(class_name, standing)
+
+
 def kisame_art(root):
     """The boss record and the swfs of his art, built from his transform-card model."""
     mobs = root['Mob']

@@ -214,6 +214,7 @@ KAGE_SHIELD_SKILLS = {
     9_404: ("copy_damage_reduce", 90.0, 8.0),      # 尘盾
     9_407: ("copy_add_atk", 50.0, 20.0),           # 雷遁铠
     9_411: ("copy_damage_reduce", 100.0, 3.0),     # 神威: nothing touches 宇智波带土 for 3 seconds
+    9_415: ("copy_add_atk", 100.0, 30.0),          # 八门遁甲: 迈特凯's attack doubles for 30 seconds
 }
 DUST_RELEASE_SKILL_ID = 9_405
 
@@ -238,6 +239,11 @@ FIELD_BOSS_REWARDS = {
     2_100_100: (15, 4, 60),     # 秽土转生·长门
     2_100_101: (15, 4, 60),     # 秽土转生·大蛇丸
     2_100_102: (20, 6, 70),     # 神树根须巨像
+    2_100_103: (15, 4, 60),     # 迈特凯 (龟岛篇)
+    2_100_104: (15, 4, 60),     # 鬼鲛 (龟岛篇)
+    2_100_105: (15, 4, 60),     # 奇拉比 (龟岛篇)
+    2_100_106: (25, 8, 80),     # 八尾·牛鬼 (龟岛篇)
+    2_100_107: (12, 3, 55),     # 大和 (龟岛篇)
 }
 FIELD_BOSS_CARD_COUNT = 10
 # Elite copies (精英副本): the daily entries of each copy, and the extra reward of a clear (manual or swept).
@@ -245,7 +251,7 @@ HERO_COPY_DAILY_ENTRIES = 3
 HERO_COPY_GOLD_MULTIPLIER = 1.5
 HERO_COPY_BONUS_ROLL_CHANCE_PER_10K = 5_000
 # The 【精英】 monsters of the 四战 zone maps: each pays extra money bags, album cards, prizes and sometimes a 元宝袋.
-ZONE_ELITE_IDS = tuple(range(1_000_070, 1_000_078))
+ZONE_ELITE_IDS = (*range(1_000_070, 1_000_078), *range(1_000_082, 1_000_086))
 ZONE_ELITE_REWARD = dict(money_bags=3, cards=2, prizes=6, yuanbao_bag_chance=3_000)
 FIVE_KAGE_CARD_KINDS = 25
 # template -> (item, count, chance per 10000) every kill rolls; the permanent transform cards are 5%

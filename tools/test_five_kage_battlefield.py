@@ -51,7 +51,7 @@ class FiveKageBattlefieldTests(unittest.TestCase):
 
     def test_the_camp_leads_to_every_arena_the_joint_arena_and_back_to_the_base(self):
         targets = sorted(portal.target_map_id for portal in self.catalog.get_map(CAMP).portals.values())
-        self.assertEqual(targets, sorted([*ARENAS, AKATSUKI_BASE, 115_070_000, 115_080_000, 115_090_000, 115_100_000, 115_110_000, 115_120_000, 115_130_000, *range(115_140_000, 115_220_000, 10_000)]))     # the joint arena of the five, then the zone maps
+        self.assertEqual(targets, sorted([*ARENAS, AKATSUKI_BASE, 115_070_000, 115_080_000, 115_090_000, 115_100_000, 115_110_000, 115_120_000, 115_130_000, *range(115_140_000, 115_230_000, 10_000)]))     # the joint arena of the five, then the zone maps
 
     def test_the_camp_has_no_monsters(self):
         self.assertEqual(self.catalog.get_map(CAMP).monsters, ())

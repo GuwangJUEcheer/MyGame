@@ -63,10 +63,10 @@ ALL_ZONE_MAPS = (115080000, 115090000, 115100000, *range(115110000, 115220000, 1
 
 # --- the elites ---------------------------------------------------------------------------------
 
-def add_elites(root) -> None:
+def add_elites(root, elite_of=ELITE_OF, base_names=BASE_NAMES) -> None:
     mobs = root['Mob']
     names = {}
-    for base, elite in ELITE_OF.items():
+    for base, elite in elite_of.items():
         if str(elite) in fields(mobs):
             raise ValueError('Elite template id already used')
         record = story.clone(unpack(fields(mobs)[str(base)]))
@@ -78,23 +78,23 @@ def add_elites(root) -> None:
         put(info, 'level', ELITE_LEVEL)
         put(info, 'boss', 2)
         put(mobs, str(elite), story.pack(record))
-        names[elite] = dict(name='【精英】' + BASE_NAMES[base])
+        names[elite] = dict(name='【精英】' + base_names[base])
     story.add_names(root, 'Mob', names)
 
 
-def seed_elites(root) -> None:
-    """Every eighth ordinary monster spot of the zone maps becomes the elite of the same kind."""
+def seed_elites(root, map_ids=ALL_ZONE_MAPS, elite_of=ELITE_OF) -> None:
+    """Every eighth ordinary monster spot of the maps becomes the elite of the same kind."""
     maps = root['Map1']
-    for map_id in ALL_ZONE_MAPS:
+    for map_id in map_ids:
         game_map = unpack(fields(maps)[str(map_id)])
         counter = 0
         for entry in fields(fields(game_map)['life']).values():
             template = int(fields(entry)['id']) if fields(entry).get('type') == 'm' else 0
-            if template not in ELITE_OF:
+            if template not in elite_of:
                 continue
             counter += 1
             if counter % ELITE_EVERY == 0:
-                put(entry, 'id', str(ELITE_OF[template]))
+                put(entry, 'id', str(elite_of[template]))
         put(maps, str(map_id), story.pack(game_map))
 
 

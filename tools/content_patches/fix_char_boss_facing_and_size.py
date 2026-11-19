@@ -52,6 +52,7 @@ def redraw(root, template_id: int, model_face: int) -> dict:
     record = unpack(fields(root['Mob'])[str(template_id)])
     face = unpack(fields(root['M_Char'])[str(model_face)])
     pictures = character_art((LIVE / f'swf/Char/Char_{model_face}.swf').read_bytes())
+    mist.fill_missing_frames(face, pictures, battlefield.CHAR_ANIMATIONS.values())
     scale = BOSS_HEIGHT / standing_height(face, pictures)
     bundle, made = f'Mob_{template_id}', {}
     for animation, char_animation in battlefield.CHAR_ANIMATIONS.items():

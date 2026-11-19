@@ -116,13 +116,13 @@ SHEET_BODY_HEIGHT = 210
 
 # --- the monsters -------------------------------------------------------------------------------
 
-def paint_zone_monsters(mobs, monsters=MONSTERS, art_folder=ZONE_ART, level=ZONE_LEVEL) -> None:
+def paint_zone_monsters(mobs, monsters=MONSTERS, art_folder=ZONE_ART, level=ZONE_LEVEL, stats=ZONE_STATS) -> None:
     art.ART = art_folder
     art.CANDIDATE = art_folder / 'candidate'
     for template_id, name, stem, height, source_id, jutsu in monsters:
         record = story.clone(unpack(fields(mobs)[str(source_id)]))
         info = fields(record)['info']
-        for key, value in ZONE_STATS.items():
+        for key, value in stats.items():
             put(info, key, value)
         put(info, 'level', level)
         mist.add_jutsu(info, jutsu, level)
@@ -161,7 +161,7 @@ def zone_background_swf(stem: str, map_id: int, sheets=SHEETS) -> bytes:
     return art.single_swf(image, f'Back_battlefield_{map_id}', opaque=True)
 
 
-def new_zone_map(root, zone: ZoneMap) -> None:
+def new_zone_map(root, zone: ZoneMap, parent: int = CAMP) -> None:
     maps = root['Map1']
     if str(zone.map_id) in fields(maps):
         raise ValueError('Map id already used')
@@ -169,16 +169,16 @@ def new_zone_map(root, zone: ZoneMap) -> None:
     put(fields(game_map)['info'], 'reqLevel', ZONE_REQUIRED_LEVEL)
     battlefield.set_background(root, game_map, zone.stem, zone.map_id)
     portal = fields(fields(game_map)['portal'])['0']
-    put(portal, 'tm', CAMP)
+    put(portal, 'tm', parent)
     put(portal, 'tn', zone.camp_portal)
     repopulate(root, game_map, zone.monsters)
     put(maps, str(zone.map_id), story.pack(game_map))
 
 
-def add_camp_portals(root, zones=ZONE_MAPS) -> None:
-    """One more portal in the 联军营地 for each zone map."""
+def add_camp_portals(root, zones=ZONE_MAPS, parent: int = CAMP) -> None:
+    """One more portal in the parent map (the 联军营地 unless another is given) for each zone map."""
     maps = root['Map1']
-    camp = unpack(fields(maps)[str(CAMP)])
+    camp = unpack(fields(maps)[str(parent)])
     portals = fields(camp)['portal']
     for zone in zones:
         if any(fields(p).get('pn') == zone.camp_portal for p in fields(portals).values()):
@@ -188,19 +188,19 @@ def add_camp_portals(root, zones=ZONE_MAPS) -> None:
         for field, value in dict(pn=zone.camp_portal, tm=zone.map_id, tn='west00', x=x, y=y).items():
             put(entry, field, value)
         put(portals, str(max(int(k) for k in fields(portals)) + 1), entry)
-    put(maps, str(CAMP), story.pack(camp))
+    put(maps, str(parent), story.pack(camp))
 
 
 # --- the skills --------------------------------------------------------------------------------------
 
-def add_skills(root) -> dict:
+def add_skills(root, new_skills=SKILLS, sheets=SHEETS) -> dict:
     skills = unpack(fields(root['Skill'])['000'])
     skill_table = fields(skills)['skill']
     swfs = {}
-    for skill in SKILLS:
+    for skill in new_skills:
         if f'{skill.skill_id:07d}' in fields(skill_table):
             raise ValueError('Skill id already used')
-        pictures, origin, frames = kage_skills.frames_for(skill, SHEETS)
+        pictures, origin, frames = kage_skills.frames_for(skill, sheets)
         part = 'effect' if skill.kind == 'shield' else 'hit_0'
         bundle = f'Skill_000_skill_{skill.skill_id:07d}_{part}'
         put(skill_table, f'{skill.skill_id:07d}', kage_skills.skill_record(skill, root, bundle, len(pictures), origin))
@@ -208,7 +208,7 @@ def add_skills(root) -> dict:
         icon_swf = f'Skill_000_skill_{skill.skill_id:07d}'
         swfs[f'swf/Skill/{icon_swf}.swf'] = art.single_swf(kage_skills.shields.icon_image(frames[6]), f'{icon_swf}_icon')
     put(root['Skill'], '000', story.pack(skills))
-    story.add_names(root, 'Skill', {f'{s.skill_id:07d}': kage_skills.skill_strings(s) for s in SKILLS})
+    story.add_names(root, 'Skill', {f'{s.skill_id:07d}': kage_skills.skill_strings(s) for s in new_skills})
     return swfs
 
 
