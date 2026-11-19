@@ -201,6 +201,10 @@ FIVE_KAGE_ARENA_IDS = (2_100_070, 2_100_071, 2_100_072, 2_100_073, 2_100_075)
 # 水影 水之国大门, 土影 土之国大门); 风影 turns into the 一尾 there too.
 FIVE_KAGE_WORLD_IDS = (2_100_080, 2_100_081, 2_100_083, 2_100_084, 2_100_085)
 FIVE_KAGE_BOSS_IDS = FIVE_KAGE_ARENA_IDS + FIVE_KAGE_WORLD_IDS
+# 宇智波带土 in three versions, each a world boss of the 四战: the orange mask (阿飞), the white mask and the Six Paths.
+OBITO_ORANGE_ID, OBITO_WHITE_ID, OBITO_SIX_PATHS_ID = 2_100_090, 2_100_091, 2_100_092
+OBITO_IDS = (OBITO_ORANGE_ID, OBITO_WHITE_ID, OBITO_SIX_PATHS_ID)
+FOUR_WAR_BOSS_IDS = FIVE_KAGE_BOSS_IDS + OBITO_IDS      # the bosses that keep shields and may turn into a second form
 GAARA_BOSS_ID, SHUKAKU_BOSS_ID = 2_100_073, 2_100_074
 WORLD_GAARA_ID, WORLD_SHUKAKU_ID = 2_100_081, 2_100_082
 # The Kage's own skills: the three shields are self buffs (skill id -> status, percent, seconds) the monster
@@ -209,6 +213,7 @@ KAGE_SHIELD_SKILLS = {
     9_402: ("copy_damage_reduce", 70.0, 10.0),     # 砂之盾
     9_404: ("copy_damage_reduce", 90.0, 8.0),      # 尘盾
     9_407: ("copy_add_atk", 50.0, 20.0),           # 雷遁铠
+    9_411: ("copy_damage_reduce", 100.0, 3.0),     # 神威: nothing touches 宇智波带土 for 3 seconds
 }
 DUST_RELEASE_SKILL_ID = 9_405
 
@@ -217,7 +222,7 @@ YUANBAO_BAG_ID, YUANBAO_BAG_USE_TYPE = 15_050_001, "yuanbao_bag"
 # The Kage of the arenas pay on their death (风影 on that of the 一尾 he turns into): 10 money bags, 10 元宝袋 and
 # 70-80 different prizes: the cards, 点券 cards, gift packs, spirits, beads, charms, stones and souls below.
 FIVE_KAGE_REWARD_TEMPLATES = (2_100_070, 2_100_071, 2_100_072, 2_100_074, 2_100_075,
-                              2_100_080, 2_100_082, 2_100_083, 2_100_084, 2_100_085)
+                              2_100_080, 2_100_082, 2_100_083, 2_100_084, 2_100_085, *OBITO_IDS)
 # a world version has the prizes of its arena version
 FIVE_KAGE_THEME_OF = {2_100_080: 2_100_072, 2_100_082: 2_100_074, 2_100_083: 2_100_071, 2_100_084: 2_100_070, 2_100_085: 2_100_075}
 FIVE_KAGE_MONEY_BAGS, FIVE_KAGE_MONEY_BAG_GOLD, FIVE_KAGE_YUANBAO_BAGS = 10, 500_000, 10
@@ -235,6 +240,18 @@ FIVE_KAGE_THEMED_PRIZES = {
         (65_000_011, 1, 500), (1_210_207, 1, 500),
     ),
     2_100_075: ((11_000_292, 1, 10_000), (1_210_517, 1, 10_000), (1_210_516, 1, 10_000), (16_000_184, 3, 10_000)),
+    OBITO_ORANGE_ID: (
+        (12_100_023, 1, 10_000), (1_210_253, 1, 10_000), (1_210_306, 1, 10_000), (8_000_129, 1, 10_000), (11_000_423, 1, 10_000),
+        (16_000_184, 3, 10_000), (1_210_305, 1, 500),
+    ),
+    OBITO_WHITE_ID: (
+        (12_100_023, 1, 10_000), (1_210_540, 1, 10_000), (1_210_520, 1, 10_000), (1_210_521, 1, 10_000), (8_000_129, 1, 10_000),
+        (12_100_053, 1, 10_000), (16_000_184, 4, 10_000), (1_210_641, 1, 500),
+    ),
+    OBITO_SIX_PATHS_ID: (
+        (12_100_023, 1, 10_000), (12_100_074, 1, 10_000), (12_100_054, 1, 10_000), (1_410_011, 1, 10_000), (13_200_009, 5, 10_000),
+        (8_000_129, 1, 10_000), (16_000_184, 5, 10_000), (1_210_697, 1, 500), (1_210_305, 1, 500),
+    ),
 }
 # the shared pool the rest of the 70-80 kinds is drawn from: (item, count)
 FIVE_KAGE_PRIZE_POOL = (
@@ -1759,6 +1776,7 @@ ELEMENT_BY_MONSTER_TEMPLATE = {
     2_100_023: "water", 2_100_024: "earth", 2_100_025: None,
     2_100_070: "water", 2_100_071: "thunder", 2_100_072: None, 2_100_073: "earth", 2_100_074: "wind", 2_100_075: "earth",
     2_100_080: None, 2_100_081: "earth", 2_100_082: "wind", 2_100_083: "thunder", 2_100_084: "water", 2_100_085: "earth",
+    2_100_090: None, 2_100_091: None, 2_100_092: None,
 }
 CONTROL_BUFF_TYPES = frozenset({
     CombatBuffType.STUN, CombatBuffType.SEAL, CombatBuffType.SEDUCE, CombatBuffType.LOSE_JUMP,
@@ -19340,7 +19358,7 @@ class FakeFlashSession:
     @staticmethod
     def _apply_kage_shield(monster: MonsterState, damage: int) -> int:
         """A Kage behind a live 砂之盾 or 尘盾 takes only what the shield lets through."""
-        if monster.template_id not in FIVE_KAGE_BOSS_IDS or damage <= 0:
+        if monster.template_id not in FOUR_WAR_BOSS_IDS or damage <= 0:
             return damage
         shield = monster.skill_statuses.get("copy_damage_reduce")
         if shield is None or float(shield.get("expires_at") or 0) <= time.monotonic():
@@ -48466,7 +48484,7 @@ class FakeFlashSession:
             and not monster.summoned_by_boss_reel
             and (
                 monster.second_phase
-                or monster.template_id in FIVE_KAGE_BOSS_IDS
+                or monster.template_id in FOUR_WAR_BOSS_IDS
                 or self._is_wild_boss(monster, definition)
             )
         )

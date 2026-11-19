@@ -45,6 +45,7 @@ class KageSkill:
     kind: str                # attack | stun | poison | shield
     anchor: str              # body (the effect is centred on the target's body) | feet (it stands on the ground)
     text: str
+    buff: tuple = ()         # a shield's (effect type, percent, seconds); the Kage's own three are known by id
 
 
 SKILLS = (
@@ -72,9 +73,9 @@ ATTACK_COOLDOWN, BUFF_COOLDOWN = 1.379, 30
 
 # --- the animation and icon of every skill ---------------------------------------------------------
 
-def frames_for(skill: KageSkill):
+def frames_for(skill: KageSkill, folder=SHEETS):
     """The sixteen frames cut to one box, and the point of the frame that stands on the target."""
-    frames = shields.sheet_frames(skill.stem, SHEETS)
+    frames = shields.sheet_frames(skill.stem, folder)
     box = shields.union_box(frames)
     pictures = [frame.crop(box) for frame in frames]
     centre_y = (box[1] + box[3]) // 2
@@ -114,9 +115,12 @@ def attack_effect(skill: KageSkill, root):
 
 
 def buff_effect(skill: KageSkill):
-    effect_type = 'add_atk' if skill.skill_id == 9_407 else 'damage_reduce'
-    percent = {9_402: 70, 9_404: 90, 9_407: 50}[skill.skill_id]
-    seconds = {9_402: 10, 9_404: 8, 9_407: 20}[skill.skill_id]
+    if skill.buff:
+        effect_type, percent, seconds = skill.buff
+    else:
+        effect_type = 'add_atk' if skill.skill_id == 9_407 else 'damage_reduce'
+        percent = {9_402: 70, 9_404: 90, 9_407: 50}[skill.skill_id]
+        seconds = {9_402: 10, 9_404: 8, 9_407: 20}[skill.skill_id]
     return obj(type=effect_type, valueBase=percent, valueLevel=0, timeBase=str(seconds * 1000), timeLevel=0)
 
 
