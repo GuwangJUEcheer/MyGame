@@ -116,23 +116,23 @@ SHEET_BODY_HEIGHT = 210
 
 # --- the monsters -------------------------------------------------------------------------------
 
-def paint_zone_monsters(mobs) -> None:
-    art.ART = ZONE_ART
-    art.CANDIDATE = ZONE_ART / 'candidate'
-    for template_id, name, stem, height, source_id, jutsu in MONSTERS:
+def paint_zone_monsters(mobs, monsters=MONSTERS, art_folder=ZONE_ART, level=ZONE_LEVEL) -> None:
+    art.ART = art_folder
+    art.CANDIDATE = art_folder / 'candidate'
+    for template_id, name, stem, height, source_id, jutsu in monsters:
         record = story.clone(unpack(fields(mobs)[str(source_id)]))
         info = fields(record)['info']
         for key, value in ZONE_STATS.items():
             put(info, key, value)
-        put(info, 'level', ZONE_LEVEL)
-        mist.add_jutsu(info, jutsu, ZONE_LEVEL)
+        put(info, 'level', level)
+        mist.add_jutsu(info, jutsu, level)
         put(mobs, str(template_id), story.pack(record))
         art.prepare_mob(mobs, template_id, source_id, name, stem, '', height)
 
 
-def zone_monster_swfs() -> dict:
+def zone_monster_swfs(monsters=MONSTERS) -> dict:
     swfs = {}
-    for template_id, *_ in MONSTERS:
+    for template_id, *_ in monsters:
         for suffix in ('', '_info_portrait'):
             swfs[f'swf/Mob/Mob_{template_id}{suffix}.swf'] = (art.CANDIDATE / f'swf/Mob/Mob_{template_id}{suffix}.swf').read_bytes()
     return swfs
@@ -156,8 +156,8 @@ def repopulate(root, game_map, templates: tuple[int, ...]) -> None:
     life.dynamic[:] = [(str(index), entry) for index, entry in enumerate(kept)]
 
 
-def zone_background_swf(stem: str, map_id: int) -> bytes:
-    image = Image.open(SHEETS / f'{stem}.png').convert('RGBA').resize((2048, 1366), Image.Resampling.LANCZOS)
+def zone_background_swf(stem: str, map_id: int, sheets=SHEETS) -> bytes:
+    image = Image.open(sheets / f'{stem}.png').convert('RGBA').resize((2048, 1366), Image.Resampling.LANCZOS)
     return art.single_swf(image, f'Back_battlefield_{map_id}', opaque=True)
 
 
@@ -175,12 +175,12 @@ def new_zone_map(root, zone: ZoneMap) -> None:
     put(maps, str(zone.map_id), story.pack(game_map))
 
 
-def add_camp_portals(root) -> None:
+def add_camp_portals(root, zones=ZONE_MAPS) -> None:
     """One more portal in the 联军营地 for each zone map."""
     maps = root['Map1']
     camp = unpack(fields(maps)[str(CAMP)])
     portals = fields(camp)['portal']
-    for zone in ZONE_MAPS:
+    for zone in zones:
         if any(fields(p).get('pn') == zone.camp_portal for p in fields(portals).values()):
             raise ValueError('The camp portal name is already used')
         x, y = battlefield.free_portal_spot(camp)
