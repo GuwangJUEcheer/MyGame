@@ -138,6 +138,14 @@ class FourWarZoneTests(unittest.TestCase):
         self.assertEqual((names[2_100_001], names[2_100_025], names[2_100_092], names[2_100_052]),
                          ('Effect_Wang_0', 'Effect_Wang_12', 'Effect_Wang_22', 'Effect_Wang_14'))
 
+    def test_the_new_bosses_cast_jutsu_in_most_of_their_attacks(self):
+        plain = {8000, 8027, 8028}
+        for template in (2_100_052, *game.FIVE_KAGE_BOSS_IDS, *OBITOS):
+            attacks = self.definition(template).attacks
+            weight = sum(a.probability for a in attacks)
+            plain_weight = sum(a.probability for a in attacks if a.skill_id in plain)
+            self.assertLess(plain_weight / weight, 0.25, template)
+
     def test_each_has_his_own_listing_picture(self):
         pictures = [(WWW / f'swf/Effect/Effect_Wang_{i}.swf').read_bytes() for i in range(0, 23)]
         self.assertEqual(len(set(pictures)), len(pictures))
