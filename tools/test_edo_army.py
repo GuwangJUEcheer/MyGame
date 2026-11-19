@@ -39,6 +39,11 @@ class EdoArmyTests(unittest.TestCase):
             casts = any(game.FakeFlashSession._attack_element(a.skill_id) for a in definition.attacks)
             self.assertEqual((definition.name, definition.level, casts), (name, 170, True), template)
 
+    def test_white_zetsu_stand_in_every_edo_army_map(self):
+        for map_id in MAPS:
+            templates = {m.template_id for m in self.catalog.get_map(map_id).monsters}
+            self.assertIn(1_000_062, templates, map_id)
+
     def test_the_art_exists(self):
         files = [f'swf/Mob/Mob_{t}{s}.swf' for t in MONSTERS for s in ('', '_info_portrait')]
         files += [f'swf/Back/Back_battlefield_{m}.swf' for m in MAPS]
