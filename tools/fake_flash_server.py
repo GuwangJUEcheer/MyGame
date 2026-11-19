@@ -950,7 +950,7 @@ EXP_BY_LEVEL = (
     55991424789, 58231081780, 60560325051, 62982738054, 65502047576,
 )
 
-EXTENDED_LEVEL_CAP = 150
+EXTENDED_LEVEL_CAP = 160
 EXP_GROWTH_PER_EXTENDED_LEVEL = 1.04
 
 
@@ -11805,7 +11805,7 @@ class FakeFlashSession:
     ARENA_MONSTER_OBJECT_ID_BASE = 1_500_000_000
     ARENA_PLAYER_MONSTER_EXTENSION_MAGIC = 0x4E594131
     OUT_OF_COMBAT_SECONDS = 5.0
-    LIANZHAN_LEVEL_RANGE = 15
+    LIANZHAN_LEVEL_RANGE = 15       # a kill of a monster this many levels BELOW the player no longer counts
     BOSS_EQUIPMENT_DROP_LIMIT = 3
     BOSS_SKILL_DROP_LIMIT = 1
     BOSS_TELEPORT_LOCK_SECONDS = 30.0
@@ -47442,7 +47442,7 @@ class FakeFlashSession:
                 f"{op(ServerOpcode.KILL_MONSTER)}:{monster.object_id}:"
                 f"{op(MonsterRemovalAnimation.IMMEDIATE if copy1_common else MonsterRemovalAnimation.PLAY_DEATH)}"
             )
-        if abs(definition.level - self.character.level) <= self.LIANZHAN_LEVEL_RANGE:
+        if self._counts_for_lianzhan(definition.level):
             self._advance_lianzhan_kill(defer_save=copy1_common)
         base_experience = monster.experience
         if (self.active_copy_id in {10_001, 10_004, 10_007}
@@ -52069,6 +52069,10 @@ class FakeFlashSession:
             if restored_mp:
                 restored.append(f"查克拉 {restored_mp}")
             self._send_character_notice(f"灵药自动恢复{'、'.join(restored)}。")
+
+    def _counts_for_lianzhan(self, monster_level: int) -> bool:
+        """Monsters of any level above the player's count toward the 连斩; weak ones (too far below) do not."""
+        return monster_level >= self.character.level - self.LIANZHAN_LEVEL_RANGE
 
     def _lianzhan_config(self) -> dict[str, Any]:
         raw = GAME_DATA_CATALOG.raw_etc.get("Lianzhan")
