@@ -246,6 +246,9 @@ FIELD_BOSS_REWARDS = {
     2_100_107: (12, 3, 55),     # 大和 (龟岛篇)
 }
 FIELD_BOSS_CARD_COUNT = 10
+# Picking up a 元宝袋 shows the 元宝光 effect: a zero-strength attack Buff of that skill, which the client draws on the character.
+YUANBAO_PICKUP_EFFECT_SKILL_ID = 9_441
+YUANBAO_PICKUP_EFFECT_MS = 2_000
 # Elite copies (精英副本): the daily entries of each copy, and the extra reward of a clear (manual or swept).
 HERO_COPY_DAILY_ENTRIES = 3
 HERO_COPY_GOLD_MULTIPLIER = 1.5
@@ -48225,6 +48228,13 @@ class FakeFlashSession:
             and monster.template_id == self.active_hero_boss_id
         )
 
+    def _send_yuanbao_pickup_effect(self) -> None:
+        """Make the client play the 元宝光 effect on the character for a moment."""
+        self.send_text(
+            f"{op(ServerOpcode.GIVE_BUFF)}:"
+            f"{op(CombatBuffType.ADD_ATK)}&0&{YUANBAO_PICKUP_EFFECT_SKILL_ID}&1&{YUANBAO_PICKUP_EFFECT_MS}"
+        )
+
     @staticmethod
     def _is_elite_reward_source(
         monster: MonsterState | None,
@@ -49933,6 +49943,7 @@ class FakeFlashSession:
                     self.store.state.cash_money += amount
                     self.store.save()
                 self.handle_cash_money("")
+                self._send_yuanbao_pickup_effect()
                 self._send_character_notice(f"获得元宝 {amount}")
                 self._send_visible(
                     f"{op(ServerOpcode.REMOVE_ITEM_FROM_MAP)}:"

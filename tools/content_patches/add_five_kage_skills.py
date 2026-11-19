@@ -46,6 +46,7 @@ class KageSkill:
     anchor: str              # body (the effect is centred on the target's body) | feet (it stands on the ground)
     text: str
     buff: tuple = ()         # a shield's (effect type, percent, seconds); the Kage's own three are known by id
+    debuff: tuple = ()       # an attack's status on the target: (effect type, value or None, milliseconds or None)
 
 
 SKILLS = (
@@ -105,7 +106,20 @@ def find_effect(root, effect_type: str):
     raise ValueError(f'No skill with the effect {effect_type}')
 
 
+def debuff_effect(spec: tuple, root):
+    """A copy of the game's own block for this status, with this skill's strength and duration."""
+    effect_type, value, milliseconds = spec
+    template = story.clone(find_effect(root, effect_type))
+    if value is not None:
+        put(template, 'valueBase', value)
+    if milliseconds is not None:
+        put(template, 'timeBase', str(milliseconds) if isinstance(fields(template).get('timeBase'), str) else milliseconds)
+    return template
+
+
 def attack_effect(skill: KageSkill, root):
+    if skill.debuff:
+        return debuff_effect(skill.debuff, root)
     if skill.kind == 'attack':
         return obj(type='attack')
     template = story.clone(find_effect(root, 'stun' if skill.kind == 'stun' else 'poison'))
