@@ -423,7 +423,8 @@ class RewardTests(unittest.TestCase):
                 equipment = [drop for drop in items if catalog.is_equipment_item(drop.item_id)]
                 pets = [drop for drop in items if catalog.get_item_definition(drop.item_id).use_type == 'petcard']
                 fragments = [drop for drop in items if catalog.get_item_definition(drop.item_id).section == 'JiNengCanJuan']
-                self.assertIn(len(equipment), range(2 * rounds, 3 * rounds + 1), (mid, seed))
+                transform_cards = 3 if mid in game.FIVE_KAGE_REWARD_TEMPLATES else 0      # a 【四战】 Kage's own transform cards are equipment
+                self.assertIn(len(equipment), range(2 * rounds, 3 * rounds + 1 + transform_cards), (mid, seed))
                 self.assertEqual(sum(drop.quantity for drop in pets), rounds, (mid, seed))
                 scrolls = 3 if mid in game.FIVE_KAGE_REWARD_TEMPLATES else 0      # a 【四战】 Kage's pool holds the three forbidden scrolls
                 self.assertLessEqual(sum(drop.quantity for drop in fragments), 3 * rounds + scrolls, (mid, seed))
