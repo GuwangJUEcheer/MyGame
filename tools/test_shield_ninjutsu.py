@@ -167,5 +167,88 @@ class ShieldCounterTests(ShieldTestCase):
         self.assertEqual(self.live(), [])
 
 
+class JutsuElementTests(ShieldTestCase):
+    """Every class jutsu has an element: 火克风, 风克雷, 雷克土, 土克水, 水克火; levels 25 and 50 change the rules."""
+
+    def factor(self, attack, level, target):
+        return game.FakeFlashSession._element_damage_factor(attack, level, target)
+
+    def test_a_jutsu_deals_more_to_the_element_it_beats(self):
+        pairs = (('wind', 'thunder'), ('water', 'fire'), ('fire', 'wind'), ('thunder', 'earth'), ('earth', 'water'))
+        self.assertEqual([self.factor(attack, 1, target) for attack, target in pairs], [1.3] * 5)
+
+    def test_a_jutsu_deals_less_to_the_element_that_beats_it(self):
+        pairs = (('thunder', 'wind'), ('fire', 'water'), ('wind', 'fire'), ('earth', 'thunder'), ('water', 'earth'))
+        self.assertEqual([self.factor(attack, 1, target) for attack, target in pairs], [0.7] * 5)
+
+    def test_other_pairs_and_unelemental_hits_are_neutral(self):
+        self.assertEqual([self.factor('fire', 1, 'thunder'), self.factor('fire', 1, 'fire'), self.factor(None, 1, 'fire'),
+                          self.factor('fire', 1, None)], [1.0] * 4)
+
+    def test_above_level_fifty_a_countered_jutsu_counters_instead(self):
+        self.assertEqual((self.factor('thunder', 50, 'wind'), self.factor('thunder', 51, 'wind')), (0.7, 1.3))
+
+    def test_a_jutsu_of_any_level_keeps_its_advantage(self):
+        self.assertEqual((self.factor('wind', 1, 'thunder'), self.factor('wind', 99, 'thunder')), (1.3, 1.3))
+
+    def test_the_four_jobs_have_their_own_elements(self):
+        elements = {}
+        for job in (100, 200, 300, 400):
+            self.session.character.job = job
+            elements[job] = self.session._own_element()
+        self.assertEqual(elements, {100: 'fire', 200: 'water', 300: 'thunder', 400: 'wind'})
+
+    def test_a_live_shield_gives_its_element_over_the_job(self):
+        self.session.character.job = 400
+        definition = self.catalog.get_skill_definition(FIRE)
+        self.session._apply_timed_skill_buff(buff_type=game.COMBAT_BUFF_TYPE_BY_EFFECT[definition.effect_type], skill_id=FIRE,
+                                             skill_level=1, value_percent=35, duration_ms=20_000)
+        self.assertEqual(self.session._own_element(), 'fire')
+
+    def test_monsters_take_the_element_of_their_jutsu(self):
+        elements = {template: game.FakeFlashSession._monster_element(template)
+                    for template in (game.KISAME_BOSS_ID, 1_000_059, 1_000_061, 2_100_022, 2_100_023, 2_100_024, 1_000_045)}
+        self.assertEqual(elements, {game.KISAME_BOSS_ID: 'water', 1_000_059: 'water', 1_000_061: 'water', 2_100_022: 'thunder',
+                                    2_100_023: 'water', 2_100_024: 'earth', 1_000_045: None})
+
+    def learn(self, skill_id, level):
+        self.store.state.skills[skill_id] = game.SkillState(skill_id=skill_id, level=level)
+
+    def test_above_level_twenty_five_a_jutsu_ignores_control(self):
+        self.learn(4_001_001, 26)
+        self.assertTrue(self.session._jutsu_ignores_control(4_001_001))
+
+    def test_at_level_twenty_five_a_jutsu_is_still_stopped_by_control(self):
+        self.learn(4_001_001, 25)
+        self.assertFalse(self.session._jutsu_ignores_control(4_001_001))
+
+    def test_a_plain_hit_never_ignores_control(self):
+        self.learn(8_000, 99)
+        self.assertFalse(self.session._jutsu_ignores_control(8_000))
+
+
+    def damage_taken(self, job, attack_skill_id):
+        """The HP a hit of a weak monster takes from a player of this job (no evasion, no critical)."""
+        self.session.character.job = job
+        self.session.character.hp = self.session._current_max_hp()
+        self.session._roll_combat_rate = lambda value: False
+        self.session._monster_is_active = lambda monster: True
+        definition = self.catalog.get_monster_definition(1_000_012)
+        monster = game.MonsterState(template_id=1_000_012, max_hp=definition.max_hp, hp=definition.max_hp)
+        before = self.session.character.hp
+        self.session._apply_server_monster_damage(monster, attack_action=50, attack_skill_id=attack_skill_id, attack_skill_level=1)
+        return before - self.session.character.hp
+
+    def test_a_water_jutsu_hurts_a_fire_player_more_than_a_wind_player(self):
+        fire, wind = self.damage_taken(100, 2_001_001), self.damage_taken(400, 2_001_001)
+        self.assertGreater(fire, wind)
+
+    def test_a_water_jutsu_hits_a_wind_player_and_a_jobless_one_alike(self):
+        self.assertEqual(self.damage_taken(0, 2_001_001), self.damage_taken(400, 2_001_001))
+
+    def test_a_plain_hit_ignores_the_element_of_the_player(self):
+        self.assertEqual(self.damage_taken(0, 8_000), self.damage_taken(100, 8_000))
+
+
 if __name__ == '__main__':
     unittest.main()

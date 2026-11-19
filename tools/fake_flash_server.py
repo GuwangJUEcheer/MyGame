@@ -1660,6 +1660,12 @@ SHIELD_CONTROL_IMMUNE_ABOVE_LEVEL = 25
 SHIELD_REVERSE_COUNTER_ABOVE_LEVEL = 50
 SHIELD_REVERSE_COUNTER_REDUCTION = 50
 SHIELD_ADVANTAGE_REDUCTION = 30
+# The same elements decide the damage of every class jutsu (火遁·烈炎斩, 风遁·螺旋丸 ...).
+ELEMENT_ADVANTAGE_PERCENT, ELEMENT_DISADVANTAGE_PERCENT = 130, 70
+JUTSU_IGNORE_CONTROL_ABOVE_LEVEL = 25      # such a jutsu can be cast under stun and chakra seal
+JUTSU_REVERSE_COUNTER_ABOVE_LEVEL = 50     # 反克制: being countered turns into countering
+ELEMENT_BY_JOB = {100: "fire", 200: "water", 300: "thunder", 400: "wind"}
+ELEMENT_BY_MONSTER_TEMPLATE = {2_100_023: "water", 2_100_024: "earth"}   # 水影, 土影; the others follow their jutsu
 CONTROL_BUFF_TYPES = frozenset({
     CombatBuffType.STUN, CombatBuffType.SEAL, CombatBuffType.SEDUCE, CombatBuffType.LOSE_JUMP,
     CombatBuffType.SLOW, CombatBuffType.FIX_SLOW, CombatBuffType.LOSE_MP,
@@ -38287,6 +38293,9 @@ class FakeFlashSession:
             # Being hit starts the map-change lock but never extends it, so a
             # Boss that keeps chasing cannot trap the player on the map.
             self._mark_boss_combat(monster)
+        element_factor = self._element_damage_factor(
+            self._attack_element(attack_skill_id), 0, self._own_element()
+        )
         shield_reduction = self._resolve_shield_counters(attack_skill_id)
         monster_attack = self._monster_stat(
             monster, definition.attack, EliteAttribute.ATTACK
@@ -38315,7 +38324,7 @@ class FakeFlashSession:
             / (self.MONSTER_DAMAGE_REDUCTION_BASE + max(0, effective_defence))
         )
         damage_reduce = min(100, max(0, self._current_damage_reduce() + shield_reduction))
-        reduced_damage = round(reduced_damage * (100 - damage_reduce) / 100)
+        reduced_damage = round(reduced_damage * element_factor * (100 - damage_reduce) / 100)
         invincible = self._is_damage_invincible()
         avoided = invincible or self._roll_combat_rate(self._current_evasion())
         critical = False
@@ -42139,10 +42148,15 @@ class FakeFlashSession:
             not is_pet_attack
             and skill_id > 0
             and self._is_mp_sealed()
+            and not self._jutsu_ignores_control(skill_id)
         ):
             self.send_text(f"{op(ServerOpcode.SKILL_BACK)}:{skill_id}")
             return
-        if not is_pet_attack and self._has_active_skill_buff(CombatBuffType.STUN):
+        if (
+            not is_pet_attack
+            and self._has_active_skill_buff(CombatBuffType.STUN)
+            and not self._jutsu_ignores_control(skill_id)
+        ):
             self.send_text(f"{op(ServerOpcode.SKILL_BACK)}:{skill_id}")
             return
         phase = "pet-impact" if is_pet_attack else "impact"
@@ -42481,10 +42495,10 @@ class FakeFlashSession:
             skill_definition = GAME_DATA_CATALOG.get_skill_definition(skill_id)
             if self._reject_skill_for_current_location(skill_id):
                 return
-            if skill_id > 0 and self._is_mp_sealed():
+            if skill_id > 0 and self._is_mp_sealed() and not self._jutsu_ignores_control(skill_id):
                 self._acknowledge_announced_skill(skill_id)
                 return
-            if self._has_active_skill_buff(CombatBuffType.STUN):
+            if self._has_active_skill_buff(CombatBuffType.STUN) and not self._jutsu_ignores_control(skill_id):
                 self._acknowledge_announced_skill(skill_id)
                 return
             if (
@@ -42950,9 +42964,10 @@ class FakeFlashSession:
                 max(0, self._passive_skill_effect_value("damage_reduce_for_bsk")),
             )
             raw_damage = round(raw_damage * (100 - critical_reduction) / 100)
+        element_factor = self._element_damage_factor(self._attack_element(skill_id), skill_level, self._own_element())
         shield_reduction = self._resolve_shield_counters(skill_id)
         damage_reduction = min(100, max(0, self._current_damage_reduce() + shield_reduction))
-        raw_damage = round(raw_damage * (100 - damage_reduction) / 100.0)
+        raw_damage = round(raw_damage * element_factor * (100 - damage_reduction) / 100.0)
         yata_reduction = self._yata_mirror_resistance_percent(skill_definition)
         raw_damage = round(raw_damage * (100 - yata_reduction) / 100.0)
         damage = (
@@ -43770,6 +43785,50 @@ class FakeFlashSession:
     def _attack_element(skill_id: int) -> str | None:
         """The element of a ninjutsu: the class skills of the four jobs, plus a few named ones."""
         return ATTACK_ELEMENT_BY_SKILL_ID.get(skill_id) or ATTACK_ELEMENT_BY_SKILL_FAMILY.get(skill_id // 1_000)
+
+    def _own_element(self) -> str | None:
+        """The element this player is hit as: that of a live shield, else the job's."""
+        for _, payload in self._live_shields():
+            return SHIELD_ELEMENT_BY_SKILL[self._safe_int(payload.get("skill_id"), 0)]
+        return ELEMENT_BY_JOB.get(int(self.character.job))
+
+    @staticmethod
+    def _monster_element(template_id: int) -> str | None:
+        """The element of a monster: a few are named, the rest take that of most of their jutsu."""
+        named = ELEMENT_BY_MONSTER_TEMPLATE.get(template_id)
+        if named is not None:
+            return named
+        elements = Counter(
+            element
+            for element in (
+                FakeFlashSession._attack_element(attack.skill_id)
+                for attack in GAME_DATA_CATALOG.get_monster_definition(template_id).attacks
+            )
+            if element is not None
+        )
+        return elements.most_common(1)[0][0] if elements else None
+
+    @staticmethod
+    def _element_damage_factor(attack_element: str | None, attack_level: int, target_element: str | None) -> float:
+        """1.3 when the attack's element beats the target's, 0.7 when the target's beats it; above level 50
+        the second case is turned around (反克制)."""
+        if attack_element is None or target_element is None:
+            return 1.0
+        if ELEMENT_BEATS[attack_element] == target_element:
+            return ELEMENT_ADVANTAGE_PERCENT / 100
+        if ELEMENT_BEATS[target_element] == attack_element:
+            reversed_counter = attack_level > JUTSU_REVERSE_COUNTER_ABOVE_LEVEL
+            return (ELEMENT_ADVANTAGE_PERCENT if reversed_counter else ELEMENT_DISADVANTAGE_PERCENT) / 100
+        return 1.0
+
+    def _jutsu_ignores_control(self, skill_id: int) -> bool:
+        """An elemental jutsu above level 25 can be cast while stunned or chakra-sealed."""
+        skill = self.store.state.skills.get(skill_id)
+        return (
+            skill is not None
+            and self._attack_element(skill_id) is not None
+            and self._effective_skill_level(skill) > JUTSU_IGNORE_CONTROL_ABOVE_LEVEL
+        )
 
     def _live_shields(self) -> list[tuple[int, dict]]:
         """The (buff type, payload) of every shield ninjutsu that is still running."""
@@ -45755,9 +45814,17 @@ class FakeFlashSession:
             skill_definition if isinstance(skill_definition, SkillDefinition) else None
         )
         triggered_knockback_any = False
+        attack_element = (
+            self._attack_element(skill_definition.skill_id) if isinstance(skill_definition, SkillDefinition) else None
+        )
         for monster in resolved_targets:
             monster.target_character_id = self.character.character_id
             monster.returning_home = False
+            element_factor = self._element_damage_factor(
+                attack_element,
+                skill_level if attack_element is not None else 0,
+                self._monster_element(monster.template_id),
+            )
             client_claim = (
                 None
                 if monster.template_id in FIXED_DAMAGE_TAKEN_TEMPLATES
@@ -45773,14 +45840,14 @@ class FakeFlashSession:
                 claimed_damage, claimed_critical, client_alive = client_claim
                 result = self._settle_client_pve_claim(
                     monster,
-                    (claimed_damage * damage_multiplier, claimed_critical, client_alive),
+                    (round(claimed_damage * damage_multiplier * element_factor), claimed_critical, client_alive),
                 )
                 damage = result.damage
                 critical = result.critical
             else:
                 calculated_damage, critical = self._calculate_player_damage(
                     monster,
-                    damage_percent,
+                    damage_percent * element_factor,
                     force_hit=(
                         isinstance(skill_definition, SkillDefinition)
                         and skill_definition.skill_id == 4_009
