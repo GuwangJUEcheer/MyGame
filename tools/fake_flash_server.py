@@ -196,8 +196,13 @@ KILLER_BEE_BECOMES_EIGHT_TAILS = {
 }
 # 四战战场: the five Kage fought in the arenas 115020000-115060000 (水影, 雷影, 火影·纲手, 风影·我爱罗, 土影);
 # 风影 turns into the 一尾 守鹤 when he falls.
-FIVE_KAGE_BOSS_IDS = (2_100_070, 2_100_071, 2_100_072, 2_100_073, 2_100_075)
+FIVE_KAGE_ARENA_IDS = (2_100_070, 2_100_071, 2_100_072, 2_100_073, 2_100_075)
+# ... and the 【四战】 world-boss versions standing in their home maps (纲手 木叶村, 我爱罗 砂之国边境, 雷影 雷之国,
+# 水影 水之国大门, 土影 土之国大门); 风影 turns into the 一尾 there too.
+FIVE_KAGE_WORLD_IDS = (2_100_080, 2_100_081, 2_100_083, 2_100_084, 2_100_085)
+FIVE_KAGE_BOSS_IDS = FIVE_KAGE_ARENA_IDS + FIVE_KAGE_WORLD_IDS
 GAARA_BOSS_ID, SHUKAKU_BOSS_ID = 2_100_073, 2_100_074
+WORLD_GAARA_ID, WORLD_SHUKAKU_ID = 2_100_081, 2_100_082
 # The Kage's own skills: the three shields are self buffs (skill id -> status, percent, seconds) the monster
 # keeps on itself; 尘遁·原界剥离 kills at once a player whose defence plus evasion is below the Kage's attack.
 KAGE_SHIELD_SKILLS = {
@@ -211,7 +216,10 @@ DUST_RELEASE_SKILL_ID = 9_405
 YUANBAO_BAG_ID, YUANBAO_BAG_USE_TYPE = 15_050_001, "yuanbao_bag"
 # The Kage of the arenas pay on their death (风影 on that of the 一尾 he turns into): 10 money bags, 10 元宝袋 and
 # 70-80 different prizes: the cards, 点券 cards, gift packs, spirits, beads, charms, stones and souls below.
-FIVE_KAGE_REWARD_TEMPLATES = (2_100_070, 2_100_071, 2_100_072, 2_100_074, 2_100_075)
+FIVE_KAGE_REWARD_TEMPLATES = (2_100_070, 2_100_071, 2_100_072, 2_100_074, 2_100_075,
+                              2_100_080, 2_100_082, 2_100_083, 2_100_084, 2_100_085)
+# a world version has the prizes of its arena version
+FIVE_KAGE_THEME_OF = {2_100_080: 2_100_072, 2_100_082: 2_100_074, 2_100_083: 2_100_071, 2_100_084: 2_100_070, 2_100_085: 2_100_075}
 FIVE_KAGE_MONEY_BAGS, FIVE_KAGE_MONEY_BAG_GOLD, FIVE_KAGE_YUANBAO_BAGS = 10, 500_000, 10
 FIVE_KAGE_KIND_RANGE = (70, 80)
 FIVE_KAGE_CARD_KINDS = 25
@@ -250,6 +258,7 @@ FIVE_KAGE_PRIZE_POOL = (
 )
 GAARA_BECOMES_SHUKAKU = {
     GAARA_BOSS_ID: SecondPhase((SHUKAKU_BOSS_ID,), "{player}玩家击败了{boss}，一尾守鹤暴走了！"),
+    WORLD_GAARA_ID: SecondPhase((WORLD_SHUKAKU_ID,), "{player}玩家击败了{boss}，一尾守鹤暴走了！"),
 }
 ALL_SECOND_PHASES = {**WORLD_BOSS_SECOND_PHASE, **KILLER_BEE_BECOMES_EIGHT_TAILS, **GAARA_BECOMES_SHUKAKU}
 KISAME_BOSS_ID, BULLET_SHARK_ID = 2_100_052, 1_000_061
@@ -1749,6 +1758,7 @@ ELEMENT_BY_JOB = {100: "fire", 200: "water", 300: "thunder", 400: "wind"}
 ELEMENT_BY_MONSTER_TEMPLATE = {
     2_100_023: "water", 2_100_024: "earth", 2_100_025: None,
     2_100_070: "water", 2_100_071: "thunder", 2_100_072: None, 2_100_073: "earth", 2_100_074: "wind", 2_100_075: "earth",
+    2_100_080: None, 2_100_081: "earth", 2_100_082: "wind", 2_100_083: "thunder", 2_100_084: "water", 2_100_085: "earth",
 }
 CONTROL_BUFF_TYPES = frozenset({
     CombatBuffType.STUN, CombatBuffType.SEAL, CombatBuffType.SEDUCE, CombatBuffType.LOSE_JUMP,
@@ -48346,7 +48356,7 @@ class FakeFlashSession:
             {"itemId": YUANBAO_BAG_ID, "count": 1, "prob10000": 10_000, "bind": False} for _ in range(FIVE_KAGE_YUANBAO_BAGS)
         ]
         chosen = {YUANBAO_BAG_ID}
-        for item_id, count, chance in FIVE_KAGE_THEMED_PRIZES.get(template_id, ()):
+        for item_id, count, chance in FIVE_KAGE_THEMED_PRIZES.get(FIVE_KAGE_THEME_OF.get(template_id, template_id), ()):
             rows.append({"itemId": item_id, "count": count, "prob10000": chance, "bind": False})
             chosen.add(item_id)
         cards = GAME_DATA_CATALOG.collection_card_candidates()

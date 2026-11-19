@@ -409,6 +409,7 @@ class RewardTests(unittest.TestCase):
             rounds = game.FakeFlashSession.PRIMARY_WORLD_BOSS_REWARD_ROUNDS if mid == 5400099 else 1
             madara_bonus = (game.FakeFlashSession.MADARA_BONUS_CARD_COUNT + len(game.FakeFlashSession.MADARA_BONUS_SPIRIT_IDS)) if mid == 5400099 else 0
             kage_bonus = game.KAGE_BONUS_CARD_COUNT if mid in game.KAGE_LEVEL_BOSS_IDS else 0
+            kage_bonus += 100 if mid in game.FIVE_KAGE_REWARD_TEMPLATES else 0     # the 10 bags and 70-80 prizes of a 【四战】 Kage
             for seed in range(40):
                 result = session(seed)
                 spy = Mock(wraps=result._roll_monster_item_drop)
