@@ -425,7 +425,8 @@ class RewardTests(unittest.TestCase):
                 fragments = [drop for drop in items if catalog.get_item_definition(drop.item_id).section == 'JiNengCanJuan']
                 self.assertIn(len(equipment), range(2 * rounds, 3 * rounds + 1), (mid, seed))
                 self.assertEqual(sum(drop.quantity for drop in pets), rounds, (mid, seed))
-                self.assertLessEqual(sum(drop.quantity for drop in fragments), 3 * rounds, (mid, seed))
+                scrolls = 3 if mid in game.FIVE_KAGE_REWARD_TEMPLATES else 0      # a 【四战】 Kage's pool holds the three forbidden scrolls
+                self.assertLessEqual(sum(drop.quantity for drop in fragments), 3 * rounds + scrolls, (mid, seed))
                 self.assertGreaterEqual(len(items), 15 * rounds, (mid, seed))
                 self.assertLessEqual(len(items), 20 * rounds + madara_bonus + kage_bonus, (mid, seed))
                 self.assertTrue(all(catalog.get_item_definition(drop.item_id).required_level
