@@ -202,21 +202,27 @@ KAKUZU_HEART_IDS = (2_100_053, 2_100_054, 2_100_055, 2_100_056)    # the 火 / �
 
 @dataclass(frozen=True)
 class SummonRule:
-    """A boss calls these monsters each time its HP falls through one of the fractions (1.0 = at the first
-    hit); the next wave is ready again once the boss is back to full HP."""
+    """A boss calls these monsters, either each time its HP falls through one of the fractions (trigger "hp";
+    the next wave is ready again once it is back to full HP) or when it notices a player (trigger "notice";
+    ready again when it has lost every target and none of its monsters is left)."""
 
     hp_fractions: tuple[float, ...]
     templates: tuple[int, ...]       # one monster per entry
     offsets: tuple[int, ...]         # where each stands, relative to the boss
     announcement: str
+    trigger: str = "hp"
 
 
 BOSS_SUMMONS = {
     KISAME_BOSS_ID: SummonRule(
         (0.7, 0.4), (BULLET_SHARK_ID,) * 2, (-240, 240), "干柿鬼鲛施展水遁·鲛弹之术，鲨鱼群扑来了！"),
     KAKUZU_BOSS_ID: SummonRule(
-        (1.0,), KAKUZU_HEART_IDS, (-420, -210, 210, 420), "角都放出了他的四颗心脏——火、水、风、雷四个分身一同扑来！"),
+        (), KAKUZU_HEART_IDS, (-420, -210, 210, 420), "角都发觉了你们，放出了他的四颗心脏——火、水、风、雷四个分身一同扑来！",
+        trigger="notice"),
 }
+# The Kage-level ninjas (雷影, 水影, 土影 and the Akatsuki pair 角都, 飞段) each drop 20 more album cards.
+KAGE_LEVEL_BOSS_IDS = (2_100_022, 2_100_023, 2_100_024, KAKUZU_BOSS_ID, 2_100_026)
+KAGE_BONUS_CARD_COUNT = 20
 # 白眼 is its own cultivation page beside the 写轮眼: one stage opened with 柔拳灵符 and
 # filled with 叛忍精魄. A full 白眼 multiplies the 柔拳 bonuses and strengthens 八卦空掌.
 BYAKUGAN_CONFIG, BYAKUGAN_STATE_KEY, BYAKUGAN_OPEN_STAGE = "Byakugan", "白眼", 1
@@ -33373,7 +33379,7 @@ class FakeFlashSession:
     def _maybe_summon_for_boss(self, monster: MonsterState, damage: int) -> None:
         """A boss with a summon rule calls its monsters at each HP wave it falls through."""
         rule = BOSS_SUMMONS.get(monster.template_id)
-        if rule is None:
+        if rule is None or rule.trigger != "hp":
             return
         if monster.hp >= monster.max_hp:
             monster.summon_waves_called = 0
@@ -33388,6 +33394,25 @@ class FakeFlashSession:
             for template_id, offset in zip(rule.templates, rule.offsets):
                 self._spawn_second_phase_body(template_id, monster, offset)
             self._broadcast_scrolling_announcement(rule.announcement)
+
+    def _update_notice_summon(self, monster: MonsterState, noticed: bool) -> None:
+        """A boss that summons on noticing brings its monsters out once per engagement."""
+        rule = BOSS_SUMMONS.get(monster.template_id)
+        if rule is None or rule.trigger != "notice":
+            return
+        if not noticed:
+            monster.summon_waves_called = 0
+            return
+        if monster.summon_waves_called:
+            return
+        if not self._is_wild_boss(monster, GAME_DATA_CATALOG.get_monster_definition(monster.template_id)):
+            return
+        if any(other.template_id in rule.templates and other.hp > 0 for other in self.monsters.values()):
+            return
+        monster.summon_waves_called = 1
+        for template_id, offset in zip(rule.templates, rule.offsets):
+            self._spawn_second_phase_body(template_id, monster, offset)
+        self._broadcast_scrolling_announcement(rule.announcement)
 
     def _record_world_boss_kill(self, monster: MonsterState) -> None:
         """Mark the final hitter's one-per-round kill reward."""
@@ -39297,6 +39322,7 @@ class FakeFlashSession:
                         monster.returning_home = False
                     else:
                         target = None
+            self._update_notice_summon(monster, target is not None)
             if current < monster.attack_animation_until:
                 continue
             if monster.attack_animation_until > 0:
@@ -47581,6 +47607,8 @@ class FakeFlashSession:
             )
         if is_madara:
             self._spawn_monster_drop_overrides(monster, self._madara_bonus_rows(), drop_batch_positions)
+        if monster.template_id in KAGE_LEVEL_BOSS_IDS and self._is_wild_boss(monster, definition):
+            self._spawn_monster_drop_overrides(monster, self._kage_bonus_rows(), drop_batch_positions)
         if monster.world_boss_mutant:
             self._spawn_monster_drop_overrides(
                 monster, self._world_boss_mutant_rows(), drop_batch_positions,
@@ -48221,6 +48249,14 @@ class FakeFlashSession:
     MADARA_BONUS_CARD_COUNT = 20
     MADARA_BONUS_SPIRIT_IDS = tuple(range(15_022_001, 15_022_009))
     MADARA_BONUS_SPIRIT_COUNT = 20
+
+    def _kage_bonus_rows(self) -> tuple[dict[str, Any], ...]:
+        """The Kage-level ninjas' extra drop, once and outside any doubling: 20 album cards."""
+        cards = GAME_DATA_CATALOG.collection_card_candidates()
+        return tuple(
+            {"itemId": self.random.choice(cards), "count": 1, "prob10000": 10_000, "bind": False}
+            for _ in range(KAGE_BONUS_CARD_COUNT) if cards
+        )
 
     def _madara_bonus_rows(self) -> tuple[dict[str, Any], ...]:
         cards = GAME_DATA_CATALOG.collection_card_candidates()

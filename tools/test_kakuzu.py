@@ -60,10 +60,9 @@ class KakuzuTests(unittest.TestCase):
         self.session._maybe_summon_for_boss(monster, round(monster.max_hp * fraction))
         monster.hp -= round(monster.max_hp * fraction)
 
-    def test_he_has_the_strength_of_a_kage_plus_a_fully_trained_jieyin(self):
+    def test_he_has_the_strength_of_the_water_shadow(self):
         body, kage = self.definition(KAKUZU), self.definition(KAGE)
-        self.assertEqual((body.level, body.max_hp, body.attack, body.defence),
-                         (120, kage.max_hp + self.jieyin['maxhp'], kage.attack + self.jieyin['atk'], kage.defence + self.jieyin['def']))
+        self.assertEqual((body.level, body.max_hp, body.attack, body.defence), (120, kage.max_hp, kage.attack, kage.defence))
 
     def test_each_heart_is_exactly_as_strong_as_he_is(self):
         body = self.definition(KAKUZU)
@@ -90,24 +89,62 @@ class KakuzuTests(unittest.TestCase):
         elements = {heart: game.FakeFlashSession._monster_element(heart) for heart in HEARTS}
         self.assertEqual((game.FakeFlashSession._monster_element(KAKUZU), elements), (None, ELEMENTS))
 
-    def test_the_first_hit_brings_out_all_four_hearts(self):
-        monster = self.kakuzu()
-        self.hit(monster, 0.01)
+    def notice(self, monster, noticed=True):
+        self.session.monsters = getattr(self.session, 'monsters', {})
+        self.session._update_notice_summon(monster, noticed)
+
+    def test_he_calls_the_four_hearts_when_he_notices_a_player(self):
+        self.notice(self.kakuzu())
         called = [call.args[0] for call in self.session._spawn_second_phase_body.call_args_list]
         self.assertEqual(called, list(HEARTS))
 
-    def test_the_hearts_come_only_once_per_life(self):
+    def test_being_hit_alone_does_not_bring_them_out(self):
+        monster = self.kakuzu()
+        self.session._maybe_summon_for_boss(monster, round(monster.max_hp * 0.3))
+        self.session._spawn_second_phase_body.assert_not_called()
+
+    def test_nobody_in_sight_means_no_hearts(self):
+        self.notice(self.kakuzu(), noticed=False)
+        self.session._spawn_second_phase_body.assert_not_called()
+
+    def test_they_come_only_once_while_he_keeps_a_target(self):
         monster = self.kakuzu()
         for _ in range(5):
-            self.hit(monster, 0.1)
+            self.notice(monster)
         self.assertEqual(self.session._spawn_second_phase_body.call_count, 4)
 
-    def test_they_come_again_when_he_is_back_at_full_hp(self):
+    def test_they_come_again_after_he_lost_every_target_and_the_hearts_are_gone(self):
         monster = self.kakuzu()
-        self.hit(monster, 0.1)
-        monster.hp = monster.max_hp
-        self.hit(monster, 0.1)
+        self.notice(monster)
+        self.notice(monster, noticed=False)
+        self.notice(monster)
         self.assertEqual(self.session._spawn_second_phase_body.call_count, 8)
+
+    def test_they_do_not_come_again_while_a_heart_still_stands(self):
+        monster = self.kakuzu()
+        heart = game.MonsterState(template_id=FIRE_HEART, max_hp=100, hp=100)
+        self.session.monsters = {1: heart}
+        self.session._update_notice_summon(monster, True)
+        self.session._spawn_second_phase_body.assert_not_called()
+
+    def test_the_kage_level_ninjas_are_the_three_kages_and_the_akatsuki_pair(self):
+        self.assertEqual(game.KAGE_LEVEL_BOSS_IDS, (2_100_022, 2_100_023, 2_100_024, KAKUZU, 2_100_026))
+
+    def test_each_of_them_drops_twenty_more_cards(self):
+        rows = self.session._kage_bonus_rows()
+        self.assertEqual(len(rows), 20)
+        self.assertEqual({row['count'] for row in rows}, {1})
+
+    def test_hidan_is_at_kage_strength_like_kakuzu(self):
+        hidan, body = self.definition(2_100_026), self.definition(KAKUZU)
+        self.assertEqual((hidan.level, hidan.max_hp, hidan.attack, hidan.defence), (body.level, body.max_hp, body.attack, body.defence))
+
+    def test_the_three_kages_carry_the_jieyin_values_on_top(self):
+        for template, original in ((2_100_022, (28_833_330, 200_000, 30_400)), (2_100_023, (43_833_330, 200_000, 50_400)),
+                                   (2_100_024, (78_899_994, 360_000, 90_720))):
+            definition = self.definition(template)
+            self.assertEqual((definition.max_hp, definition.attack, definition.defence),
+                             (original[0] + self.jieyin['maxhp'], original[1] + self.jieyin['atk'], original[2] + self.jieyin['def']), template)
 
 
 if __name__ == '__main__':
