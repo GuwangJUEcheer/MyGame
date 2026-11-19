@@ -1132,10 +1132,12 @@ DEFAULT_FACE_ID = int(CharacterFaceId.NAKED_MALE)
 DEFAULT_X = 252
 DEFAULT_Y = 204
 DEFAULT_FOOTHOLD = 35
-DEFAULT_BAG_CAPACITY = 30
+BAG_PAGE_SIZE = 100                  # cells per bag page (the client's bag window shows 100 per page)
+LEGACY_BAG_PAGE_SIZE = 30            # saves written before that count their bag in pages of 30
+DEFAULT_BAG_CAPACITY = BAG_PAGE_SIZE
 DEFAULT_STORAGE_CAPACITY = 96
 DEFAULT_PET_CAPACITY = 4
-MAX_BAG_CAPACITY = 270
+MAX_BAG_CAPACITY = 9 * BAG_PAGE_SIZE
 INVENTORY_PAGE_SIZE = 30
 # The local Nya rules allow five warehouse expansions beyond the 96-slot base.
 # The login packet packs the capacity into one byte, so it must stay below 256.
@@ -3331,6 +3333,16 @@ class SinglePlayerState:
         """Create an untouched level-one character at GameData's original start map."""
         return cls()
 
+    @staticmethod
+    def _bag_capacity_in_pages_of_100(payload: dict[str, Any]) -> int:
+        """The saved bag capacity; a save from before the 100-cell pages counted its pages of 30."""
+        capacity = int(payload.get("bag_capacity") or 0)
+        if capacity <= 0:
+            return DEFAULT_BAG_CAPACITY
+        if payload.get("bag_page_size") == BAG_PAGE_SIZE:
+            return capacity
+        return max(1, capacity // LEGACY_BAG_PAGE_SIZE) * BAG_PAGE_SIZE
+
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "SinglePlayerState":
         """Load a save payload while filling fields added by later versions."""
@@ -4238,7 +4250,7 @@ class SinglePlayerState:
             storage=storage,
             bag_capacity=max(
                 DEFAULT_BAG_CAPACITY,
-                min(MAX_BAG_CAPACITY, int(payload.get("bag_capacity") or DEFAULT_BAG_CAPACITY)),
+                min(MAX_BAG_CAPACITY, cls._bag_capacity_in_pages_of_100(payload)),
                 max((slot for slot in inventory if slot > 0), default=0),
             ),
             storage_capacity=max(
@@ -4561,6 +4573,7 @@ class SinglePlayerState:
             "inventory": {str(slot): asdict(item) for slot, item in sorted(self.inventory.items())},
             "storage": {str(slot): asdict(item) for slot, item in sorted(self.storage.items())},
             "bag_capacity": self.bag_capacity,
+            "bag_page_size": BAG_PAGE_SIZE,
             "storage_capacity": self.storage_capacity,
             "pet_capacity": self.pet_capacity,
             "skills": {str(skill_id): asdict(skill) for skill_id, skill in sorted(self.skills.items())},
@@ -27311,14 +27324,15 @@ class FakeFlashSession:
             self._send_system_chat(f"{label}容量已经达到上限。")
             return
         item_id, costs = GAME_DATA_CATALOG.capacity_expansion_config(storage=storage)
-        page_index = max(0, math.ceil(current / INVENTORY_PAGE_SIZE) - 1)
+        page_size = INVENTORY_PAGE_SIZE if storage else BAG_PAGE_SIZE
+        page_index = max(0, math.ceil(current / page_size) - 1)
         required = costs[min(page_index, len(costs) - 1)] if costs else 1
         with self.store.lock:
             if self._inventory_item_quantity(item_id) < required:
                 self._send_system_chat(f"扩充{label}需要{required}个扩充密卷。")
                 return
             changes = self._consume_inventory_quantity(item_id, required)
-            capacity = min(maximum, current + INVENTORY_PAGE_SIZE)
+            capacity = min(maximum, current + page_size)
             if storage:
                 state.storage_capacity = capacity
                 server_opcode = ServerOpcode.CASH_STORAGE_CAPACITY
