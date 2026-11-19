@@ -1140,7 +1140,7 @@ MAX_STORAGE_CAPACITY = (
     DEFAULT_STORAGE_CAPACITY + MAX_STORAGE_EXPANSIONS * INVENTORY_PAGE_SIZE
 )
 MAX_PET_CAPACITY = 20
-MAX_ZQ = 500_000
+MAX_ZQ = 20_000_000
 PUBLIC_LINE_COUNT = 3
 
 
@@ -35604,7 +35604,7 @@ class FakeFlashSession:
         )
 
     def _add_zq(self, amount: int) -> int:
-        """Apply one essence delta while preserving the client's fixed 500000 cap."""
+        """Apply one essence delta, clamped to the essence cap (MAX_ZQ, matching the client's UIConfig.ZQ_MAX)."""
         self.character.zq = max(0, min(MAX_ZQ, self.character.zq + int(amount)))
         return self.character.zq
 
