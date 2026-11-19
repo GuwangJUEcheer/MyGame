@@ -206,6 +206,48 @@ KAGE_SHIELD_SKILLS = {
     9_407: ("copy_add_atk", 50.0, 20.0),           # 雷遁铠
 }
 DUST_RELEASE_SKILL_ID = 9_405
+
+# 元宝袋: a bag on the ground that, picked up, adds yuanbao (the paid balance, cash_money) at once.
+YUANBAO_BAG_ID, YUANBAO_BAG_USE_TYPE = 15_050_001, "yuanbao_bag"
+# The Kage of the arenas pay on their death (风影 on that of the 一尾 he turns into): 10 money bags, 10 元宝袋 and
+# 70-80 different prizes: the cards, 点券 cards, gift packs, spirits, beads, charms, stones and souls below.
+FIVE_KAGE_REWARD_TEMPLATES = (2_100_070, 2_100_071, 2_100_072, 2_100_074, 2_100_075)
+FIVE_KAGE_MONEY_BAGS, FIVE_KAGE_MONEY_BAG_GOLD, FIVE_KAGE_YUANBAO_BAGS = 10, 500_000, 10
+FIVE_KAGE_KIND_RANGE = (70, 80)
+FIVE_KAGE_CARD_KINDS = 25
+# template -> (item, count, chance per 10000) every kill rolls; the permanent transform cards are 5%
+FIVE_KAGE_THEMED_PRIZES = {
+    2_100_070: ((11_010_101, 1, 10_000), (16_000_156, 1, 10_000), (1_210_354, 1, 10_000), (11_010_099, 1, 10_000), (1_210_353, 1, 500)),
+    2_100_071: ((1_210_465, 1, 10_000), (1_210_464, 1, 10_000), (15_029_001, 5, 10_000), (1_210_439, 1, 500)),
+    2_100_072: ((12_100_037, 1, 10_000), (12_100_004, 1, 10_000), (11_010_014, 1, 10_000), (1_210_209, 1, 500)),
+    2_100_074: (
+        (12_100_040, 1, 10_000), (12_100_044, 1, 10_000), (12_100_167, 1, 10_000), (12_100_168, 1, 10_000),
+        (12_100_165, 1, 10_000), (12_100_166, 1, 10_000), (12_100_169, 1, 10_000), (11_010_002, 1, 10_000),
+        (11_010_023, 1, 10_000), (11_000_351, 1, 10_000), (15_038_001, 1, 10_000), (1_210_321, 1, 10_000),
+        (65_000_011, 1, 500), (1_210_207, 1, 500),
+    ),
+    2_100_075: ((11_000_292, 1, 10_000), (1_210_517, 1, 10_000), (1_210_516, 1, 10_000), (16_000_184, 3, 10_000)),
+}
+# the shared pool the rest of the 70-80 kinds is drawn from: (item, count)
+FIVE_KAGE_PRIZE_POOL = (
+    *((item, 1) for item in (11_000_160, 11_000_161, 11_000_162, 11_000_163, 11_000_169, 11_000_156)),    # 点券 cards
+    *((item, 1) for item in (
+        11_010_042, 11_010_054, 11_010_091, 11_010_100, 11_010_092, 11_010_024, 11_010_025, 11_010_075, 11_010_076, 11_010_077,
+        11_010_080, 11_010_132, 11_010_043, 11_010_044, 11_010_045, *range(11_010_123, 11_010_132),
+        11_020_001, 11_020_006, 11_020_012, 11_020_013, 11_020_016, 11_020_017, 11_020_018, 11_020_014,
+    )),                                                                                                   # gift packs
+    *((item, 5) for item in range(15_022_001, 15_022_015)),                                               # spirits
+    *((item, 10) for item in (16_000_016, 16_000_017, 16_000_018, 16_000_019, 16_000_020, 16_000_021,
+                              16_000_031, 16_000_033, 16_000_035, 15_040_001)),                          # beads
+    *((item, 5) for item in (15_009_003, 15_009_004, 15_009_005)),                                        # essence dew
+    *((item, 10) for item in (16_000_012, 16_000_014, 16_000_015)),                                       # stage / aptitude / luck charms
+    *((item, 3) for item in (15_011_001, 15_017_001, 15_024_001, 15_039_001, 16_000_556, 15_010_010)),   # rare charms
+    (15_029_001, 10), (16_000_184, 3),                                                                    # forging stones
+    *((item, 2) for item in range(13_200_000, 13_200_010)),                                               # tail-beast badge stones
+    *((item, 10) for item in (16_000_150, 16_000_151, 16_000_152, 16_000_178, *range(16_000_210, 16_000_215))),   # tail-beast souls
+    *((item, 1) for item in (8_000_034, 8_000_035, 8_000_036)),                                           # forbidden scrolls
+    *((item, 3) for item in (13_000_000, 13_010_000, 13_020_000, 13_030_000, 13_040_000, 13_050_000)),   # level-1 stones
+)
 GAARA_BECOMES_SHUKAKU = {
     GAARA_BOSS_ID: SecondPhase((SHUKAKU_BOSS_ID,), "{player}玩家击败了{boss}，一尾守鹤暴走了！"),
 }
@@ -47651,6 +47693,8 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(monster, self._madara_bonus_rows(), drop_batch_positions)
         if monster.template_id in KAGE_LEVEL_BOSS_IDS and self._is_wild_boss(monster, definition):
             self._spawn_monster_drop_overrides(monster, self._kage_bonus_rows(), drop_batch_positions)
+        if monster.template_id in FIVE_KAGE_REWARD_TEMPLATES:
+            self._spawn_monster_drop_overrides(monster, self._five_kage_reward_rows(monster.template_id), drop_batch_positions)
         if monster.world_boss_mutant:
             self._spawn_monster_drop_overrides(
                 monster, self._world_boss_mutant_rows(), drop_batch_positions,
@@ -48291,6 +48335,34 @@ class FakeFlashSession:
     MADARA_BONUS_CARD_COUNT = 20
     MADARA_BONUS_SPIRIT_IDS = tuple(range(15_022_001, 15_022_009))
     MADARA_BONUS_SPIRIT_COUNT = 20
+
+    def _five_kage_reward_rows(self, template_id: int) -> tuple[dict[str, Any], ...]:
+        """What a Kage of the arenas pays: 10 money bags, 10 元宝袋 and 70-80 different prizes (the Kage's own,
+        25 album cards and the rest drawn from the shared pool)."""
+        rows: list[dict[str, Any]] = [
+            {"kind": "money", "count": FIVE_KAGE_MONEY_BAG_GOLD, "prob10000": 10_000} for _ in range(FIVE_KAGE_MONEY_BAGS)
+        ]
+        rows += [
+            {"itemId": YUANBAO_BAG_ID, "count": 1, "prob10000": 10_000, "bind": False} for _ in range(FIVE_KAGE_YUANBAO_BAGS)
+        ]
+        chosen = {YUANBAO_BAG_ID}
+        for item_id, count, chance in FIVE_KAGE_THEMED_PRIZES.get(template_id, ()):
+            rows.append({"itemId": item_id, "count": count, "prob10000": chance, "bind": False})
+            chosen.add(item_id)
+        cards = GAME_DATA_CATALOG.collection_card_candidates()
+        for item_id in self.random.sample(cards, min(FIVE_KAGE_CARD_KINDS, len(cards))):
+            if item_id not in chosen:
+                rows.append({"itemId": item_id, "count": 1, "prob10000": 10_000, "bind": False})
+                chosen.add(item_id)
+        wanted_kinds = self.random.randint(*FIVE_KAGE_KIND_RANGE)
+        pool = [prize for prize in FIVE_KAGE_PRIZE_POOL if prize[0] not in chosen]
+        self.random.shuffle(pool)
+        for item_id, count in pool:
+            if len(chosen) >= wanted_kinds:
+                break
+            rows.append({"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False})
+            chosen.add(item_id)
+        return tuple(rows)
 
     def _kage_bonus_rows(self) -> tuple[dict[str, Any], ...]:
         """The Kage-level ninjas' extra drop, once and outside any doubling: 20 album cards."""
@@ -49609,7 +49681,11 @@ class FakeFlashSession:
             key=lambda drop: abs(drop.x - self.x),
         )
         for drop in nearby[:AUTO_PICKUP_BATCH]:
-            if not drop.is_money and not self._has_inventory_capacity([(drop.item_id, drop.quantity)]):
+            if (
+                not drop.is_money
+                and drop.item_id != YUANBAO_BAG_ID
+                and not self._has_inventory_capacity([(drop.item_id, drop.quantity)])
+            ):
                 continue
             self.handle_item_pickup(f"{op(ClientOpcode.ITEM_PICKUP)}:{drop.object_id}")
 
@@ -49671,6 +49747,19 @@ class FakeFlashSession:
                     updates[StatType.MP] = self.character.mp
                 if updates:
                     self._send_stats(updates)
+                self._send_visible(
+                    f"{op(ServerOpcode.REMOVE_ITEM_FROM_MAP)}:"
+                    f"{op(DropRemoveAnimation.PICKUP)}:{drop.object_id}:false:"
+                    f"{self.character.character_id}"
+                )
+                return
+            if definition is not None and definition.use_type == YUANBAO_BAG_USE_TYPE:
+                amount = max(1, self._safe_int(definition.parameters.get("amount"), 1)) * drop.quantity
+                with self.store.lock:
+                    self.store.state.cash_money += amount
+                    self.store.save()
+                self.handle_cash_money("")
+                self._send_character_notice(f"获得元宝 {amount}")
                 self._send_visible(
                     f"{op(ServerOpcode.REMOVE_ITEM_FROM_MAP)}:"
                     f"{op(DropRemoveAnimation.PICKUP)}:{drop.object_id}:false:"
