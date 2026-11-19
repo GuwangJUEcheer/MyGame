@@ -31,7 +31,7 @@ class MoreZoneMapsTests(unittest.TestCase):
 
     def test_each_map_has_two_or_three_kinds_of_level_170_monsters_in_numbers(self):
         for map_id in self.maps:
-            monsters = [m for m in self.catalog.get_map(map_id).monsters if not (1_000_070 <= m.template_id <= 1_000_077 or 2_100_090 <= m.template_id <= 2_100_097)]
+            monsters = [m for m in self.catalog.get_map(map_id).monsters if not (1_000_070 <= m.template_id <= 1_000_077 or 2_100_090 <= m.template_id <= 2_100_102)]
             kinds = {m.template_id for m in monsters}
             levels = {self.catalog.get_monster_definition(t).level for t in kinds}
             self.assertEqual((2 <= len(kinds) <= 3, len(monsters) >= 25, levels), (True, True, {170}), map_id)

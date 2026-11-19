@@ -233,6 +233,11 @@ FIELD_BOSS_REWARDS = {
     TREASURE_RAT_ID: (40, 0, 30),
     BLACK_ZETSU_ID: (10, 3, 50),
     TEN_TAILS_CUB_ID: (15, 5, 60),
+    2_100_098: (12, 3, 55),     # 秽土转生·初代火影
+    2_100_099: (12, 3, 55),     # 秽土转生·二代火影
+    2_100_100: (15, 4, 60),     # 秽土转生·长门
+    2_100_101: (15, 4, 60),     # 秽土转生·大蛇丸
+    2_100_102: (20, 6, 70),     # 神树根须巨像
 }
 FIELD_BOSS_CARD_COUNT = 10
 # The 【精英】 monsters of the 四战 zone maps: each pays extra money bags, album cards, prizes and sometimes a 元宝袋.

@@ -44,6 +44,7 @@ class FieldBoss:
     jutsu: tuple[int, ...]
     respawn_seconds: int
     maps: tuple[int, ...]
+    spot_share: float = 0.25        # where on the widest platform he stands: 0 left end, 1 right end
 
 
 FIELD_BOSSES = (
@@ -58,7 +59,6 @@ FIELD_BOSSES = (
               (*zone.FIRE, *zone.THUNDER, *zone.WIND, *zone.WATER), 600, (115120000, 115190000, 115160000, 115180000)),
 )
 ALL_ZONE_MAPS = (115080000, 115090000, 115100000, *range(115110000, 115220000, 10000))
-BOSS_SPOT_SHARE = 0.25
 
 
 # --- the elites ---------------------------------------------------------------------------------
@@ -100,9 +100,9 @@ def seed_elites(root) -> None:
 
 # --- the bosses -----------------------------------------------------------------------------------
 
-def boss_records(root) -> dict:
+def boss_records(root, bosses=FIELD_BOSSES) -> dict:
     swfs = {}
-    for boss in FIELD_BOSSES:
+    for boss in bosses:
         if str(boss.template_id) in fields(root['Mob']):
             raise ValueError('Boss template id already used')
         kage = battlefield.Kage(boss.template_id, boss.name, boss.level, boss.stats, BOSS_SOURCE, boss.jutsu, 0)
@@ -115,17 +115,17 @@ def boss_records(root) -> dict:
         version = zone.ObitoVersion(boss.template_id, boss.name, boss.stats, 0, boss.stem, 0, '', '', (), (), '')
         swfs.update(zone.sheet_art(record, version, SHEETS, boss.height))
         put(root['Mob'], str(boss.template_id), story.pack(record))
-    story.add_names(root, 'Mob', {b.template_id: dict(name=b.name) for b in FIELD_BOSSES})
+    story.add_names(root, 'Mob', {b.template_id: dict(name=b.name) for b in bosses})
     return swfs
 
 
-def place_bosses(root) -> None:
+def place_bosses(root, bosses=FIELD_BOSSES) -> None:
     maps = root['Map1']
-    for boss in FIELD_BOSSES:
+    for boss in bosses:
         for map_id in boss.maps:
             game_map = unpack(fields(maps)[str(map_id)])
             foothold, left, right, y = zone.widest_platform(game_map)
-            x = round(left + (right - left) * BOSS_SPOT_SHARE)
+            x = round(left + (right - left) * boss.spot_share)
             life = fields(game_map)['life']
             entry = story.clone(next(e for e in fields(life).values() if fields(e).get('type') == 'm'))
             for field, value in dict(id=str(boss.template_id), x=x, y=y, cy=y, fh=foothold, mobTime=boss.respawn_seconds,
