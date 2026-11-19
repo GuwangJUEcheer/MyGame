@@ -55383,8 +55383,40 @@ class FakeFlashSession:
                 self.store.save()
         self._send_an_qi_state()
 
+    JIE_YIN_MAX_STAGE = 12
+    JIE_YIN_RESULT_STAGE_UP, JIE_YIN_RESULT_PROGRESS = 1, 0      # the client's auto-upgrade only stops on a stage-up
+    JIE_YIN_MAX_ROLLS_PER_REQUEST = 100_000
+
+    def _jie_yin_roll(self) -> tuple[bool, int] | None:
+        """One seal-training roll: spend the stage's essence and add 1-10 points.
+
+        Returns (the stage advanced, points gained), or None when the essence is short or the last stage is reached."""
+        stage = self._cultivation_stage("结印", self.JIE_YIN_MAX_STAGE)
+        if stage >= self.JIE_YIN_MAX_STAGE:
+            return None
+        stage_data = GAME_DATA_CATALOG.get_cultivation_stage("JieYin", stage)
+        stage_up = stage_data.get("stageUp") if isinstance(stage_data.get("stageUp"), dict) else {}
+        zq_cost = max(0, self._safe_int(stage_up.get("needZq"), 1_000))
+        required = max(1, self._safe_int(stage_up.get("needPointCnt"), 1))
+        if self.character.zq < zq_cost:
+            return None
+        current = max(0, self.store.state.progression.stage_progress.get("结印", 0))
+        gain = min(required - current, self.random.randint(1, 10))
+        advanced = False
+        with self.store.lock:
+            self.character.zq -= zq_cost
+            current += gain
+            self.store.state.progression.stage_progress["结印"] = current
+            if current >= required:
+                advanced = True
+                self._apply_cultivation_attribute_delta("JieYin", stage, stage + 1)
+                self.store.state.progression.stages["结印"] = stage + 1
+                self.store.state.progression.stage_progress["结印"] = 0
+            self.store.save()
+        return advanced, gain
+
     def handle_jie_yin(self, read_str: str) -> None:
-        """Consume one authored essence cost and add one small seal-training roll."""
+        """Spend essence on seal training: one roll (action 0), or every roll the essence pays for (action 1)."""
         fields = self._request_fields(read_str, ClientOpcode.JIE_YIN)
         action = self._safe_int(fields[0], -1) if fields else -1
         if action not in (
@@ -55392,33 +55424,23 @@ class FakeFlashSession:
             op(CultivationRequestAction.STAGE_UP_OR_AUTO),
         ):
             return
-        stage = self._cultivation_stage("结印", 12)
-        if stage >= 12:
+        if self._cultivation_stage("结印", self.JIE_YIN_MAX_STAGE) >= self.JIE_YIN_MAX_STAGE:
             self._send_jie_yin_state()
             return
-        stage_data = GAME_DATA_CATALOG.get_cultivation_stage("JieYin", stage)
-        stage_up = stage_data.get("stageUp") if isinstance(stage_data.get("stageUp"), dict) else {}
-        zq_cost = max(0, self._safe_int(stage_up.get("needZq"), 1_000))
-        required = max(1, self._safe_int(stage_up.get("needPointCnt"), 1))
-        if self.character.zq < zq_cost:
+        rolls = self.JIE_YIN_MAX_ROLLS_PER_REQUEST if action == op(CultivationRequestAction.STAGE_UP_OR_AUTO) else 1
+        gained, advanced_any, rolled = 0, False, 0
+        for _ in range(rolls):
+            outcome = self._jie_yin_roll()
+            if outcome is None:
+                break
+            rolled += 1
+            advanced_any = advanced_any or outcome[0]
+            gained += outcome[1]
+        if not rolled:
             self._send_system_chat("查克拉精华不足。")
             return
-        current = max(0, self.store.state.progression.stage_progress.get("结印", 0))
-        gain = min(required - current, self.random.randint(1, 10))
-        next_stage = stage
-        with self.store.lock:
-            self.character.zq -= zq_cost
-            current += gain
-            self.store.state.progression.stage_progress["结印"] = current
-            if current >= required and stage < 12:
-                next_stage = stage + 1
-                self._apply_cultivation_attribute_delta("JieYin", stage, next_stage)
-                self.store.state.progression.stages["结印"] = next_stage
-                self.store.state.progression.stage_progress["结印"] = 0
-            self.store.save()
-        self.send_text(
-            f"{op(ServerOpcode.JIE_YIN)}:{op(CultivationResponseAction.RESULT)}:1:{gain}"
-        )
+        result = self.JIE_YIN_RESULT_STAGE_UP if advanced_any else self.JIE_YIN_RESULT_PROGRESS
+        self.send_text(f"{op(ServerOpcode.JIE_YIN)}:{op(CultivationResponseAction.RESULT)}:{result}:{gained}")
         self._send_stats({StatType.ZQ: self.character.zq})
         self._send_jie_yin_state()
         self._send_all_stats()
