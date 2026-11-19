@@ -245,6 +245,17 @@ FIELD_BOSS_REWARDS = {
     2_100_106: (25, 8, 80),     # 八尾·牛鬼 (龟岛篇)
     2_100_107: (12, 3, 55),     # 大和 (龟岛篇)
 }
+# The story-arc bosses (2100108-2100137): the stronger the boss, the more he pays; the level-198+ finales pay the most.
+STORY_BOSS_REWARD_BY_TIER = ((198, (30, 10, 80)), (190, (18, 5, 65)), (0, (15, 4, 60)))
+STORY_BOSS_LEVELS = {
+    2_100_108: 192, 2_100_109: 188, 2_100_110: 190, 2_100_111: 186, 2_100_112: 187, 2_100_113: 195, 2_100_114: 190,
+    2_100_115: 190, 2_100_116: 191, 2_100_117: 188, 2_100_118: 187, 2_100_119: 192, 2_100_120: 194, 2_100_121: 190,
+    2_100_122: 198, 2_100_123: 188, 2_100_124: 189, 2_100_125: 187, 2_100_126: 186, 2_100_127: 186, 2_100_128: 196,
+    2_100_129: 186, 2_100_130: 190, 2_100_131: 185, 2_100_132: 200, 2_100_133: 192, 2_100_134: 196, 2_100_135: 198,
+    2_100_136: 199, 2_100_137: 190,
+}
+for _boss_id, _level in STORY_BOSS_LEVELS.items():
+    FIELD_BOSS_REWARDS[_boss_id] = next(reward for floor, reward in STORY_BOSS_REWARD_BY_TIER if _level >= floor)
 FIELD_BOSS_CARD_COUNT = 10
 # Picking up a 元宝袋 shows the 元宝光 effect: a zero-strength attack Buff of that skill, which the client draws on the character.
 YUANBAO_PICKUP_EFFECT_SKILL_ID = 9_441
@@ -254,7 +265,7 @@ HERO_COPY_DAILY_ENTRIES = 3
 HERO_COPY_GOLD_MULTIPLIER = 1.5
 HERO_COPY_BONUS_ROLL_CHANCE_PER_10K = 5_000
 # The 【精英】 monsters of the 四战 zone maps: each pays extra money bags, album cards, prizes and sometimes a 元宝袋.
-ZONE_ELITE_IDS = (*range(1_000_070, 1_000_078), *range(1_000_082, 1_000_086))
+ZONE_ELITE_IDS = (*range(1_000_070, 1_000_078), *range(1_000_082, 1_000_086), *range(1_000_092, 1_000_098))
 ZONE_ELITE_REWARD = dict(money_bags=3, cards=2, prizes=6, yuanbao_bag_chance=3_000)
 FIVE_KAGE_CARD_KINDS = 25
 # template -> (item, count, chance per 10000) every kill rolls; the permanent transform cards are 5%

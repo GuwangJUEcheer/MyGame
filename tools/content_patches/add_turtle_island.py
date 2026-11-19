@@ -123,9 +123,9 @@ def new_boss_record(root, arc: Arc):
     return record
 
 
-def add_bosses(root) -> dict:
+def add_bosses(root, arcs=ARC_BOSSES, sheets=SHEETS) -> dict:
     swfs = {}
-    for arc in ARC_BOSSES:
+    for arc in arcs:
         boss = arc.boss
         if str(boss.template_id) in fields(root['Mob']):
             raise ValueError('Boss template id already used')
@@ -140,9 +140,9 @@ def add_bosses(root) -> dict:
         elif boss.template_id != EIGHT_TAILS:
             version = zone.ObitoVersion(boss.template_id, boss.name, boss.stats, 0, boss.stem, 0, '', '', (), (), '')
             record = unpack(fields(root['Mob'])[str(boss.template_id)])
-            swfs.update(zone.sheet_art(record, version, SHEETS, boss.height))
+            swfs.update(zone.sheet_art(record, version, sheets, boss.height))
             put(root['Mob'], str(boss.template_id), story.pack(record))
-    story.add_names(root, 'Mob', {a.boss.template_id: dict(name=a.boss.name) for a in ARC_BOSSES})
+    story.add_names(root, 'Mob', {a.boss.template_id: dict(name=a.boss.name) for a in arcs})
     return swfs
 
 
