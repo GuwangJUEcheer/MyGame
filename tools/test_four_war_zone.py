@@ -128,6 +128,16 @@ class FourWarZoneTests(unittest.TestCase):
         missing = [i for i in entries if not (WWW / 'swf/Effect' / f"{pictures.get(str(i), {}).get('value', {}).get('swfName')}.swf").is_file()]
         self.assertEqual(missing, [])
 
+    def test_the_world_boss_list_runs_in_level_order(self):
+        levels = [(self.definition(e['mobId']).level, self.definition(e['mobId']).max_hp) for e in self.catalog.wang_boss_entries()]
+        self.assertEqual(levels, sorted(levels))
+
+    def test_each_boss_keeps_the_picture_painted_for_him(self):
+        pictures = self.catalog._decode_section(self.catalog.raw_etc.get('effects'))['wangBossPic']
+        names = {int(e['mobId']): pictures[str(e['index'])]['value']['swfName'] for e in self.catalog.wang_boss_entries()}
+        self.assertEqual((names[2_100_001], names[2_100_025], names[2_100_092], names[2_100_052]),
+                         ('Effect_Wang_0', 'Effect_Wang_12', 'Effect_Wang_22', 'Effect_Wang_14'))
+
     def test_each_has_his_own_listing_picture(self):
         pictures = [(WWW / f'swf/Effect/Effect_Wang_{i}.swf').read_bytes() for i in range(0, 23)]
         self.assertEqual(len(set(pictures)), len(pictures))
