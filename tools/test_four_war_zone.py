@@ -122,6 +122,12 @@ class FourWarZoneTests(unittest.TestCase):
                               any(m.first_attack for m in standing)),
                              (map_id, [(int(entries[template]['x']), int(entries[template]['y']))], True, False), template)
 
+    def test_every_world_boss_list_entry_is_mapped_to_its_picture_swf(self):
+        pictures = self.catalog._decode_section(self.catalog.raw_etc.get('effects'))['wangBossPic']
+        entries = [int(e['index']) for e in self.catalog.wang_boss_entries()]
+        missing = [i for i in entries if not (WWW / 'swf/Effect' / f"{pictures.get(str(i), {}).get('value', {}).get('swfName')}.swf").is_file()]
+        self.assertEqual(missing, [])
+
     def test_each_has_his_own_listing_picture(self):
         pictures = [(WWW / f'swf/Effect/Effect_Wang_{i}.swf').read_bytes() for i in range(0, 23)]
         self.assertEqual(len(set(pictures)), len(pictures))
