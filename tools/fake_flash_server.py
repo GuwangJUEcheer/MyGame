@@ -195,11 +195,28 @@ KILLER_BEE_BECOMES_EIGHT_TAILS = {
     KILLER_BEE_SUMMON_ID: SecondPhase((EIGHT_TAILS_ID,), "{player}玩家击败了奇拉比，八尾牛鬼现身了！"),
 }
 ALL_SECOND_PHASES = {**WORLD_BOSS_SECOND_PHASE, **KILLER_BEE_BECOMES_EIGHT_TAILS}
-# 干柿鬼鲛 (the Hidden Mist boss) calls two 鲛弹鲨 to his sides each time his HP falls through one
-# of these fractions; the sharks come again when he is back to full HP.
 KISAME_BOSS_ID, BULLET_SHARK_ID = 2_100_052, 1_000_061
-KISAME_SHARK_WAVE_HP_FRACTIONS = (0.7, 0.4)
-KISAME_SHARK_OFFSETS = (-240, 240)
+KAKUZU_BOSS_ID = 2_100_025
+KAKUZU_HEART_IDS = (2_100_053, 2_100_054, 2_100_055, 2_100_056)    # the 火 / 水 / 风 / 雷 hearts, as strong as he is
+
+
+@dataclass(frozen=True)
+class SummonRule:
+    """A boss calls these monsters each time its HP falls through one of the fractions (1.0 = at the first
+    hit); the next wave is ready again once the boss is back to full HP."""
+
+    hp_fractions: tuple[float, ...]
+    templates: tuple[int, ...]       # one monster per entry
+    offsets: tuple[int, ...]         # where each stands, relative to the boss
+    announcement: str
+
+
+BOSS_SUMMONS = {
+    KISAME_BOSS_ID: SummonRule(
+        (0.7, 0.4), (BULLET_SHARK_ID,) * 2, (-240, 240), "干柿鬼鲛施展水遁·鲛弹之术，鲨鱼群扑来了！"),
+    KAKUZU_BOSS_ID: SummonRule(
+        (1.0,), KAKUZU_HEART_IDS, (-420, -210, 210, 420), "角都放出了他的四颗心脏——火、水、风、雷四个分身一同扑来！"),
+}
 # 白眼 is its own cultivation page beside the 写轮眼: one stage opened with 柔拳灵符 and
 # filled with 叛忍精魄. A full 白眼 multiplies the 柔拳 bonuses and strengthens 八卦空掌.
 BYAKUGAN_CONFIG, BYAKUGAN_STATE_KEY, BYAKUGAN_OPEN_STAGE = "Byakugan", "白眼", 1
@@ -1665,7 +1682,8 @@ ELEMENT_ADVANTAGE_PERCENT, ELEMENT_DISADVANTAGE_PERCENT = 130, 70
 JUTSU_IGNORE_CONTROL_ABOVE_LEVEL = 25      # such a jutsu can be cast under stun and chakra seal
 JUTSU_REVERSE_COUNTER_ABOVE_LEVEL = 50     # 反克制: being countered turns into countering
 ELEMENT_BY_JOB = {100: "fire", 200: "water", 300: "thunder", 400: "wind"}
-ELEMENT_BY_MONSTER_TEMPLATE = {2_100_023: "water", 2_100_024: "earth"}   # 水影, 土影; the others follow their jutsu
+# 水影, 土影; 角都 uses all four, so he has none; the others follow their jutsu
+ELEMENT_BY_MONSTER_TEMPLATE = {2_100_023: "water", 2_100_024: "earth", 2_100_025: None}
 CONTROL_BUFF_TYPES = frozenset({
     CombatBuffType.STUN, CombatBuffType.SEAL, CombatBuffType.SEDUCE, CombatBuffType.LOSE_JUMP,
     CombatBuffType.SLOW, CombatBuffType.FIX_SLOW, CombatBuffType.LOSE_MP,
@@ -4586,7 +4604,7 @@ class MonsterState:
     world_boss_mutant: bool = False
     second_phase: bool = False
     summon_rolled: bool = False
-    shark_waves_called: int = 0
+    summon_waves_called: int = 0
     flee_pause_until: float = 0.0
     attack_animation_until: float = 0.0
     motion_origin_x: int = 0
@@ -33322,7 +33340,7 @@ class FakeFlashSession:
         if damage <= 0:
             return
         self._maybe_summon_killer_bee(monster, damage)
-        self._maybe_summon_bullet_sharks(monster, damage)
+        self._maybe_summon_for_boss(monster, damage)
         if GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss:
             monster.engaged_character_ids.add(self.character.character_id)
             monster.target_character_id = self.character.character_id
@@ -33352,22 +33370,24 @@ class FakeFlashSession:
         self._spawn_second_phase_body(KILLER_BEE_SUMMON_ID, monster, KILLER_BEE_SUMMON_OFFSET)
         self._broadcast_scrolling_announcement("雷影召唤了他的弟弟——人柱力奇拉比！")
 
-    def _maybe_summon_bullet_sharks(self, monster: MonsterState, damage: int) -> None:
-        """干柿鬼鲛 sends out two 鲛弹鲨 at each HP wave he falls through."""
-        if monster.template_id != KISAME_BOSS_ID:
+    def _maybe_summon_for_boss(self, monster: MonsterState, damage: int) -> None:
+        """A boss with a summon rule calls its monsters at each HP wave it falls through."""
+        rule = BOSS_SUMMONS.get(monster.template_id)
+        if rule is None:
             return
+        if monster.hp >= monster.max_hp:
+            monster.summon_waves_called = 0
         remaining = (monster.hp - damage) / monster.max_hp
-        if remaining > KISAME_SHARK_WAVE_HP_FRACTIONS[0]:
-            monster.shark_waves_called = 0
+        if remaining > rule.hp_fractions[0]:
             return
         if not self._is_wild_boss(monster, GAME_DATA_CATALOG.get_monster_definition(monster.template_id)):
             return
-        due = sum(remaining <= fraction for fraction in KISAME_SHARK_WAVE_HP_FRACTIONS)
-        while monster.shark_waves_called < due:
-            monster.shark_waves_called += 1
-            for offset in KISAME_SHARK_OFFSETS:
-                self._spawn_second_phase_body(BULLET_SHARK_ID, monster, offset)
-            self._broadcast_scrolling_announcement("干柿鬼鲛施展水遁·鲛弹之术，鲨鱼群扑来了！")
+        due = sum(remaining <= fraction for fraction in rule.hp_fractions)
+        while monster.summon_waves_called < due:
+            monster.summon_waves_called += 1
+            for template_id, offset in zip(rule.templates, rule.offsets):
+                self._spawn_second_phase_body(template_id, monster, offset)
+            self._broadcast_scrolling_announcement(rule.announcement)
 
     def _record_world_boss_kill(self, monster: MonsterState) -> None:
         """Mark the final hitter's one-per-round kill reward."""
@@ -43795,9 +43815,8 @@ class FakeFlashSession:
     @staticmethod
     def _monster_element(template_id: int) -> str | None:
         """The element of a monster: a few are named, the rest take that of most of their jutsu."""
-        named = ELEMENT_BY_MONSTER_TEMPLATE.get(template_id)
-        if named is not None:
-            return named
+        if template_id in ELEMENT_BY_MONSTER_TEMPLATE:
+            return ELEMENT_BY_MONSTER_TEMPLATE[template_id]
         elements = Counter(
             element
             for element in (

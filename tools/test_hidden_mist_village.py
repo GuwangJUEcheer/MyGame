@@ -50,7 +50,7 @@ class HiddenMistVillageTests(unittest.TestCase):
         return game.MonsterState(template_id=KISAME, max_hp=definition.max_hp, hp=round(definition.max_hp * hp_fraction))
 
     def hit(self, monster, damage_fraction):
-        self.session._maybe_summon_bullet_sharks(monster, round(monster.max_hp * damage_fraction))
+        self.session._maybe_summon_for_boss(monster, round(monster.max_hp * damage_fraction))
         monster.hp -= round(monster.max_hp * damage_fraction)
 
     def test_the_village_is_a_named_map_that_leads_back_to_the_hub(self):
@@ -114,7 +114,7 @@ class HiddenMistVillageTests(unittest.TestCase):
     def test_other_monsters_call_no_sharks(self):
         definition = self.definition(BLADE)
         monster = game.MonsterState(template_id=BLADE, max_hp=definition.max_hp, hp=definition.max_hp // 2)
-        self.session._maybe_summon_bullet_sharks(monster, 1)
+        self.session._maybe_summon_for_boss(monster, 1)
         self.session._spawn_second_phase_body.assert_not_called()
 
     def test_kisame_always_drops_his_two_cards(self):
