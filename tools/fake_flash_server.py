@@ -194,7 +194,14 @@ KILLER_BEE_SUMMON_OFFSET = -260
 KILLER_BEE_BECOMES_EIGHT_TAILS = {
     KILLER_BEE_SUMMON_ID: SecondPhase((EIGHT_TAILS_ID,), "{player}玩家击败了奇拉比，八尾牛鬼现身了！"),
 }
-ALL_SECOND_PHASES = {**WORLD_BOSS_SECOND_PHASE, **KILLER_BEE_BECOMES_EIGHT_TAILS}
+# 四战战场: the five Kage fought in the arenas 115020000-115060000 (水影, 雷影, 火影·纲手, 风影·我爱罗, 土影);
+# 风影 turns into the 一尾 守鹤 when he falls.
+FIVE_KAGE_BOSS_IDS = (2_100_070, 2_100_071, 2_100_072, 2_100_073, 2_100_075)
+GAARA_BOSS_ID, SHUKAKU_BOSS_ID = 2_100_073, 2_100_074
+GAARA_BECOMES_SHUKAKU = {
+    GAARA_BOSS_ID: SecondPhase((SHUKAKU_BOSS_ID,), "{player}玩家击败了{boss}，一尾守鹤暴走了！"),
+}
+ALL_SECOND_PHASES = {**WORLD_BOSS_SECOND_PHASE, **KILLER_BEE_BECOMES_EIGHT_TAILS, **GAARA_BECOMES_SHUKAKU}
 KISAME_BOSS_ID, BULLET_SHARK_ID = 2_100_052, 1_000_061
 KAKUZU_BOSS_ID = 2_100_025
 KAKUZU_HEART_IDS = (2_100_053, 2_100_054, 2_100_055, 2_100_056)    # the 火 / 水 / 风 / 雷 hearts, as strong as he is
@@ -1689,7 +1696,10 @@ JUTSU_IGNORE_CONTROL_ABOVE_LEVEL = 25      # such a jutsu can be cast under stun
 JUTSU_REVERSE_COUNTER_ABOVE_LEVEL = 50     # 反克制: being countered turns into countering
 ELEMENT_BY_JOB = {100: "fire", 200: "water", 300: "thunder", 400: "wind"}
 # 水影, 土影; 角都 uses all four, so he has none; the others follow their jutsu
-ELEMENT_BY_MONSTER_TEMPLATE = {2_100_023: "water", 2_100_024: "earth", 2_100_025: None}
+ELEMENT_BY_MONSTER_TEMPLATE = {
+    2_100_023: "water", 2_100_024: "earth", 2_100_025: None,
+    2_100_070: "water", 2_100_071: "thunder", 2_100_072: None, 2_100_073: "earth", 2_100_074: "wind", 2_100_075: "earth",
+}
 CONTROL_BUFF_TYPES = frozenset({
     CombatBuffType.STUN, CombatBuffType.SEAL, CombatBuffType.SEDUCE, CombatBuffType.LOSE_JUMP,
     CombatBuffType.SLOW, CombatBuffType.FIX_SLOW, CombatBuffType.LOSE_MP,
@@ -48340,7 +48350,11 @@ class FakeFlashSession:
         return (
             monster.template_id in ALL_SECOND_PHASES
             and not monster.summoned_by_boss_reel
-            and (monster.second_phase or self._is_wild_boss(monster, definition))
+            and (
+                monster.second_phase
+                or monster.template_id in FIVE_KAGE_BOSS_IDS
+                or self._is_wild_boss(monster, definition)
+            )
         )
 
     def _spawn_second_phase(self, dead_boss: MonsterState) -> None:
