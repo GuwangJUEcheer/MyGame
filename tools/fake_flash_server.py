@@ -1664,6 +1664,7 @@ class NpcMenuAction(IntEnum):
     SELL_JADE_CHAINS = 41
     BULK_SELL_POTIONS = 42
     BULK_SELL_CARDS = 43
+    CLEAR_GIFT_PACKS = 44
 
 
 class NpcTalkCommandType(IntEnum):
@@ -54226,6 +54227,7 @@ class FakeFlashSession:
     BULK_SELL_POTION_MENU_BASE = 7_700
     BULK_SELL_CARD_MENU_BASE = 7_800
     QUICK_SELL_MENU_BASE = 7_600
+    QUICK_SALE_ANY_LEVEL_FROM = 120       # the window's last level option (120) sells equipment of any level
     QUICK_SELL_MENU_JADE = 5
     BULK_SELL_ALL = 99
     INSECT_ITEM_ID_RANGE = range(1_310_000, 1_320_000)
@@ -54497,6 +54499,7 @@ class FakeFlashSession:
                 menu_entries.append(f"一键出售装备（菜单）&{op(NpcMenuAction.QUICK_SELL_EQUIPMENT)}")
                 menu_entries.append(f"一键出售玉链&{op(NpcMenuAction.SELL_JADE_CHAINS)}")
                 menu_entries.append(f"一键销毁1级勾玉和宝石&{op(NpcMenuAction.DESTROY_LEVEL_ONE_STONES)}")
+                menu_entries.append(f"一键清除礼包&{op(NpcMenuAction.CLEAR_GIFT_PACKS)}")
             if npc.template_id in self.CARD_COLLECTION_NPC_TEMPLATE_IDS:
                 menu_entries.append(
                     f"卡片套册收集&{op(NpcMenuAction.CARD_COLLECTION)}"
@@ -54579,6 +54582,11 @@ class FakeFlashSession:
         ):
             self._destroy_level_one_stones(active_npc)
             return
+        if self._is_merchant_npc(active_npc.template_id) and raw_action in (
+            self.GIFTS_OPEN_ACTION, self.GIFTS_DESTROY_ASK_ACTION, self.GIFTS_DESTROY_ACTION,
+        ):
+            self._clear_gift_packs_from_menu(active_npc, raw_action)
+            return
         if (
             self._is_merchant_npc(active_npc.template_id)
             and self.QUICK_SELL_MENU_BASE <= raw_action < self.QUICK_SELL_MENU_BASE + 100
@@ -54610,6 +54618,8 @@ class FakeFlashSession:
             self._quick_sell_from_menu(active_npc, self.QUICK_SELL_MENU_JADE)
         elif action == NpcMenuAction.DESTROY_LEVEL_ONE_STONES and self._is_merchant_npc(active_npc.template_id):
             self._send_destroy_stones_menu(active_npc)
+        elif action == NpcMenuAction.CLEAR_GIFT_PACKS and self._is_merchant_npc(active_npc.template_id):
+            self._send_clear_gifts_menu(active_npc)
         elif bulk_sell_kind and self._is_merchant_npc(active_npc.template_id):
             self._send_bulk_sell_menu(active_npc, bulk_sell_kind)
         elif action == NpcMenuAction.DEDUP_TRANSFORM_CARDS and self._is_merchant_npc(active_npc.template_id):
@@ -58965,8 +58975,9 @@ class FakeFlashSession:
                 maximum_strength=self._safe_int(fields[2], 0),
             )
         elif action == ShopAction.ONE_KEY_SELL_EQUIPMENT and len(fields) >= 4:
+            requested_level = self._safe_int(fields[1], 0)
             self._sell_matching_equipment(
-                maximum_required_level=self._safe_int(fields[1], 0),
+                maximum_required_level=None if requested_level >= self.QUICK_SALE_ANY_LEVEL_FROM else requested_level,
                 maximum_strength=self._safe_int(fields[2], 0),
                 maximum_aptitude=self._safe_int(fields[3], 0),
                 sell_flags=self._safe_int(fields[4], 1) if len(fields) > 4 else 1,
@@ -59277,6 +59288,91 @@ class FakeFlashSession:
         self._send_system_chat(
             f"已销毁1级勾玉 {len(jade_slots)} 组、1级宝石 {len(gem_slots)} 组。" if slots else "背包里没有1级勾玉或1级宝石。"
         )
+        self._send_npc_dialog("已处理完毕。", npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
+
+    GIFTS_OPEN_ACTION = 7_710
+    GIFTS_DESTROY_ASK_ACTION = 7_711
+    GIFTS_DESTROY_ACTION = 7_712
+    OPENABLE_GIFT_KINDS = frozenset({"libao", "libao_fufei", "libao_rand"})      # fixed and random packs; 自选 packs need a choice
+    GIFT_OPEN_PASSES = 5                                                        # a pack may hold more packs
+
+    def _gift_pack_slots(self) -> tuple[list[int], list[int]]:
+        """Bag slots of the gift packs (礼包): the ones that can be opened at once, and the choose-one ones."""
+        openable: list[int] = []
+        choose: list[int] = []
+        for slot, item in sorted(self.store.state.inventory.items()):
+            definition = GAME_DATA_CATALOG.get_item_definition(item.item_id)
+            if slot <= 0 or definition is None or definition.section != "LiBao":
+                continue
+            (openable if definition.use_type.lower() in self.OPENABLE_GIFT_KINDS else choose).append(slot)
+        return openable, choose
+
+    def _gift_count(self, slots: list[int]) -> int:
+        return sum(max(1, self.store.state.inventory[slot].quantity) for slot in slots)
+
+    def _send_clear_gifts_menu(self, npc: NpcState) -> None:
+        openable, choose = self._gift_pack_slots()
+        if not (openable or choose):
+            self._send_npc_dialog("背包里没有礼包。", npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
+            return
+        rows = []
+        if openable:
+            rows.append(f"全部打开（固定/随机礼包 {self._gift_count(openable)} 个）&{self.GIFTS_OPEN_ACTION}")
+        rows.append(f"全部销毁（共 {self._gift_count(openable + choose)} 个，不给任何东西）&{self.GIFTS_DESTROY_ASK_ACTION}")
+        rows.append(f"离开&{op(NpcMenuAction.LEAVE)}")
+        note = f"，另有 {self._gift_count(choose)} 个自选礼包需要自己挑选，无法一键打开" if choose else ""
+        self._send_npc_dialog(
+            f"背包里的礼包会占格子{note}。打开会得到礼包里的东西；销毁则整个丢掉，且不可撤销。",
+            npc.template_id,
+            "@".join(rows),
+        )
+
+    def _clear_gift_packs_from_menu(self, npc: NpcState, action: int) -> None:
+        if action == self.GIFTS_OPEN_ACTION:
+            self._open_all_gift_packs(npc)
+        elif action == self.GIFTS_DESTROY_ASK_ACTION:
+            openable, choose = self._gift_pack_slots()
+            self._send_npc_dialog(
+                f"将销毁背包里的全部礼包（共 {self._gift_count(openable + choose)} 个），什么都不会得到，且不可撤销，确定吗？",
+                npc.template_id,
+                f"确认销毁&{self.GIFTS_DESTROY_ACTION}@离开&{op(NpcMenuAction.LEAVE)}",
+            )
+        else:
+            self._destroy_all_gift_packs(npc)
+
+    def _open_all_gift_packs(self, npc: NpcState) -> None:
+        opened = 0
+        for _ in range(self.GIFT_OPEN_PASSES):
+            progressed = False
+            for slot in self._gift_pack_slots()[0]:
+                item = self.store.state.inventory.get(slot)
+                definition = GAME_DATA_CATALOG.get_item_definition(item.item_id) if item is not None else None
+                if item is None or definition is None:
+                    continue
+                consumed = self._use_authored_gift_item(slot, definition, max(1, item.quantity)) or 0
+                opened += consumed
+                progressed = progressed or consumed > 0
+            if not progressed:
+                break
+        openable, choose = self._gift_pack_slots()
+        left = self._gift_count(openable)
+        self._send_system_chat(f"已打开礼包 {opened} 个。" + (f"还剩 {left} 个因背包放不下没有打开。" if left else ""))
+        self._send_clear_gifts_menu(npc)
+
+    def _destroy_all_gift_packs(self, npc: NpcState) -> None:
+        with self.store.lock:
+            openable, choose = self._gift_pack_slots()
+            slots = openable + choose
+            count = self._gift_count(slots)
+            for slot in slots:
+                del self.store.state.inventory[slot]
+            if slots:
+                self.store.save()
+        for slot in slots:
+            self._send_inventory_clear(slot, InventoryType.BAG)
+        if slots:
+            self._refresh_all_original_quests()
+        self._send_system_chat(f"已销毁礼包 {count} 个。" if slots else "背包里没有礼包。")
         self._send_npc_dialog("已处理完毕。", npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
 
     def _send_quick_sale_menu(self, npc: NpcState) -> None:
