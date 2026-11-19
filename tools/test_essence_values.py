@@ -8,7 +8,7 @@ from unittest.mock import patch
 import fake_flash_server as game
 
 WWW = Path(__file__).resolve().parents[1] / 'www/act_web_nya_208_isolated'
-AMOUNTS = {15_009_006: 10_000, 15_009_003: 20_000, 15_009_005: 100_000}      # 小精华露, 精华露, 终极精华露
+AMOUNTS = {15_009_006: 10_000, 15_009_003: 50_000, 15_009_004: 100_000, 15_009_005: 500_000}      # 小, 普通, 大, 终极精华露
 FIELD_BOSSES = range(2_100_095, 2_100_103)
 
 
@@ -44,9 +44,6 @@ class EssenceValueTests(unittest.TestCase):
     def test_each_description_states_its_amount(self):
         for item, amount in AMOUNTS.items():
             self.assertTrue(self.catalog.get_item_definition(item).description.endswith(f'内含精华{amount}'), item)
-
-    def test_the_large_dew_is_unchanged(self):
-        self.assertEqual(int(self.catalog.get_item_definition(15_009_004).parameters['capacity']), 1000)
 
     def test_the_essence_cap_is_twenty_million(self):
         self.session.character.zq = 0
