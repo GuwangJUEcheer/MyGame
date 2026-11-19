@@ -240,6 +240,10 @@ FIELD_BOSS_REWARDS = {
     2_100_102: (20, 6, 70),     # 神树根须巨像
 }
 FIELD_BOSS_CARD_COUNT = 10
+# Elite copies (精英副本): the daily entries of each copy, and the extra reward of a clear (manual or swept).
+HERO_COPY_DAILY_ENTRIES = 3
+HERO_COPY_GOLD_MULTIPLIER = 1.5
+HERO_COPY_BONUS_ROLL_CHANCE_PER_10K = 5_000
 # The 【精英】 monsters of the 四战 zone maps: each pays extra money bags, album cards, prizes and sometimes a 元宝袋.
 ZONE_ELITE_IDS = tuple(range(1_000_070, 1_000_078))
 ZONE_ELITE_REWARD = dict(money_bags=3, cards=2, prizes=6, yuanbao_bag_chance=3_000)
@@ -29754,7 +29758,82 @@ class FakeFlashSession:
                 break
         return items
 
+    def _sweep_rewards_for_copy(self, copy_id: int, boss_id: int, runs: int) -> dict[str, Any]:
+        """The merged reward of sweeping one elite copy `runs` times, with the extra roll and gold of a clear."""
+        definition = GAME_DATA_CATALOG.get_monster_definition(boss_id)
+        boss_rewards = GAME_DATA_CATALOG.hero_boss_rewards(boss_id)
+        gold_per_run = (
+            max(0, self._safe_int(boss_rewards.get("moneyBagCount"), 0))
+            * max(0, self._safe_int(boss_rewards.get("moneyPerBag"), 0))
+            or max(1, definition.level * 15)
+        )
+        items: list[dict[str, Any]] = []
+        for _ in range(runs):
+            rolls = [self._roll_vip_elite_sweep_items(copy_id, boss_id)]
+            if self.random.randrange(10_000) < HERO_COPY_BONUS_ROLL_CHANCE_PER_10K:
+                rolls.append(self._roll_vip_elite_sweep_items(copy_id, boss_id))
+            for rolled in rolls:
+                items = self._merge_sweep_items(items, rolled)
+        return {
+            "items": items,
+            "goldReward": round(gold_per_run * runs * HERO_COPY_GOLD_MULTIPLIER),
+            "copyId": copy_id,
+            "runs": runs,
+            "canClaim": True,
+        }
+
+    @staticmethod
+    def _merge_sweep_items(items: list[dict[str, Any]], more: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Stack the swept items: equipment stays one by one, everything else adds up by id and trade state."""
+        merged = list(items)
+        for item in more:
+            existing = None
+            if not GAME_DATA_CATALOG.is_equipment_item(item["itemId"]):
+                existing = next(
+                    (
+                        current for current in merged
+                        if current["itemId"] == item["itemId"] and current["canTrade"] == item["canTrade"]
+                    ),
+                    None,
+                )
+            if existing is not None:
+                existing["count"] = min(9_999, existing["count"] + item["count"])
+            else:
+                merged.append(dict(item))
+        return merged
+
+    def _grant_sweep_reward(self, reward: dict[str, Any]) -> list[tuple[InventoryItem, bool]]:
+        """Put one sweep reward (its items and gold) into the bag; the caller holds the store lock and saves."""
+        inventory_changes: list[tuple[InventoryItem, bool]] = []
+        for raw_item in reward.get("items") or []:
+            if not isinstance(raw_item, dict):
+                continue
+            item_id = self._safe_int(raw_item.get("itemId"), 0)
+            count = max(1, self._safe_int(raw_item.get("count"), 1))
+            if GAME_DATA_CATALOG.get_item_definition(item_id) is None:
+                continue
+            item, created = self._add_inventory_item(
+                item_id,
+                count,
+                can_trade=bool(raw_item.get("canTrade", True)),
+            )
+            if created and GAME_DATA_CATALOG.is_equipment_item(item_id):
+                item.aptitude = max(1, min(4, self._safe_int(raw_item.get("aptitude"), 2)))
+                equipment = GAME_DATA_CATALOG.get_equipment_definition(item_id)
+                if equipment is not None and equipment.position != EquipmentPosition.TRANSFORM:
+                    item.plus_attributes = self._generate_plus_attributes(
+                        item,
+                        equipment,
+                        equipment_plus_attribute_count(item.aptitude, self.random),
+                    )
+            inventory_changes.append((item, created))
+        self.store.state.money += max(0, self._safe_int(reward.get("goldReward"), 0))
+        return inventory_changes
+
     def _handle_vip_elite_sweep(self, tab_id: int) -> None:
+        """One click sweeps every open elite copy, using up each copy's remaining daily entries.
+
+        The rewards go straight into the bag; a reward the bag has no room for stays claimable."""
         if not self._has_active_vip():
             self._send_system_chat("VIP 才能使用精英副本扫荡。")
             self._send_vip_action_result(3, {"results": []})
@@ -29782,68 +29861,65 @@ class FakeFlashSession:
             )
             return
         self._refresh_hero_day()
-        config = self._hero_config()
-        raw_tab = config.get(str(tab_id)) or config.get(tab_id)
-        if (
-            not isinstance(raw_tab, dict)
-            or not self._safe_int(raw_tab.get("show"), 0)
-            or self.character.level
-            < max(1, self._safe_int(raw_tab.get("reqLevel"), 1))
-        ):
-            self._send_system_chat("该精英副本尚未开放。")
-            self._send_vip_action_result(3, {"results": []})
-            return
-        maps = raw_tab.get("maps") if isinstance(raw_tab.get("maps"), dict) else {}
         counts = self.store.state.progression.hero_enter_counts
         next_reward_id = self._next_vip_sweep_reward_id()
         new_rewards: list[dict[str, Any]] = []
-        for raw_copy_id, raw_copy in sorted(maps.items(), key=lambda entry: int(entry[0])):
-            if not isinstance(raw_copy, dict):
-                continue
-            copy_id = self._safe_int(raw_copy_id, 0)
-            boss_id = self._safe_int(raw_copy.get("boss"), 0)
+        for _, raw_tab in sorted(self._hero_config().items(), key=lambda entry: self._safe_int(entry[0], 0)):
             if (
-                copy_id <= 0
-                or boss_id <= 0
-                or counts.get(copy_id, 0) >= 3
+                not isinstance(raw_tab, dict)
+                or not self._safe_int(raw_tab.get("show"), 0)
+                or self.character.level < max(1, self._safe_int(raw_tab.get("reqLevel"), 1))
             ):
                 continue
-            definition = GAME_DATA_CATALOG.get_monster_definition(boss_id)
-            reward = {
-                "chapterName": (
+            maps = raw_tab.get("maps") if isinstance(raw_tab.get("maps"), dict) else {}
+            for raw_copy_id, raw_copy in sorted(maps.items(), key=lambda entry: int(entry[0])):
+                if not isinstance(raw_copy, dict):
+                    continue
+                copy_id = self._safe_int(raw_copy_id, 0)
+                boss_id = self._safe_int(raw_copy.get("boss"), 0)
+                runs = HERO_COPY_DAILY_ENTRIES - counts.get(copy_id, 0)
+                if copy_id <= 0 or boss_id <= 0 or runs <= 0:
+                    continue
+                reward = self._sweep_rewards_for_copy(copy_id, boss_id, runs)
+                reward["chapterName"] = (
                     f"{str(raw_tab.get('tabName') or raw_tab.get('name') or '精英副本')}"
-                    f"·{definition.name}"
-                ),
-                "items": self._roll_vip_elite_sweep_items(copy_id, boss_id),
-                "goldReward": (
-                    max(0, self._safe_int(GAME_DATA_CATALOG.hero_boss_rewards(boss_id).get("moneyBagCount"), 0))
-                    * max(0, self._safe_int(GAME_DATA_CATALOG.hero_boss_rewards(boss_id).get("moneyPerBag"), 0))
-                    or max(1, definition.level * 15)
-                ),
-                "rewardId": next_reward_id,
-                "copyId": copy_id,
-                "canClaim": True,
-            }
-            new_rewards.append(reward)
-            next_reward_id = (
-                1
-                if next_reward_id >= 2_147_483_647
-                else next_reward_id + 1
-            )
-        if new_rewards:
-            with self.store.lock:
-                for reward in new_rewards:
-                    copy_id = self._safe_int(reward.get("copyId"), 0)
-                    counts[copy_id] = counts.get(copy_id, 0) + 1
-                self.store.state.vip_sweep_pending.extend(new_rewards)
-                self.store.save()
+                    f"·{GAME_DATA_CATALOG.get_monster_definition(boss_id).name}"
+                )
+                reward["rewardId"] = next_reward_id
+                new_rewards.append(reward)
+                next_reward_id = 1 if next_reward_id >= 2_147_483_647 else next_reward_id + 1
+        if not new_rewards:
+            self._send_system_chat("今天的精英副本次数都已经用完了。")
+            self._send_vip_action_result(3, {"results": []})
+            return
+        granted: list[dict[str, Any]] = []
+        inventory_changes: list[tuple[InventoryItem, bool]] = []
+        with self.store.lock:
+            for reward in new_rewards:
+                counts[reward["copyId"]] = counts.get(reward["copyId"], 0) + reward["runs"]
+                rewards = [(item["itemId"], item["count"]) for item in reward["items"]]
+                if self._has_inventory_capacity(rewards):
+                    inventory_changes += self._grant_sweep_reward(reward)
+                    reward["canClaim"] = False
+                    granted.append(reward)
+                else:
+                    self.store.state.vip_sweep_pending.append(reward)
+            self.store.save()
+        for item, created in inventory_changes:
+            if created:
+                self._send_inventory_add(item, from_drop=0)
+            else:
+                self._send_inventory_update(item, from_drop=0)
+        self._send_stats({StatType.MONEY: self.store.state.money})
+        gold = sum(reward["goldReward"] for reward in granted)
+        waiting = len(new_rewards) - len(granted)
+        self._send_system_chat(
+            f"一键扫荡完成：{len(new_rewards)} 个精英副本，已领取金币 {gold}"
+            + (f"；{waiting} 个奖励因背包已满待领取。" if waiting else "。")
+        )
         self._send_vip_action_result(
             3,
-            {
-                "results": self._vip_sweep_public_results(
-                    self.store.state.vip_sweep_pending
-                )
-            },
+            {"results": self._vip_sweep_public_results([*granted, *self.store.state.vip_sweep_pending])},
         )
 
     def _handle_vip_sweep_claim(self, reward_id: int, copy_id: int) -> None:
@@ -29887,36 +29963,8 @@ class FakeFlashSession:
                 {"success": False, "rewardId": reward_id},
             )
             return
-        inventory_changes: list[tuple[InventoryItem, bool]] = []
         with self.store.lock:
-            for raw_item in reward.get("items") or []:
-                if not isinstance(raw_item, dict):
-                    continue
-                item_id = self._safe_int(raw_item.get("itemId"), 0)
-                count = max(1, self._safe_int(raw_item.get("count"), 1))
-                if GAME_DATA_CATALOG.get_item_definition(item_id) is None:
-                    continue
-                item, created = self._add_inventory_item(
-                    item_id,
-                    count,
-                    can_trade=bool(raw_item.get("canTrade", True)),
-                )
-                if created and GAME_DATA_CATALOG.is_equipment_item(item_id):
-                    item.aptitude = max(
-                        1,
-                        min(4, self._safe_int(raw_item.get("aptitude"), 2)),
-                    )
-                    equipment = GAME_DATA_CATALOG.get_equipment_definition(item_id)
-                    if equipment is not None and equipment.position != EquipmentPosition.TRANSFORM:
-                        item.plus_attributes = self._generate_plus_attributes(
-                            item,
-                            equipment,
-                            equipment_plus_attribute_count(item.aptitude, self.random),
-                        )
-                inventory_changes.append((item, created))
-            self.store.state.money += max(
-                0, self._safe_int(reward.get("goldReward"), 0)
-            )
+            inventory_changes = self._grant_sweep_reward(reward)
             self.store.state.vip_sweep_pending.pop(reward_index)
             self.store.save()
         for item, created in inventory_changes:
@@ -47531,7 +47579,9 @@ class FakeFlashSession:
               and GAME_DATA_CATALOG.hero_boss_rewards(monster.template_id)):
             hero_rewards = GAME_DATA_CATALOG.hero_boss_rewards(monster.template_id)
             money_value = max(1, self._safe_int(hero_rewards.get("moneyPerBag"), 10000))
-            money_drop_count = max(0, self._safe_int(hero_rewards.get("moneyBagCount"), 8))
+            money_drop_count = round(
+                max(0, self._safe_int(hero_rewards.get("moneyBagCount"), 8)) * HERO_COPY_GOLD_MULTIPLIER
+            )
         elif definition.boss:
             money_drop_count = 1
         else:
@@ -47624,6 +47674,15 @@ class FakeFlashSession:
                 fake_world_template,
                 GAME_DATA_CATALOG.get_monster_definition(fake_world_template).level,
                 restoration_drops,
+            )
+        if (
+            override_drop_rows is None
+            and self._is_hero_copy_boss(monster, definition)
+            and self.random.randrange(10_000) < HERO_COPY_BONUS_ROLL_CHANCE_PER_10K
+        ):
+            restoration_drops = (
+                *restoration_drops,
+                *self._roll_restoration_monster_drops(monster.template_id, monster=monster),
             )
         for item_id, aptitude, quantity, can_trade in restoration_drops:
             quantity = min(9_999, quantity * self._treasure_cave_multiplier())
@@ -48136,6 +48195,14 @@ class FakeFlashSession:
                 and not GAME_DATA_CATALOG.get_monster_definition(monster_template_id).boss):
             return min(3, aptitude)
         return aptitude
+
+    def _is_hero_copy_boss(self, monster: MonsterState, definition: MonsterDefinition) -> bool:
+        """The Boss of the elite copy the player is clearing."""
+        return bool(
+            self.active_hero_copy_id is not None
+            and definition.boss
+            and monster.template_id == self.active_hero_boss_id
+        )
 
     @staticmethod
     def _is_elite_reward_source(

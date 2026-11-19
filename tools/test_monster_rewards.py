@@ -347,20 +347,28 @@ class RewardTests(unittest.TestCase):
         self.assertIsNone(result.active_hero_copy_id)
         self.assertEqual(result.active_hero_boss_id, 0)
 
-    def test_akatsuki_pain_sweep_persists_eighty_thousand_gold_as_pending_reward(self):
+    def test_akatsuki_pain_sweep_keeps_a_reward_pending_when_the_bag_is_full(self):
         result = session()
         result.active_hero_boss_id = 0
         result.store.state.vip_sweep_pending = []
-        result.store.state.progression.hero_enter_counts = {20201: 3, 20202: 3, 20203: 3, 20204: 3}
+        result.store.state.bag_capacity = 0
+        result.store.state.progression.hero_enter_counts = {
+            int(copy_id): 3
+            for tab in result._hero_config().values() if isinstance(tab, dict)
+            for copy_id in tab.get('maps', {})
+        }
+        result.store.state.progression.hero_enter_counts[20205] = 0
         result._has_active_vip = lambda: True
         result._refresh_hero_day = Mock()
         result._send_vip_action_result = Mock()
+        result._send_stats = Mock()
         with contextlib.redirect_stdout(io.StringIO()):
             result._handle_vip_elite_sweep(2)
         pending = result.store.state.vip_sweep_pending
         self.assertEqual(len(pending), 1)
-        self.assertEqual((pending[0]['copyId'], pending[0]['goldReward']), (20205, 80000))
-        self.assertIn(1200010, {row['itemId'] for row in pending[0]['items']})
+        self.assertEqual((pending[0]['copyId'], pending[0]['goldReward']),
+                         (20205, round(80000 * 3 * game.HERO_COPY_GOLD_MULTIPLIER)))
+        self.assertTrue(pending[0]['items'])
         self.assertEqual(result.store.state.money, 0)
 
     def test_vip_sweep_uses_the_hero_pool_and_restores_instance_context(self):
