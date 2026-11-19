@@ -408,6 +408,7 @@ class RewardTests(unittest.TestCase):
         for mid in mids:
             rounds = game.FakeFlashSession.PRIMARY_WORLD_BOSS_REWARD_ROUNDS if mid == 5400099 else 1
             madara_bonus = (game.FakeFlashSession.MADARA_BONUS_CARD_COUNT + len(game.FakeFlashSession.MADARA_BONUS_SPIRIT_IDS)) if mid == 5400099 else 0
+            kage_bonus = game.KAGE_BONUS_CARD_COUNT if mid in game.KAGE_LEVEL_BOSS_IDS else 0
             for seed in range(40):
                 result = session(seed)
                 spy = Mock(wraps=result._roll_monster_item_drop)
@@ -425,7 +426,7 @@ class RewardTests(unittest.TestCase):
                 self.assertEqual(sum(drop.quantity for drop in pets), rounds, (mid, seed))
                 self.assertLessEqual(sum(drop.quantity for drop in fragments), 3 * rounds, (mid, seed))
                 self.assertGreaterEqual(len(items), 15 * rounds, (mid, seed))
-                self.assertLessEqual(len(items), 20 * rounds + madara_bonus, (mid, seed))
+                self.assertLessEqual(len(items), 20 * rounds + madara_bonus + kage_bonus, (mid, seed))
                 self.assertTrue(all(catalog.get_item_definition(drop.item_id).required_level
                                     <= catalog.get_monster_definition(mid).level + 5
                                     for drop in equipment))

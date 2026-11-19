@@ -129,7 +129,8 @@ class TempleTests(unittest.TestCase):
     def test_bosses_are_ninety_and_monsters_one_hundred(self):
         for mid,_,_,_,level,*_ in story.MOBS:
             d=self.catalog.get_monster_definition(mid)
-            self.assertEqual(d.level,level);self.assertEqual(d.fixed_damage,0)
+            expected_level=120 if mid in game.KAGE_LEVEL_BOSS_IDS else level   # 角都 and 飞段 were raised to Kage level
+            self.assertEqual(d.level,expected_level);self.assertEqual(d.fixed_damage,0)
             self.assertTrue(d.can_jump);self.assertGreater(d.area_chase,0)
             self.assertTrue(any(a.skill_id!=8000 for a in d.attacks))
 
