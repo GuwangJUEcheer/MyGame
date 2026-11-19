@@ -62,7 +62,7 @@ class KakuzuTests(unittest.TestCase):
 
     def test_he_has_the_strength_of_the_water_shadow(self):
         body, kage = self.definition(KAKUZU), self.definition(KAGE)
-        self.assertEqual((body.level, body.max_hp, body.attack, body.defence), (120, kage.max_hp, kage.attack, kage.defence))
+        self.assertEqual((body.level, body.max_hp, body.attack, body.defence), (85, kage.max_hp, kage.attack, kage.defence))
 
     def test_each_heart_is_exactly_as_strong_as_he_is(self):
         body = self.definition(KAKUZU)

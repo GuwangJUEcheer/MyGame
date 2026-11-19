@@ -24,11 +24,8 @@ def boss_strength(root, entry) -> tuple[int, int]:
     return info['level'], info['maxHP']
 
 
-def patch(raw: bytes, manifest: dict):
-    if MARKER in manifest.get('projectOverlays', ()):
-        raise ValueError('Already sorted')
-    node = story.amf.Parser(raw).value()
-    root = fields(node)
+def renumber_by_strength(root) -> None:
+    """Renumber the list and its pictures together, weakest boss first."""
     listing = unpack(fields(root['Etc'])['BossWang'])
     bosses = fields(listing)['boss']
     effects = unpack(fields(root['Etc'])['effects'])
@@ -42,6 +39,13 @@ def patch(raw: bytes, manifest: dict):
         put(pictures, str(new_index), pics[old_index])
     put(root['Etc'], 'BossWang', story.pack(listing))
     put(root['Etc'], 'effects', story.pack(effects))
+
+
+def patch(raw: bytes, manifest: dict):
+    if MARKER in manifest.get('projectOverlays', ()):
+        raise ValueError('Already sorted')
+    node = story.amf.Parser(raw).value()
+    renumber_by_strength(fields(node))
     data = story.amf.write(node)
     result = json.loads(json.dumps(manifest))
     result['runtimeGameDataSha256'] = hashlib.sha256(data).hexdigest()
