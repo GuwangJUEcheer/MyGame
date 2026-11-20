@@ -256,6 +256,15 @@ STORY_BOSS_LEVELS = {
 }
 for _boss_id, _level in STORY_BOSS_LEVELS.items():
     FIELD_BOSS_REWARDS[_boss_id] = next(reward for floor, reward in STORY_BOSS_REWARD_BY_TIER if _level >= floor)
+# The Tailed Beasts arc bosses (2100138-2100147) pay like the story bosses of their level, and each also drops one of the
+# new ninjutsu books (6000306-6000313: 火遁·业火灼烧 ... 影分身·爆).
+TAILED_BOSS_LEVELS = {
+    2_100_138: 200, 2_100_139: 196, 2_100_140: 197, 2_100_141: 198, 2_100_142: 197, 2_100_143: 197, 2_100_144: 198,
+    2_100_145: 205, 2_100_146: 210, 2_100_147: 195,
+}
+NEW_JUTSU_BOOK_IDS = tuple(range(6_000_306, 6_000_314))
+for _boss_id, _level in TAILED_BOSS_LEVELS.items():
+    FIELD_BOSS_REWARDS[_boss_id] = next(reward for floor, reward in STORY_BOSS_REWARD_BY_TIER if _level >= floor)
 FIELD_BOSS_CARD_COUNT = 10
 # Picking up a 元宝袋 shows the 元宝光 effect: a zero-strength attack Buff of that skill, which the client draws on the character.
 YUANBAO_PICKUP_EFFECT_SKILL_ID = 9_441
@@ -265,7 +274,8 @@ HERO_COPY_DAILY_ENTRIES = 3
 HERO_COPY_GOLD_MULTIPLIER = 1.5
 HERO_COPY_BONUS_ROLL_CHANCE_PER_10K = 5_000
 # The 【精英】 monsters of the 四战 zone maps: each pays extra money bags, album cards, prizes and sometimes a 元宝袋.
-ZONE_ELITE_IDS = (*range(1_000_070, 1_000_078), *range(1_000_082, 1_000_086), *range(1_000_092, 1_000_098))
+ZONE_ELITE_IDS = (*range(1_000_070, 1_000_078), *range(1_000_082, 1_000_086), *range(1_000_092, 1_000_098),
+                  *range(1_000_100, 1_000_102))
 ZONE_ELITE_REWARD = dict(money_bags=3, cards=2, prizes=6, yuanbao_bag_chance=3_000)
 FIVE_KAGE_CARD_KINDS = 25
 # template -> (item, count, chance per 10000) every kill rolls; the permanent transform cards are 5%
@@ -48533,6 +48543,8 @@ class FakeFlashSession:
             {"itemId": item_id, "count": 1, "prob10000": 10_000, "bind": False}
             for item_id in self.random.sample(cards, min(FIELD_BOSS_CARD_COUNT, len(cards)))
         ]
+        if template_id in TAILED_BOSS_LEVELS:
+            rows.append({"itemId": self.random.choice(NEW_JUTSU_BOOK_IDS), "count": 1, "prob10000": 10_000, "bind": False})
         pool = list(FIVE_KAGE_PRIZE_POOL)
         self.random.shuffle(pool)
         rows += [
