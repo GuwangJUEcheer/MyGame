@@ -61,11 +61,12 @@ class JieYinTests(unittest.TestCase):
     def stage(self):
         return self.store.state.progression.stages['结印']
 
-    def test_a_roll_that_does_not_advance_the_stage_reports_progress_so_the_auto_upgrade_keeps_going(self):
+    def test_running_out_of_essence_mid_stage_reports_progress_and_keeps_it(self):
         self.session.character.zq = 5_000
         self.request(0)
         code, gained = self.result_packets()[0].split(':')
-        self.assertEqual((code, 1 <= int(gained) <= 10, self.stage()), ('0', True, 1))
+        progress = self.store.state.progression.stage_progress['结印']
+        self.assertEqual((code, int(gained), progress, self.stage()), ('0', progress, progress, 1))
 
     def test_the_roll_that_completes_the_stage_reports_a_stage_up(self):
         self.session.character.zq = 5_000
@@ -74,22 +75,24 @@ class JieYinTests(unittest.TestCase):
         self.assertEqual((self.result_packets()[0].split(':')[0], self.stage(), self.store.state.progression.stage_progress['结印']),
                          ('1', 2, 0))
 
-    def test_each_roll_spends_the_stage_essence(self):
-        self.session.character.zq = 5_000
+    def test_one_click_fills_the_stage_and_spends_the_essence_of_every_roll(self):
+        self.session.character.zq = 2_000_000
         self.request(0)
-        self.assertEqual(self.session.character.zq, 5_000 - ESSENCE_PER_ROLL)
+        spent = 2_000_000 - self.session.character.zq
+        self.assertEqual((self.stage(), spent % ESSENCE_PER_ROLL, spent >= REQUIRED_STAGE_1 // 10 * ESSENCE_PER_ROLL,
+                          self.result_packets()[0].split(':')[0]), (2, 0, True, '1'))
 
     def test_without_enough_essence_nothing_happens(self):
         self.session.character.zq = ESSENCE_PER_ROLL - 1
         self.request(0)
         self.assertEqual((self.result_packets(), self.session.character.zq, self.stage()), ([], ESSENCE_PER_ROLL - 1, 1))
 
-    def test_spend_all_uses_every_roll_the_essence_pays_for_and_can_cross_stages(self):
+    def test_the_auto_action_also_stops_at_the_end_of_the_stage(self):
         self.session.character.zq = 2_000_000
         self.request(1)
-        self.assertEqual((self.stage() > 1, self.session.character.zq < ESSENCE_PER_ROLL, len(self.result_packets())), (True, True, 1))
+        self.assertEqual((self.stage(), len(self.result_packets())), (2, 1))
 
-    def test_spend_all_reports_a_stage_up_only_if_one_happened(self):
+    def test_not_enough_essence_for_the_stage_reports_no_stage_up(self):
         self.session.character.zq = 3 * ESSENCE_PER_ROLL
         self.request(1)
         self.assertEqual((self.result_packets()[0].split(':')[0], self.stage()), ('0', 1))

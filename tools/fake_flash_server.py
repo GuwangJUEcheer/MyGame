@@ -55460,7 +55460,7 @@ class FakeFlashSession:
         return advanced, gain
 
     def handle_jie_yin(self, read_str: str) -> None:
-        """Spend essence on seal training: one roll (action 0), or every roll the essence pays for (action 1)."""
+        """Spend essence on seal training: either action rolls until the stage is full (or the essence runs out) in one go."""
         fields = self._request_fields(read_str, ClientOpcode.JIE_YIN)
         action = self._safe_int(fields[0], -1) if fields else -1
         if action not in (
@@ -55471,15 +55471,16 @@ class FakeFlashSession:
         if self._cultivation_stage("结印", self.JIE_YIN_MAX_STAGE) >= self.JIE_YIN_MAX_STAGE:
             self._send_jie_yin_state()
             return
-        rolls = self.JIE_YIN_MAX_ROLLS_PER_REQUEST if action == op(CultivationRequestAction.STAGE_UP_OR_AUTO) else 1
         gained, advanced_any, rolled = 0, False, 0
-        for _ in range(rolls):
+        for _ in range(self.JIE_YIN_MAX_ROLLS_PER_REQUEST):
             outcome = self._jie_yin_roll()
             if outcome is None:
                 break
             rolled += 1
             advanced_any = advanced_any or outcome[0]
             gained += outcome[1]
+            if outcome[0]:
+                break
         if not rolled:
             self._send_system_chat("查克拉精华不足。")
             return
