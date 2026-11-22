@@ -492,6 +492,11 @@ SIX_PATHS_NPC_ID = 82
 SIX_PATHS_UPGRADE_COST = ((16_000_122, 15), (16_000_019, 20))      # 升阶灵石 x15, 升阶灵珠 x20
 SUPER_SHADOW_LEVEL, SIX_PATHS_LEVEL, SIX_PATHS_ID_STEP = 150, 160, 10
 UPGRADE_ONLY_EQUIPMENT_LEVEL = SIX_PATHS_LEVEL
+SIX_PATHS_EXTRA_ATTRIBUTE_COUNT = 10         # a 六道 piece carries ten extra attributes
+# Stars 12-20 (strengthening) and 21 and up (refining with 精炼锤) are rows of EquipSystem.strength; each row names the lowest
+# equipment level that may use it (minEquipLevel: 160 in the game's data, 120 in the staged equipment-high-stars candidate).
+STRENGTH_STAR_LIMIT = 20
+DEFAULT_HIGH_STAR_MIN_LEVEL = 120
 # 真一尾 .. 真十尾徽章 (1410012-1410021) follow the 十尾徽章; stage N costs N of each of the ten 尾兽徽章打造石.
 TEN_TAIL_BADGE_ID = 1_410_011
 TRUE_TAIL_BADGE_STAGES = 10
@@ -12125,6 +12130,7 @@ class FakeFlashSession:
         self._normalize_transform_card_collection()
         self._normalize_item_binding()
         self._normalize_ling_qi_attributes()
+        self._normalize_tier_equipment()
         self._normalize_equipment_inlays()
         self._normalize_badge_attributes()
         self._normalize_special_equipment_strength()
@@ -15412,6 +15418,7 @@ class FakeFlashSession:
         self._normalize_transform_card_collection()
         self._normalize_item_binding()
         self._normalize_ling_qi_attributes()
+        self._normalize_tier_equipment()
         self._normalize_equipment_inlays()
         self._normalize_badge_attributes()
         self._normalize_special_equipment_strength()
@@ -50422,6 +50429,27 @@ class FakeFlashSession:
             if changed:
                 self.store.save()
 
+    def _normalize_tier_equipment(self) -> None:
+        """超影 pieces made before their stage had a base value carry 1: give them the stage's base value and durability."""
+        changed = False
+        with self.store.lock:
+            for item in self.store.state.inventory.values():
+                definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+                if (
+                    definition is None
+                    or definition.required_level not in (SUPER_SHADOW_LEVEL, SIX_PATHS_LEVEL)
+                    or item.base_attr_value >= definition.base_attr_value
+                ):
+                    continue
+                item.base_attr_type = definition.base_attr_type
+                item.base_attr_value = definition.base_attr_value
+                item.max_endure = definition.max_endure
+                item.endure = max(item.endure, definition.max_endure)
+                item.strength_value = self._equipment_strength_value(item, definition)
+                changed = True
+            if changed:
+                self.store.save()
+
     def _normalize_ling_qi_attributes(self) -> None:
         """Remove the legacy template addAttr that incorrectly marked fresh swords as refined."""
         changed = False
@@ -58252,14 +58280,18 @@ class FakeFlashSession:
         definition: EquipmentDefinition,
         fields: list[str],
     ) -> None:
-        """Strengthen normally to 10, or continue refined level-120+ gear to 20."""
+        """Strengthen normally to 10, or continue refined level-160 gear to 20."""
         next_level = item.strength_level + 1
         config = GAME_DATA_CATALOG.get_equipment_system_config("strength").get(f"level{next_level}")
-        high_stars = definition.required_level >= 120 and 11 <= item.strength_level < 20
+        high_stars = (
+            11 <= item.strength_level < STRENGTH_STAR_LIMIT
+            and definition.required_level >= self._high_star_min_level(config)
+        )
         if not isinstance(config, dict) or (next_level > 10 and not high_stars):
             self._send_system_chat(
-                "已达20星强化上限，请使用精炼提升到21星。"
-                if definition.required_level >= 120 and item.strength_level >= 20
+                f"已达{STRENGTH_STAR_LIMIT}星强化上限，请使用精炼锤继续精炼。"
+                if item.strength_level >= STRENGTH_STAR_LIMIT
+                and definition.required_level >= self._high_star_min_level(config)
                 else "已达普通强化上限，请使用精炼提升到11星。"
             )
             return
@@ -58292,10 +58324,22 @@ class FakeFlashSession:
             self._send_system_chat("装备强化失败，强化等级保留。")
 
     @staticmethod
+    def _high_star_min_level(config: Any) -> int:
+        """The lowest equipment level allowed to use one strength row above the 11th star."""
+        if not isinstance(config, dict):
+            return DEFAULT_HIGH_STAR_MIN_LEVEL
+        return FakeFlashSession._safe_int(config.get("minEquipLevel"), DEFAULT_HIGH_STAR_MIN_LEVEL)
+
+    @staticmethod
     def _equipment_strength_value(item: InventoryItem, definition: EquipmentDefinition) -> int:
         """Keep each high-star step equal to the same item's rounded 11-star base."""
         strength = GAME_DATA_CATALOG.get_equipment_system_config("strength")
-        if definition.required_level >= 120 and 11 <= item.strength_level <= 21:
+        row = strength.get(f"level{item.strength_level}")
+        if (
+            item.strength_level >= 11
+            and isinstance(row, dict)
+            and definition.required_level >= FakeFlashSession._high_star_min_level(row)
+        ):
             ratio = int(strength["level11"]["addRatio"])
             baseline = item.base_attr_value + round(item.base_attr_value * ratio / 100)
             return baseline * (item.strength_level - 10) - item.base_attr_value
@@ -58800,10 +58844,13 @@ class FakeFlashSession:
         definition: EquipmentDefinition,
         fields: list[str],
     ) -> None:
-        """Refine 10 to 11, and level-120+ equipment from 20 to the final 21st star."""
+        """Refine 10 to 11, and high-level equipment from 20 on with 精炼锤, as far as the strength rows go (25)."""
         next_level = item.strength_level + 1
-        high_stars = definition.required_level >= 120 and item.strength_level == 20
         config = GAME_DATA_CATALOG.get_equipment_system_config("strength").get(f"level{next_level}")
+        high_stars = (
+            item.strength_level >= STRENGTH_STAR_LIMIT
+            and definition.required_level >= self._high_star_min_level(config)
+        )
         succeeded = False
         if (not isinstance(config, dict) or (item.strength_level != 10 and not high_stars)
                 or (high_stars and item.aptitude not in (4, 5))):
@@ -59669,6 +59716,7 @@ class FakeFlashSession:
             item.max_endure = target.max_endure
             item.endure = target.max_endure
             item.strength_value = self._equipment_strength_value(item, target)
+            item.plus_attributes = self._generate_plus_attributes(item, target, SIX_PATHS_EXTRA_ATTRIBUTE_COUNT)
         self._finish_forge(item, changes, True)
         self._refresh_inventory_item(item)
         self._send_all_stats()

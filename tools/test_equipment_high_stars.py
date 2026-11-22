@@ -4,6 +4,7 @@ import os
 import socket
 import tempfile
 import unittest
+from unittest.mock import patch
 
 # Importing the server must not initialize the live account directory.
 _environment = tempfile.TemporaryDirectory(prefix="high-star-import-")
@@ -24,7 +25,21 @@ class FixedRoll:
         return self.value
 
 
+CANDIDATE_DATA = Path(__file__).resolve().parents[1] / "output/equipment-high-stars/candidate/GameData.dat"
+
+
 class EquipmentHighStarsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # These rules (120-level gear: 20 stars, refined to 21) live in the staged candidate data, whatever
+        # data an earlier test module loaded into the server.
+        cls.catalog_patch = patch.object(game, "GAME_DATA_CATALOG", game.GameDataCatalog(CANDIDATE_DATA))
+        cls.catalog_patch.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.catalog_patch.stop()
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="equipment-high-stars-")
         self.path = Path(self.temp.name) / "player.json"

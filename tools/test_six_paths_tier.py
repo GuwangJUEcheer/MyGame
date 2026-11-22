@@ -37,10 +37,10 @@ class SixPathsTierDataTests(unittest.TestCase):
             self.assertEqual((after.required_level, after.position, after.required_job), (160, before.position, before.required_job), six)
             self.assertGreater(CATALOG.get_item_definition(six).price, CATALOG.get_item_definition(shadow).price)
 
-    def test_every_stat_is_one_and_a_half_times_the_super_shadow_piece_and_ignore_def_is_30(self):
+    def test_every_fixed_stat_is_ten_times_the_super_shadow_piece_and_ignore_def_is_30(self):
         for shadow, six in zip(SUPER_SHADOW, SIX_PATHS):
             before, after = stats(shadow), stats(six)
-            self.assertEqual(after, {name: 30 if name == 'ignore_def' else round(value * 1.5) for name, value in before.items()}, six)
+            self.assertEqual(after, {name: 30 if name == 'ignore_def' else value * 10 for name, value in before.items()}, six)
 
     def test_the_icons_exist_and_the_description_says_where_they_come_from(self):
         self.assertEqual([i for i in SIX_PATHS if not (WWW / f'swf/ZhuangBei/ZhuangBei_0{i}_info.swf').exists()], [])
