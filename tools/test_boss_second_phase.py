@@ -93,12 +93,13 @@ class SecondPhaseTests(unittest.TestCase):
         definition = self.catalog.get_monster_definition(body.template_id)
         self.assertEqual(self.session._monster_respawn_delay(body, definition), float('inf'))
 
-    def test_itachi_phase_two_drops_ten_cards_and_a_hundred_spirits(self):
+    def test_itachi_phase_two_drops_ten_cards_and_fifty_of_every_spirit(self):
         self.kill(game.ITACHI_PHASE_TWO, second_phase=True)
         drops = self.item_drops()
         cards = set(self.catalog.collection_card_candidates())
-        spirits = [d for d in drops if d.item_id in game.SHARINGAN_SPIRIT_ITEM_IDS]
-        self.assertEqual((sum(d.item_id in cards for d in drops), sum(d.quantity for d in spirits)), (10, 100))
+        spirits = {d.item_id: d.quantity for d in drops if d.item_id in game.SHARINGAN_SPIRIT_ITEM_IDS}
+        self.assertEqual(sum(d.item_id in cards for d in drops), 10)
+        self.assertEqual(spirits, {item_id: 50 for item_id in game.SHARINGAN_SPIRIT_ITEM_IDS})
 
     def test_nagato_drops_ten_cards_and_a_hundred_lunhui_spirits(self):
         self.kill(game.NAGATO_PHASE_TWO, second_phase=True)

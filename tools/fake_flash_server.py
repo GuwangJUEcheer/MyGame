@@ -365,6 +365,7 @@ EIGHT_TRIGRAMS_PALM_SKILL_ID = 3_110
 SECOND_PHASE_BODY_SPACING = 120
 SECOND_PHASE_CARD_COUNT = 10
 SECOND_PHASE_SPIRIT_COUNT = 100
+ITACHI_SPIRIT_EACH_COUNT = 50        # 宇智波鼬's second phase drops this many of EVERY kind of 写轮眼 spirit
 LUNHUI_SPIRIT_BOX_ID = 15_036_001  # 轮回精魄盒, the 轮回精魄 item
 
 
@@ -485,6 +486,12 @@ TAIL_BEAST_BOMB_FIRST_DELAY_SECONDS = (8.0, 14.0)
 TAIL_BEAST_BOMB_INTERVAL_SECONDS = (28.0, 42.0)
 TAIL_BEAST_BOMB_ENRAGED_INTERVAL_SECONDS = (16.0, 24.0)   # once the beast is below half of its life
 TAIL_BEAST_BOMB_BASE_PERCENT, TAIL_BEAST_BOMB_PERCENT_PER_TAIL = 30, 5   # of a player's maximum life: 一尾 35% .. 九尾 75%
+# 六道仙人 (NPC 82, in Konoha) changes a 超影 piece (level 150) into the 六道 piece one tier up (level 160, id + 10) for these.
+# Monsters never drop level-160 equipment: it is only made this way.
+SIX_PATHS_NPC_ID = 82
+SIX_PATHS_UPGRADE_COST = ((16_000_122, 15), (16_000_019, 20))      # 升阶灵石 x15, 升阶灵珠 x20
+SUPER_SHADOW_LEVEL, SIX_PATHS_LEVEL, SIX_PATHS_ID_STEP = 150, 160, 10
+UPGRADE_ONLY_EQUIPMENT_LEVEL = SIX_PATHS_LEVEL
 # 真一尾 .. 真十尾徽章 (1410012-1410021) follow the 十尾徽章; stage N costs N of each of the ten 尾兽徽章打造石.
 TEN_TAIL_BADGE_ID = 1_410_011
 TRUE_TAIL_BADGE_STAGES = 10
@@ -1720,6 +1727,7 @@ class NpcMenuAction(IntEnum):
     BULK_SELL_POTIONS = 42
     BULK_SELL_CARDS = 43
     CLEAR_GIFT_PACKS = 44
+    SIX_PATHS_UPGRADE = 45
 
 
 class NpcTalkCommandType(IntEnum):
@@ -9185,6 +9193,7 @@ class GameDataCatalog:
                 and 1_000_000 <= item_id < 1_200_000
                 and definition.price > 0
                 and definition.required_level <= upper_level
+                and definition.required_level < UPGRADE_ONLY_EQUIPMENT_LEVEL     # 六道 pieces are only made by 六道仙人
             ):
                 equipment.append(item_id)
         equipment_tier = max(
@@ -11715,6 +11724,7 @@ class FakeFlashSession:
         *NPC_SERVICE_MENUS[18],
         ("挑战精英副本", NpcMenuAction.ELITE_COPY),
     )
+    NPC_SERVICE_MENUS[SIX_PATHS_NPC_ID] = (("六道升阶", NpcMenuAction.SIX_PATHS_UPGRADE),)
     JOB_TRANSFER_CHOICES = {
         NpcMenuAction.JOB_FIRE: (100, "火遁流"),
         NpcMenuAction.JOB_WATER: (200, "水遁流"),
@@ -12415,6 +12425,7 @@ class FakeFlashSession:
         self.pending_weather_refresh_at = 0.0
         self.pending_weather_refresh_attempts = 0
         self.pending_plus_attributes: dict[int, list[list[int]]] = {}
+        self.six_paths_slots: list[int] = []     # the 超影 pieces listed in 六道仙人's menu, by row
         self.pending_special_attributes: dict[int, list[list[int]]] = {}
         self.pending_special_extra: dict[int, tuple[int, int, int]] = {}
         self.pending_mai_explosion = self._restore_pending_mai_explosion()
@@ -48892,7 +48903,8 @@ class FakeFlashSession:
         self._send_visible(self._monster_spawn_payload(body))
 
     def _second_phase_drop_rows(self, template_id: int) -> tuple[dict[str, Any], ...]:
-        """宇智波鼬, 外道·长门 and the 八尾 pay out: ten cards, and (for the first two) their own spirits."""
+        """宇智波鼬, 外道·长门 and the 八尾 pay out: ten cards, and (for the first two) their own spirits:
+        fifty of each 写轮眼 spirit for 鼬, a hundred 轮回精魄盒 for 长门."""
         if template_id not in (ITACHI_PHASE_TWO, NAGATO_PHASE_TWO, EIGHT_TAILS_ID):
             return ()
         cards = GAME_DATA_CATALOG.collection_card_candidates()
@@ -48905,9 +48917,7 @@ class FakeFlashSession:
         if template_id == NAGATO_PHASE_TWO:
             spirits = Counter({LUNHUI_SPIRIT_BOX_ID: SECOND_PHASE_SPIRIT_COUNT})
         else:
-            spirits = Counter(
-                self.random.choice(SHARINGAN_SPIRIT_ITEM_IDS) for _ in range(SECOND_PHASE_SPIRIT_COUNT)
-            )
+            spirits = Counter({item_id: ITACHI_SPIRIT_EACH_COUNT for item_id in SHARINGAN_SPIRIT_ITEM_IDS})
         rows.extend(
             {"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False}
             for item_id, count in spirits.items()
@@ -54832,6 +54842,12 @@ class FakeFlashSession:
         ):
             self._destroy_level_one_stones(active_npc)
             return
+        if (
+            active_npc.template_id == SIX_PATHS_NPC_ID
+            and self.SIX_PATHS_MENU_BASE <= raw_action < self.SIX_PATHS_MENU_BASE + self.SIX_PATHS_MENU_MAX_ROWS
+        ):
+            self._upgrade_to_six_paths(active_npc, raw_action - self.SIX_PATHS_MENU_BASE)
+            return
         if self._is_merchant_npc(active_npc.template_id) and raw_action in (
             self.GIFTS_OPEN_ACTION, self.GIFTS_DESTROY_ASK_ACTION, self.GIFTS_DESTROY_ACTION,
         ):
@@ -54870,6 +54886,8 @@ class FakeFlashSession:
             self._send_destroy_stones_menu(active_npc)
         elif action == NpcMenuAction.CLEAR_GIFT_PACKS and self._is_merchant_npc(active_npc.template_id):
             self._send_clear_gifts_menu(active_npc)
+        elif action == NpcMenuAction.SIX_PATHS_UPGRADE and active_npc.template_id == SIX_PATHS_NPC_ID:
+            self._send_six_paths_menu(active_npc)
         elif bulk_sell_kind and self._is_merchant_npc(active_npc.template_id):
             self._send_bulk_sell_menu(active_npc, bulk_sell_kind)
         elif action == NpcMenuAction.DEDUP_TRANSFORM_CARDS and self._is_merchant_npc(active_npc.template_id):
@@ -59578,6 +59596,85 @@ class FakeFlashSession:
             f"已销毁1级勾玉 {len(jade_slots)} 组、1级宝石 {len(gem_slots)} 组。" if slots else "背包里没有1级勾玉或1级宝石。"
         )
         self._send_npc_dialog("已处理完毕。", npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
+
+    SIX_PATHS_MENU_BASE = 7_900
+    SIX_PATHS_MENU_MAX_ROWS = 40
+
+    @staticmethod
+    def _six_paths_target(item_id: int) -> int:
+        """The 六道 piece a 超影 piece is changed into (0 when this is not a 超影 piece)."""
+        source = GAME_DATA_CATALOG.get_equipment_definition(item_id)
+        target = GAME_DATA_CATALOG.get_equipment_definition(item_id + SIX_PATHS_ID_STEP)
+        if (
+            source is None or target is None
+            or source.required_level != SUPER_SHADOW_LEVEL or target.required_level != SIX_PATHS_LEVEL
+        ):
+            return 0
+        return target.item_id
+
+    def _six_paths_cost_text(self) -> str:
+        return "、".join(f"{self._item_display_name(item_id, '材料')}×{count}" for item_id, count in SIX_PATHS_UPGRADE_COST)
+
+    def _send_six_paths_menu(self, npc: NpcState, note: str = "") -> None:
+        """六道仙人 lists every 超影 piece the player wears or carries; choosing one upgrades it."""
+        slots = sorted(
+            (slot for slot, item in self.store.state.inventory.items() if self._six_paths_target(item.item_id)),
+            key=lambda slot: (slot >= 0, abs(slot)),
+        )[: self.SIX_PATHS_MENU_MAX_ROWS]
+        self.six_paths_slots = slots
+        owned = "，".join(
+            f"{self._item_display_name(item_id, '材料')} {self._inventory_item_quantity(item_id)}"
+            for item_id, _ in SIX_PATHS_UPGRADE_COST
+        )
+        if not slots:
+            text = f"{note}你身上和背包里没有可以升阶的超影装备。".lstrip()
+            self._send_npc_dialog(text, npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
+            return
+        rows = [
+            f"{self._item_display_name(self.store.state.inventory[slot].item_id, '装备')}"
+            f"（{'身上' if slot < 0 else '背包'}）&{self.SIX_PATHS_MENU_BASE + index}"
+            for index, slot in enumerate(slots)
+        ]
+        rows.append(f"离开&{op(NpcMenuAction.LEAVE)}")
+        self._send_npc_dialog(
+            f"{note}选一件超影装备升为六道装备，每件需要{self._six_paths_cost_text()}。你现在有：{owned}。",
+            npc.template_id,
+            "@".join(rows),
+        )
+
+    def _upgrade_to_six_paths(self, npc: NpcState, index: int) -> None:
+        """Change the chosen 超影 piece, worn or in the bag, into its 六道 piece for the stones and beads."""
+        slots = self.six_paths_slots
+        item = self.store.state.inventory.get(slots[index]) if 0 <= index < len(slots) else None
+        target = GAME_DATA_CATALOG.get_equipment_definition(self._six_paths_target(item.item_id)) if item else None
+        if item is None or target is None:
+            self._send_six_paths_menu(npc, "这件装备已经不能升阶了。")
+            return
+        short = [
+            (item_id, count - self._inventory_item_quantity(item_id)) for item_id, count in SIX_PATHS_UPGRADE_COST
+            if self._inventory_item_quantity(item_id) < count
+        ]
+        if short:
+            lacking = "、".join(f"{self._item_display_name(item_id, '材料')}×{count}" for item_id, count in short)
+            self._send_six_paths_menu(npc, f"材料不够，还差：{lacking}。")
+            return
+        old_name = self._item_display_name(item.item_id, "装备")
+        with self.store.lock:
+            changes = [
+                change for item_id, count in SIX_PATHS_UPGRADE_COST for change in self._consume_inventory_quantity(item_id, count)
+            ]
+            item.item_id = target.item_id
+            item.base_attr_type = target.base_attr_type
+            item.base_attr_value = target.base_attr_value
+            item.max_endure = target.max_endure
+            item.endure = target.max_endure
+            item.strength_value = self._equipment_strength_value(item, target)
+        self._finish_forge(item, changes, True)
+        self._refresh_inventory_item(item)
+        self._send_all_stats()
+        new_name = self._item_display_name(item.item_id, "六道装备")
+        self._send_system_chat(f"六道仙人：{old_name}已经升为{new_name}。")
+        self._send_six_paths_menu(npc, f"{old_name}升为了{new_name}。")
 
     GIFTS_OPEN_ACTION = 7_710
     GIFTS_DESTROY_ASK_ACTION = 7_711

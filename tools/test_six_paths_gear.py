@@ -1,4 +1,4 @@
-"""Level-150 六道 equipment: 27 items one tier above the level-140 神 set, dropped by monsters of level 145+."""
+"""Level-150 超影 equipment (named 六道 before): 27 items one tier above the level-140 神 set, dropped by monsters of level 145+."""
 from pathlib import Path
 import unittest
 
@@ -32,10 +32,10 @@ class SixPathsGearTests(unittest.TestCase):
             before, after = self.equipment(old), self.equipment(new)
             self.assertEqual((after.position, after.required_job, after.type_name), (before.position, before.required_job, before.type_name), new)
 
-    def test_each_is_named_for_the_liu_dao_tier(self):
+    def test_each_is_named_for_the_super_shadow_tier(self):
         for old, new in zip(OLD_IDS, NEW_IDS):
             before = self.catalog.get_item_definition(old).name
-            self.assertEqual(self.catalog.get_item_definition(new).name, before.replace('(神)', '(六道)'), new)
+            self.assertEqual(self.catalog.get_item_definition(new).name, before.replace('(神)', '(超影)'), new)
 
     def test_the_stage_is_one_above_and_the_price_is_higher(self):
         for old, new in zip(OLD_IDS, NEW_IDS):
