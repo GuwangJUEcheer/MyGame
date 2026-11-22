@@ -473,6 +473,18 @@ FORBIDDEN_SKILL_BALANCE: dict[int, dict[str, int]] = {
 IZANAGI_DURATION_MS = 15_000
 IZANAGI_INVINCIBLE_MS = 5_000
 SHIKI_FUJIN_MARK_DURATION_MS = 30_000
+# 尾兽来袭 (the Sunday event in Konoha): one of the nine tailed beasts, picked at random for each round, which gathers a
+# 尾兽玉 every so often; five seconds after the warning the bomb hits every player on the map for a share of their life.
+TAIL_BEAST_EVENT_KEY = "monster-event:7"
+TAIL_BEAST_EVENT_TEMPLATES = (
+    2_100_082, 2_100_147, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_106, 2_100_145,
+)                                                      # 一尾 .. 九尾
+TAIL_BEAST_BOMB_SKILL = 9_435                          # 尾兽玉: its animation is the bomb's, charging and exploding
+TAIL_BEAST_BOMB_CHARGE_SECONDS = 5
+TAIL_BEAST_BOMB_FIRST_DELAY_SECONDS = (8.0, 14.0)
+TAIL_BEAST_BOMB_INTERVAL_SECONDS = (28.0, 42.0)
+TAIL_BEAST_BOMB_ENRAGED_INTERVAL_SECONDS = (16.0, 24.0)   # once the beast is below half of its life
+TAIL_BEAST_BOMB_BASE_PERCENT, TAIL_BEAST_BOMB_PERCENT_PER_TAIL = 30, 5   # of a player's maximum life: 一尾 35% .. 九尾 75%
 # 真一尾 .. 真十尾徽章 (1410012-1410021) follow the 十尾徽章; stage N costs N of each of the ten 尾兽徽章打造石.
 TEN_TAIL_BADGE_ID = 1_410_011
 TRUE_TAIL_BADGE_STAGES = 10
@@ -4762,6 +4774,8 @@ class MonsterState:
     engaged_character_ids: set[int] = field(default_factory=set)
     # Transient ritual progress: character id -> (connection identity, HP lost).
     hidan_curse_damage: dict[int, tuple[int, int]] = field(default_factory=dict)
+    bomb_next_at: float = 0.0          # 尾兽来袭: when this beast gathers its next 尾兽玉 (0: not scheduled yet)
+    bomb_detonate_at: float = 0.0      # ... and when the one it is gathering goes off (0: not gathering)
     returning_home: bool = False
     client_velocity_x: int = 0
     client_velocity_y: int = 0
@@ -16968,6 +16982,8 @@ class FakeFlashSession:
             selected_templates = tuple(
                 templates[index % len(templates)] for index in range(max(1, count))
             )
+            if event_key == TAIL_BEAST_EVENT_KEY:
+                selected_templates = (self._tail_beast_of_round(round_key, templates),)
             positions = tuple(
                 (base_x + (index - len(selected_templates) // 2) * 120, base_y)
                 for index in range(len(selected_templates))
@@ -39209,6 +39225,111 @@ class FakeFlashSession:
         floor = self.random.choice(candidates)
         return (floor.left + floor.right) // 2, floor
 
+    def _is_event_tail_beast(self, monster: MonsterState) -> bool:
+        """Whether this monster is the beast of the current 尾兽来袭 round."""
+        state = self.world_state
+        return (
+            state is not None
+            and monster.template_id in TAIL_BEAST_EVENT_TEMPLATES
+            and monster.object_id in state.scheduled_object_ids.get(TAIL_BEAST_EVENT_KEY, ())
+        )
+
+    @staticmethod
+    def _tail_beast_of_round(round_key: str, templates: tuple[int, ...]) -> int:
+        """The beast of one 尾兽来袭 round: random, but the same for every channel and player of that round."""
+        return random.Random(f"{round_key}:{TAIL_BEAST_EVENT_KEY}").choice(templates)
+
+    @staticmethod
+    def _tail_beast_bomb_percent(template_id: int) -> int:
+        """How much of a player's life the beast's bomb takes: 35% for the 一尾, 5% more for each tail."""
+        number = TAIL_BEAST_EVENT_TEMPLATES.index(template_id) + 1
+        return TAIL_BEAST_BOMB_BASE_PERCENT + TAIL_BEAST_BOMB_PERCENT_PER_TAIL * number
+
+    def _tick_tail_beast_bombs(self, now: float, players: list[FakeFlashSession]) -> None:
+        """Each beast of the 尾兽来袭 round gathers a 尾兽玉, warns the map, and sets it off five seconds later."""
+        for monster in tuple(self.monsters.values()):
+            if not (self._monster_is_active(monster) and self._is_event_tail_beast(monster)):
+                continue
+            if monster.bomb_detonate_at:
+                if now >= monster.bomb_detonate_at:
+                    self._detonate_tail_beast_bomb(monster, players, now)
+            elif not monster.bomb_next_at:
+                monster.bomb_next_at = now + self.random.uniform(*TAIL_BEAST_BOMB_FIRST_DELAY_SECONDS)
+            elif now >= monster.bomb_next_at:
+                self._begin_tail_beast_bomb(monster, players, now)
+
+    def _begin_tail_beast_bomb(self, monster: MonsterState, players: list[FakeFlashSession], now: float) -> None:
+        """The beast stands still and gathers the bomb (its animation); every player is told and gets a countdown."""
+        name = GAME_DATA_CATALOG.get_monster_definition(monster.template_id).name
+        monster.bomb_detonate_at = now + TAIL_BEAST_BOMB_CHARGE_SECONDS
+        monster.attack_animation_until = monster.bomb_detonate_at
+        self._broadcast_tail_beast_bomb_cast(monster, players[0], now)
+        listeners = [player for player in players if not getattr(player, "server_simulated", False)]
+        for listener in listeners:
+            listener._send_system_chat(f"{name}正在凝聚尾兽玉！{TAIL_BEAST_BOMB_CHARGE_SECONDS}秒后将轰击整个地图，请做好准备！")
+            for target in players:
+                listener.send_text(
+                    f"{op(ServerOpcode.MAI)}:1:{target.character.character_id}:{TAIL_BEAST_BOMB_CHARGE_SECONDS}:true"
+                )
+
+    def _broadcast_tail_beast_bomb_cast(self, monster: MonsterState, target: FakeFlashSession, now: float) -> None:
+        """Play the beast's 尾兽玉 animation (the 尾兽玉 attack of its own list) toward one player."""
+        attack = next(
+            (value for value in GAME_DATA_CATALOG.get_monster_definition(monster.template_id).attacks
+             if value.skill_id == TAIL_BEAST_BOMB_SKILL),
+            None,
+        )
+        if attack is None:
+            return
+        monster.facing_right = target.x >= monster.x
+        self._broadcast_server_monster_action(monster, attack.action, now)
+        body = bytearray(b"\x01")
+        body.extend(
+            struct.pack(
+                "<iBb5i", monster.object_id, attack.action, 0 if monster.facing_right else 1,
+                attack.skill_id, attack.skill_level, monster.x, monster.y, 1,
+            )
+        )
+        body.extend(struct.pack("<ii", target.character.character_id, 0))
+        body.extend(build_original_object_buffer(None))
+        for participant in self._monster_broadcast_sessions(monster):
+            if participant.wire_mode == "original":
+                participant.send_original_packet(ServerOpcode.MOVE_MONSTER, bytes(body))
+
+    def _detonate_tail_beast_bomb(self, monster: MonsterState, players: list[FakeFlashSession], now: float) -> None:
+        """The bomb goes off: every player on the map takes its share of their life, with the explosion on each."""
+        monster.bomb_detonate_at = 0.0
+        interval = (
+            TAIL_BEAST_BOMB_ENRAGED_INTERVAL_SECONDS if monster.hp * 2 < monster.max_hp else TAIL_BEAST_BOMB_INTERVAL_SECONDS
+        )
+        monster.bomb_next_at = now + self.random.uniform(*interval)
+        percent = self._tail_beast_bomb_percent(monster.template_id)
+        for player in players:
+            player._take_tail_beast_bomb(monster, percent)
+
+    def _take_tail_beast_bomb(self, monster: MonsterState, percent: int) -> None:
+        """One player under the bomb: a share of their maximum life, less their damage reduction; nothing if invincible."""
+        if self._is_dead() or monster.hp <= 0:
+            return
+        damage = 0
+        if not self._is_damage_invincible():
+            reduction = min(100, max(0, self._current_damage_reduce()))
+            damage = round(self._current_max_hp() * percent / 100 * (100 - reduction) / 100)
+            damage = self._cap_damage_with_death_protection(min(max(1, damage), self.character.hp))
+        self._mark_combat()
+        if damage > 0:
+            with self.store.lock:
+                self.character.hp -= damage
+            self._schedule_combat_save()
+        self._send_visible(
+            f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:{TAIL_BEAST_BOMB_SKILL}:false:{damage}:"
+            f"0:{monster.object_id}:0:0"
+        )
+        self._send_stats({StatType.HP: self.character.hp})
+        if self._is_dead():
+            if not self._try_izanagi_revive():
+                self._send_player_dead_box()
+
     def _tick_server_monsters(self, now: float | None = None) -> None:
         """Patrol, chase, and attack once per shared map from server-owned state."""
         if not self.entered_game:
@@ -39225,6 +39346,7 @@ class FakeFlashSession:
         ]
         if not players:
             return
+        self._tick_tail_beast_bombs(current, players)
         players_by_id = {
             value.character.character_id: value for value in players
         }
@@ -47593,6 +47715,13 @@ class FakeFlashSession:
                 self._broadcast_rare_event(
                     kill_notice.replace("#mob#", f"【{definition.name}】"),
                     highlights=(f"【{definition.name}】",),
+                )
+        if monster_event is not None and self._is_event_tail_beast(monster):
+            kill_notice = str(monster_event.get("killNotice") or "").strip()
+            if kill_notice:
+                self._broadcast_rare_event(
+                    kill_notice.replace("#name#", self.character.name).replace("#boss#", f"【{definition.name}】"),
+                    highlights=(self.character.name, f"【{definition.name}】"),
                 )
         if monster.template_id in {2_200_001, 2_200_055}:
             self._advance_activity(8)
