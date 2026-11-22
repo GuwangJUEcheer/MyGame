@@ -104,5 +104,40 @@ class EliteSweepTests(unittest.TestCase):
         self.assertEqual((game.HERO_COPY_GOLD_MULTIPLIER, game.HERO_COPY_BONUS_ROLL_CHANCE_PER_10K), (1.5, 5_000))
 
 
+class EliteBossPrizeKindsTests(unittest.TestCase):
+    def boss_levels(self, result):
+        return {
+            int(copy['boss']): game.GAME_DATA_CATALOG.get_monster_definition(int(copy['boss'])).level
+            for tab in result._hero_config().values() if isinstance(tab, dict)
+            for copy in tab.get('maps', {}).values()
+        }
+
+    def test_the_weakest_boss_pays_12_kinds_and_the_strongest_20(self):
+        kinds = game.FakeFlashSession._hero_copy_prize_kinds
+        self.assertEqual((kinds(15), kinds(100), kinds(1), kinds(200)), (12, 20, 12, 20))
+
+    def test_a_stronger_boss_never_pays_fewer_kinds(self):
+        kinds = [game.FakeFlashSession._hero_copy_prize_kinds(level) for level in range(15, 101)]
+        self.assertEqual(kinds, sorted(kinds))
+
+    def test_every_elite_boss_always_drops_at_least_its_kinds_of_prize(self):
+        result = sweeping_session()
+        for boss_id, level in self.boss_levels(result).items():
+            rows = result._hero_copy_boss_rows(boss_id, game.GAME_DATA_CATALOG.get_monster_definition(boss_id))
+            kinds = {row['itemId'] for row in rows}
+            self.assertGreaterEqual(len({r["itemId"] for r in rows if r["prob10000"] >= 10_000}), result._hero_copy_prize_kinds(level), boss_id)
+            self.assertLessEqual(len(kinds), 20 + len(game.HERO_COPY_BOSS_EXTRA_DROPS.get(boss_id, ())) + 3, boss_id)
+
+    def test_a_sweep_of_each_copy_brings_at_least_that_many_kinds(self):
+        result = sweeping_session()
+        levels = self.boss_levels(result)
+        for tab in result._hero_config().values():
+            for copy_id, copy in tab.get('maps', {}).items() if isinstance(tab, dict) else ():
+                boss_id = int(copy['boss'])
+                items = result._sweep_rewards_for_copy(int(copy_id), boss_id, 1)['items']
+                wanted = result._hero_copy_prize_kinds(levels[boss_id])
+                self.assertGreaterEqual(len({item['itemId'] for item in items}), wanted, boss_id)
+
+
 if __name__ == '__main__':
     unittest.main()

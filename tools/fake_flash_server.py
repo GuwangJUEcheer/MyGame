@@ -781,6 +781,10 @@ TAIL_BEAST_RANDOM_KIND_COUNT = 25
 TAIL_BEAST_PRIZE_POOL = tuple(
     prize for prize in NINE_TAILS_EXTRA_DROPS if prize[0] != MONEY_BAG and len(prize) == 2
 )
+# An elite copy boss drops 12 (the weakest) to 20 (the strongest) different kinds of prize, by its level.
+HERO_COPY_SWEEP_MAX_STACKS = 60
+HERO_COPY_PRIZE_KINDS = (12, 20)
+HERO_COPY_PRIZE_LEVELS = (15, 100)
 HERO_COPY_BOSS_EXTRA_DROPS = {
     5_200_003: ((16_000_014, 1), (15_009_003, 1)),  # 白
     5_200_004: ((RANDOM_LEVEL_ONE_GEM, 4), (HEAVEN_CURSE_MARK_GOUYU_ID, 1, 5_000)),  # 君麻吕
@@ -4475,7 +4479,7 @@ class SinglePlayerState:
                         "canTrade": bool(raw_item.get("canTrade", True)),
                     }
                 )
-                if len(items) >= 15:
+                if len(items) >= HERO_COPY_SWEEP_MAX_STACKS:
                     break
             seen_reward_ids.add(reward_id)
             pending.append(
@@ -29745,6 +29749,15 @@ class FakeFlashSession:
             candidate = 1 if candidate >= 2_147_483_647 else candidate + 1
         return candidate
 
+    def _hero_copy_boss_sure_drops(self, boss_id: int) -> list[tuple[int, int, int, bool]]:
+        """The boss's guaranteed 12-20 kinds as drops, so a sweep pays what a real kill does."""
+        definition = GAME_DATA_CATALOG.get_monster_definition(boss_id)
+        return [
+            (row["itemId"], 2, max(1, self._safe_int(row.get("count"), 1)), True)
+            for row in self._hero_copy_boss_rows(boss_id, definition)
+            if "itemId" in row and self.random.randrange(10_000) < self._safe_int(row.get("prob10000"), 0)
+        ]
+
     def _roll_vip_elite_sweep_items(
         self,
         copy_id: int,
@@ -29758,6 +29771,7 @@ class FakeFlashSession:
             self.active_hero_copy_id = copy_id
             self.active_hero_boss_id = boss_id
             raw_drops.extend(self._roll_restoration_monster_drops(boss_id))
+            raw_drops.extend(self._hero_copy_boss_sure_drops(boss_id))
         finally:
             self.active_hero_copy_id = previous_copy_id
             self.active_hero_boss_id = previous_boss_id
@@ -29776,7 +29790,7 @@ class FakeFlashSession:
                             "canTrade": bool(can_trade),
                         }
                     )
-                    if len(items) >= 15:
+                    if len(items) >= HERO_COPY_SWEEP_MAX_STACKS:
                         return items
                 continue
             existing = next(
@@ -29799,7 +29813,7 @@ class FakeFlashSession:
                         "canTrade": bool(can_trade),
                     }
                 )
-            if len(items) >= 15:
+            if len(items) >= HERO_COPY_SWEEP_MAX_STACKS:
                 break
         return items
 
@@ -48462,11 +48476,22 @@ class FakeFlashSession:
             self.active_hero_copy_id is not None
             and monster.template_id == self.active_hero_boss_id
         ):
-            extras = HERO_COPY_BOSS_EXTRA_DROPS.get(monster.template_id, ())
+            return self._hero_copy_boss_rows(monster.template_id, definition)
         elif monster.template_id in TAIL_BEAST_BOSS_TEMPLATES:
             extras = TAIL_BEAST_EXTRA_DROPS_BY_TEMPLATE.get(monster.template_id) or self._random_tail_beast_extras()
         else:
             return ()
+        rows = self._rows_from_extras(extras)
+        if high_level_world_boss:
+            rows.extend(
+                {"itemId": self.random.choice(item_ids), "count": 1,
+                 "prob10000": probability, "bind": False}
+                for item_ids, probability in HIGH_LEVEL_WORLD_BOSS_BOOK_GROUPS
+            )
+        return tuple(rows)
+
+    def _rows_from_extras(self, extras) -> list[dict[str, Any]]:
+        """Drop rows for a table of (item, count[, chance per 10000]) extras."""
         rows: list[dict[str, Any]] = []
         for item_id, count, *chance in extras:
             probability = chance[0] if chance else 10_000
@@ -48480,17 +48505,27 @@ class FakeFlashSession:
                 )
             else:
                 rows.append({"itemId": item_id, "count": count, "prob10000": probability, "bind": False})
-        if high_level_world_boss:
-            rows.extend(
-                {"itemId": self.random.choice(item_ids), "count": 1,
-                 "prob10000": probability, "bind": False}
-                for item_ids, probability in HIGH_LEVEL_WORLD_BOSS_BOOK_GROUPS
-            )
-        if (
-            self.active_hero_copy_id is not None
-            and monster.template_id == self.active_hero_boss_id
-        ):
-            rows.extend(self._high_level_boss_jade_rows(definition))
+        return rows
+
+    @staticmethod
+    def _hero_copy_prize_kinds(level: int) -> int:
+        """12-20 different kinds of prize for an elite copy boss, more for a stronger one."""
+        low_kinds, high_kinds = HERO_COPY_PRIZE_KINDS
+        low_level, high_level = HERO_COPY_PRIZE_LEVELS
+        share = (level - low_level) / (high_level - low_level)
+        return max(low_kinds, min(high_kinds, low_kinds + round((high_kinds - low_kinds) * share)))
+
+    def _hero_copy_boss_rows(self, template_id: int, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """What the boss of an elite copy always drops besides its table: its own extras, the jade and enough
+        different prizes from the shared pool to make 12-20 kinds."""
+        rows = self._rows_from_extras(HERO_COPY_BOSS_EXTRA_DROPS.get(template_id, ()))
+        rows.extend(self._high_level_boss_jade_rows(definition))
+        taken = {row["itemId"] for row in rows if "itemId" in row}
+        sure = {row["itemId"] for row in rows if row.get("prob10000", 0) >= 10_000 and "itemId" in row}
+        pool = [prize for prize in FIVE_KAGE_PRIZE_POOL if prize[0] not in taken]
+        self.random.shuffle(pool)
+        for item_id, count in pool[: max(0, self._hero_copy_prize_kinds(definition.level) - len(sure))]:
+            rows.append({"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False})
         return tuple(rows)
 
     BOSS_REEL_CARD_DROP_COUNT = 10
