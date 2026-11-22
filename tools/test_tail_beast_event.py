@@ -107,6 +107,7 @@ class BombTests(unittest.TestCase):
         session.entered_game = True
         session.character.character_id = character_id
         session.character.hp = hp
+        session.character.level = 100        # level 70 and up is never spared by a monster
         session.sent = []
         session.send_text = session.sent.append
         for name in ('send_original_packet', '_send_stats', '_send_system_chat', '_schedule_combat_save', '_mark_combat',

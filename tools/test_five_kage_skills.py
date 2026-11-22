@@ -36,6 +36,7 @@ class FiveKageSkillTests(unittest.TestCase):
         self.sock.bind(('127.0.0.1', 0))
         self.store = game.SinglePlayerStore(Path(self.temp.name) / 'player.json')
         self.session = game.FakeFlashSession(self.sock, ('127.0.0.1', 0), '127.0.0.1', store=self.store)
+        self.session.character.level = 100       # level 70 and up is never spared by a monster
 
     def tearDown(self):
         self.store.flush_background_writes()

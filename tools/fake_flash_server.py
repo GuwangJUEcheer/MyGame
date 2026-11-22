@@ -476,6 +476,10 @@ IZANAGI_INVINCIBLE_MS = 5_000
 SHIKI_FUJIN_MARK_DURATION_MS = 30_000
 # 尾兽来袭 (the Sunday event in Konoha): one of the nine tailed beasts, picked at random for each round, which gathers a
 # 尾兽玉 every so often; five seconds after the warning the bomb hits every player on the map for a share of their life.
+# A monster leaves a low-level player alone when its attack is at least this many times the player's (so a Konoha boss does
+# not hit a newcomer); players of SPARE_EXEMPT_LEVEL and above are never spared.
+SPARE_ATTACK_RATIO = 10
+SPARE_EXEMPT_LEVEL = 70
 TAIL_BEAST_EVENT_KEY = "monster-event:7"
 TAIL_BEAST_EVENT_TEMPLATES = (
     2_100_082, 2_100_147, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_106, 2_100_145,
@@ -38614,7 +38618,7 @@ class FakeFlashSession:
         """Apply the same formal damage formula from a server-scheduled attack."""
         if not self._monster_is_active(monster):
             return
-        if self._is_dead() or monster.hp <= 0:
+        if self._is_dead() or monster.hp <= 0 or self._spared_by_monster(monster):
             return
         definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
         if self._boss_teleport_lock_remaining() == 0:
@@ -39243,6 +39247,14 @@ class FakeFlashSession:
         floor = self.random.choice(candidates)
         return (floor.left + floor.right) // 2, floor
 
+    def _spared_by_monster(self, monster: MonsterState) -> bool:
+        """Whether this player is left alone by the monster: under level 70 and attacking for under a tenth of its attack."""
+        if self.character.level >= SPARE_EXEMPT_LEVEL:
+            return False
+        definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        monster_attack = self._monster_stat(monster, definition.attack, EliteAttribute.ATTACK)
+        return self._current_attack() * SPARE_ATTACK_RATIO < monster_attack
+
     def _is_event_tail_beast(self, monster: MonsterState) -> bool:
         """Whether this monster is the beast of the current 尾兽来袭 round."""
         state = self.world_state
@@ -39327,7 +39339,7 @@ class FakeFlashSession:
 
     def _take_tail_beast_bomb(self, monster: MonsterState, percent: int) -> None:
         """One player under the bomb: a share of their maximum life, less their damage reduction; nothing if invincible."""
-        if self._is_dead() or monster.hp <= 0:
+        if self._is_dead() or monster.hp <= 0 or self._spared_by_monster(monster):
             return
         damage = 0
         if not self._is_damage_invincible():
@@ -39365,6 +39377,11 @@ class FakeFlashSession:
         if not players:
             return
         self._tick_tail_beast_bombs(current, players)
+        spareable_attacks = {
+            value.character.character_id: value._current_attack()
+            for value in players
+            if value.character.level < SPARE_EXEMPT_LEVEL
+        }
         players_by_id = {
             value.character.character_id: value for value in players
         }
@@ -39496,6 +39513,11 @@ class FakeFlashSession:
                 monster.patrol_phase_until = float("inf")
                 self._broadcast_server_monster_stop(monster, current)
                 continue
+            monster_attack_power = self._monster_stat(monster, definition.attack, EliteAttribute.ATTACK)
+            spared_ids = {
+                character_id for character_id, attack in spareable_attacks.items()
+                if attack * SPARE_ATTACK_RATIO < monster_attack_power
+            }
             can_attack = not self._is_wealth_mouse_family(monster.template_id)
             chase_distance = self._monster_chase_distance(definition, monster)
             if copy1_trainer:
@@ -39572,15 +39594,19 @@ class FakeFlashSession:
             detectable_players = (
                 [player for player in players
                  if (player_floor := foothold_for_player(player)) is not None
-                 and self._copy1_is_lower_floor(player_floor.foothold_id)]
+                 and self._copy1_is_lower_floor(player_floor.foothold_id)
+                 and player.character.character_id not in spared_ids]
                 if copy1_trainer
                 else [
                     player
                     for player in players
-                    if not player._has_active_skill_buff(CombatBuffType.DARKSIGHT)
-                    or (
-                        definition.boss
-                        and definition.level >= player.character.level
+                    if player.character.character_id not in spared_ids
+                    and (
+                        not player._has_active_skill_buff(CombatBuffType.DARKSIGHT)
+                        or (
+                            definition.boss
+                            and definition.level >= player.character.level
+                        )
                     )
                 ]
             )
