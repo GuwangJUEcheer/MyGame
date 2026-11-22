@@ -52603,12 +52603,66 @@ class FakeFlashSession:
         self._send_cultivation_blessing(server_opcode, state_key)
         return True
 
+    BOSS_REEL_USE_ALL_LIMIT = 100
+
     def _use_boss_reel(self, slot: int, definition: ItemDefinition) -> bool:
-        """Summon one server-owned boss from the scroll's authored weighted pool."""
+        """Use one 八卦封印卷轴: it summons one boss, announced to everyone."""
+        monster = self._summon_reel_boss(slot, definition)
+        if monster is not None:
+            self._send_system_chat("八卦封印卷轴已召唤出首领。")
+            self._announce_reel_bosses([monster])
+        return True
+
+    def _use_all_boss_reels(self) -> None:
+        """全部使用: every 八卦封印卷轴 in the bag that has not expired and belongs to this map is used at once."""
+        now = int(time.time())
+        slots = sorted(
+            slot for slot, item in self.store.state.inventory.items()
+            if slot > 0 and item.item_id in BAGUA_SEAL_REEL_ITEM_IDS and not (item.expires_at and item.expires_at <= now)
+        )
+        summoned: list[MonsterState] = []
+        other_maps = 0
+        for slot in slots:
+            item = self.store.state.inventory.get(slot)
+            if item is None:
+                continue
+            definition = GAME_DATA_CATALOG.get_item_definition(item.item_id)
+            if definition is None or self._safe_int(definition.parameters.get("map"), 0) != self.character.map_id:
+                other_maps += item.quantity
+                continue
+            while len(summoned) < self.BOSS_REEL_USE_ALL_LIMIT:
+                current = self.store.state.inventory.get(slot)
+                if current is None or current.item_id != item.item_id:
+                    break
+                monster = self._summon_reel_boss(slot, definition, quiet=True)
+                if monster is None:
+                    break
+                summoned.append(monster)
+        if summoned:
+            self._announce_reel_bosses(summoned)
+            self._send_system_chat(f"一键使用了{len(summoned)}个八卦封印卷轴，放出了{len(summoned)}只首领。")
+        else:
+            self._send_system_chat("背包里没有可以在这里使用的、没过期的八卦封印卷轴。")
+        if other_maps:
+            self._send_system_chat(f"另有{other_maps}个八卦封印卷轴要在别的地图使用，这次没有用。")
+        if len(summoned) >= self.BOSS_REEL_USE_ALL_LIMIT:
+            self._send_system_chat(f"一次最多使用{self.BOSS_REEL_USE_ALL_LIMIT}个，想继续请再点一次全部使用。")
+
+    def _announce_reel_bosses(self, monsters: list[MonsterState]) -> None:
+        names = Counter(GAME_DATA_CATALOG.get_monster_definition(monster.template_id).name for monster in monsters)
+        released = "、".join(name if count == 1 else f"{name}×{count}" for name, count in names.items())
+        map_name = GAME_DATA_CATALOG.map_names.get(self.character.map_id, "未知地图")
+        self._broadcast_scrolling_announcement(
+            f"{self.character.name}玩家在{self.line_id}线{map_name}使用八卦封印卷轴放出了{released}"
+        )
+
+    def _summon_reel_boss(self, slot: int, definition: ItemDefinition, *, quiet: bool = False) -> MonsterState | None:
+        """Summon one server-owned boss from the scroll's authored weighted pool; None when it cannot be used."""
         required_map = self._safe_int(definition.parameters.get("map"), 0)
         if required_map <= 0 or self.character.map_id != required_map:
-            self._send_system_chat("该封印卷轴不能在当前地图使用。")
-            return True
+            if not quiet:
+                self._send_system_chat("该封印卷轴不能在当前地图使用。")
+            return None
         weighted: list[tuple[int, int]] = []
         for raw_entry in str(definition.parameters.get("boss") or "").split(","):
             raw_id, separator, raw_weight = raw_entry.partition(":")
@@ -52617,8 +52671,9 @@ class FakeFlashSession:
             if separator and template_id > 0 and weight > 0:
                 weighted.append((template_id, weight))
         if not weighted:
-            self._send_system_chat("封印卷轴没有可召唤的首领数据。")
-            return True
+            if not quiet:
+                self._send_system_chat("封印卷轴没有可召唤的首领数据。")
+            return None
         roll = self.random.randrange(sum(weight for _, weight in weighted))
         template_id = weighted[-1][0]
         for candidate_id, weight in weighted:
@@ -52652,16 +52707,11 @@ class FakeFlashSession:
         with self.store.lock:
             consumed, _ = self._consume_parameter_item(slot, definition)
             if consumed is None:
-                return True
+                return None
             self.monsters[object_id] = monster
             self.store.save()
         self._send_visible(self._monster_spawn_payload(monster))
-        self._send_system_chat("八卦封印卷轴已召唤出首领。")
-        map_name = GAME_DATA_CATALOG.map_names.get(self.character.map_id, "未知地图")
-        self._broadcast_scrolling_announcement(
-            f"{self.character.name}玩家在{self.line_id}线{map_name}使用八卦封印卷轴放出了{monster_definition.name}"
-        )
-        return True
+        return monster
 
     def _choose_hidden_treasure_copy(self, raw_weights: Any) -> int:
         """Choose a FuBen_Hide row from GameData's ``copy:weight`` list."""
@@ -53553,6 +53603,9 @@ class FakeFlashSession:
             return
         use_all_requested = len(fields) > 3 and fields[3].strip().lower() == "true"
         inventory_item = self.store.state.inventory.get(slot)
+        if use_all_requested and definition.use_all and requested_item_id in BAGUA_SEAL_REEL_ITEM_IDS:
+            self._use_all_boss_reels()
+            return
         is_auto_consume_elixir = definition.use_type.lower() == "zidong"
         consume_count = (
             inventory_item.quantity
