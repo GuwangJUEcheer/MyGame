@@ -2573,7 +2573,10 @@ TREASURE_CAVE_COPY_IDS = frozenset(range(10_001, 10_010))
 TREASURE_TOP_CHEST_TYPE = 10_003  # richest reward table; mystery chests always use it
 # Combo (连斩) stage -> minimum milliseconds allowed between kills before the combo expires:
 # 2.5 s for 600-799 combos (the authored windows are too tight) and 1 s from 800 on.
-LIANZHAN_MIN_INTERVAL_MS = {6: 2_500, 7: 2_500, 8: 1_000}
+# A stage is 100 kills; the ninth (900-1000) is the crimson one added after the authored eight.
+LIANZHAN_MIN_INTERVAL_MS = {6: 2_500, 7: 2_500, 8: 1_000, 9: 1_000}
+LIANZHAN_MAX_STAGE = 9
+LIANZHAN_MAX_COUNT = 1_000
 # The native wire format packs Boss HP as a signed 32-bit integer.
 INT32_MAX = 2_147_483_647
 QUICK_STAGE_UP_STAGES = (6, 7, 8)  # 升阶灵石 fill one stage's bar for these stages (eight stones each)
@@ -3588,8 +3591,8 @@ class SinglePlayerState:
             total_monster_kills=max(0, int(raw_progression.get("total_monster_kills") or 0)),
             boss_weekly_kills=max(0, int(raw_progression.get("boss_weekly_kills") or 0)),
             lianzhan_best=max(0, int(raw_progression.get("lianzhan_best") or 0)),
-            lianzhan_count=max(0, min(899, int(raw_progression.get("lianzhan_count") or 0))),
-            lianzhan_stage=max(0, min(8, int(raw_progression.get("lianzhan_stage") or 0))),
+            lianzhan_count=max(0, min(LIANZHAN_MAX_COUNT, int(raw_progression.get("lianzhan_count") or 0))),
+            lianzhan_stage=max(0, min(LIANZHAN_MAX_STAGE, int(raw_progression.get("lianzhan_stage") or 0))),
             lianzhan_buff_expires_at=max(0, int(raw_progression.get("lianzhan_buff_expires_at") or 0)),
             pve_progress=max(0, int(raw_progression.get("pve_progress") or 0)),
             pve_points=max(
@@ -12224,8 +12227,8 @@ class FakeFlashSession:
         self.muye_battle_combo = 0
         self.muye_battle_best_combo = 0
         persisted_lianzhan = self.store.state.progression
-        self.lianzhan_count = max(0, min(899, persisted_lianzhan.lianzhan_count))
-        self.lianzhan_stage = max(0, min(8, persisted_lianzhan.lianzhan_stage))
+        self.lianzhan_count = max(0, min(LIANZHAN_MAX_COUNT, persisted_lianzhan.lianzhan_count))
+        self.lianzhan_stage = max(0, min(LIANZHAN_MAX_STAGE, persisted_lianzhan.lianzhan_stage))
         self.lianzhan_last_kill_at = 0.0
         remaining_lianzhan = max(
             0,
@@ -14747,7 +14750,7 @@ class FakeFlashSession:
         for title_id in ranking_titles:
             body.extend(struct.pack("<i", title_id))
         visible_lianzhan_stage = (
-            max(0, min(8, self.lianzhan_stage))
+            max(0, min(LIANZHAN_MAX_STAGE, self.lianzhan_stage))
             if self.lianzhan_buff_expires_at > time.monotonic()
             else 0
         )
@@ -14814,7 +14817,7 @@ class FakeFlashSession:
         for title_id in ranking_titles:
             body.extend(struct.pack("<i", title_id))
         visible_lianzhan_stage = (
-            max(0, min(8, self.lianzhan_stage))
+            max(0, min(LIANZHAN_MAX_STAGE, self.lianzhan_stage))
             if self.lianzhan_buff_expires_at > time.monotonic()
             else 0
         )
@@ -16060,7 +16063,7 @@ class FakeFlashSession:
         character = self.character
         movement_flag, movement_action = self._foreign_spawn_movement_state()
         visible_lianzhan_stage = (
-            max(0, min(8, self.lianzhan_stage))
+            max(0, min(LIANZHAN_MAX_STAGE, self.lianzhan_stage))
             if self.lianzhan_buff_expires_at > time.monotonic()
             else 0
         )
@@ -16182,7 +16185,7 @@ class FakeFlashSession:
                 "-",
                 max((skill.level for skill in self.store.state.skills.values()), default=0),
                 (
-                    max(0, min(8, self.lianzhan_stage))
+                    max(0, min(LIANZHAN_MAX_STAGE, self.lianzhan_stage))
                     if self.lianzhan_buff_expires_at > time.monotonic()
                     else 0
                 ),
@@ -52193,7 +52196,7 @@ class FakeFlashSession:
         current = time.monotonic() if now is None else now
         if self.lianzhan_count > 0 and self.lianzhan_last_kill_at > 0:
             intervals = self._lianzhan_config().get("interval")
-            stage = min(8, self.lianzhan_count // 100)
+            stage = min(LIANZHAN_MAX_STAGE, self.lianzhan_count // 100)
             interval_ms = (
                 self._safe_int(intervals.get(str(stage)), 15_000)
                 if isinstance(intervals, dict)
@@ -52216,10 +52219,10 @@ class FakeFlashSession:
     def _advance_lianzhan_kill(self, *, defer_save: bool = False) -> None:
         now = time.monotonic()
         self._refresh_lianzhan(now)
-        self.lianzhan_count = min(899, self.lianzhan_count + 1)
+        self.lianzhan_count = min(LIANZHAN_MAX_COUNT, self.lianzhan_count + 1)
         self.lianzhan_last_kill_at = now
         self.store.state.progression.lianzhan_count = self.lianzhan_count
-        new_stage = min(8, self.lianzhan_count // 100)
+        new_stage = min(LIANZHAN_MAX_STAGE, self.lianzhan_count // 100)
         if new_stage > self.lianzhan_stage:
             self.lianzhan_stage = new_stage
             cooldown = max(
