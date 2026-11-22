@@ -474,6 +474,7 @@ IZANAGI_DURATION_MS = 15_000
 IZANAGI_INVINCIBLE_MS = 5_000
 SHIKI_FUJIN_MARK_DURATION_MS = 30_000
 EDO_TENSEI_COPY_ID = 4
+EDO_TENSEI_BOSS_WAVE_EVERY = 5        # every fifth wave of the 秽土转生 copy brings a boss
 EDO_TENSEI_BOSS_CARD_COUNT = 30        # every boss of the 秽土转生 copy drops this many different album cards
 EDO_TENSEI_CONTROL_SECONDS = 30.0
 EDO_TENSEI_PROMPT_SECONDS = 8.0
@@ -7857,20 +7858,26 @@ class GameDataCatalog:
                 closest_row(common_levels, character_level + add_level)
             )
             ids = [common_id] * (base_count + (1 if index < remainder else 0))
-            if index == round_count - 1:
+            is_last_wave = index == round_count - 1
+            is_boss_wave = copy_id == EDO_TENSEI_COPY_ID and (index + 1) % EDO_TENSEI_BOSS_WAVE_EVERY == 0
+            if is_last_wave or is_boss_wave:
                 raw_bosses = closest_row(
                     boss_levels,
                     character_level + add_level,
                 )
                 if isinstance(raw_bosses, dict):
-                    ids.extend(
+                    bosses = [
                         self._as_int(value)
                         for _, value in sorted(
                             raw_bosses.items(),
                             key=lambda entry: self._as_int(entry[0]),
                         )
                         if self._as_int(value) > 0
-                    )
+                    ]
+                    if not is_last_wave and bosses:
+                        # the waves in between each bring one of the bosses, in turn
+                        bosses = [bosses[((index + 1) // EDO_TENSEI_BOSS_WAVE_EVERY - 1) % len(bosses)]]
+                    ids.extend(bosses)
             plan.append(tuple(item_id for item_id in ids if item_id > 0))
         return tuple(plan)
 

@@ -241,7 +241,9 @@ class RewardTests(unittest.TestCase):
             result = session()
             result.active_copy_id = copy_id
             result._roll_monster_item_drop = Mock(side_effect=AssertionError("world loot in copy"))
-            self.assertEqual(kill(result, 2100009), [], copy_id)
+            ground = kill(result, 2100009)
+            cards = game.EDO_TENSEI_BOSS_CARD_COUNT if copy_id == game.EDO_TENSEI_COPY_ID else 0
+            self.assertEqual(len(ground), cards, copy_id)    # only the 秽土转生 boss drops (album cards)
             result._record_copy_kill.assert_called_once()
         self.assertEqual(game.GAME_DATA_CATALOG.copy_rewards(5), ((15029001, 50), (11010091, 800), (15040001, 5)))
 
