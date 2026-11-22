@@ -473,6 +473,8 @@ FORBIDDEN_SKILL_BALANCE: dict[int, dict[str, int]] = {
 IZANAGI_DURATION_MS = 15_000
 IZANAGI_INVINCIBLE_MS = 5_000
 SHIKI_FUJIN_MARK_DURATION_MS = 30_000
+EDO_TENSEI_COPY_ID = 4
+EDO_TENSEI_BOSS_CARD_COUNT = 30        # every boss of the 秽土转生 copy drops this many different album cards
 EDO_TENSEI_CONTROL_SECONDS = 30.0
 EDO_TENSEI_PROMPT_SECONDS = 8.0
 EDO_TENSEI_REQUEST_OPCODE = 7_778
@@ -11830,7 +11832,7 @@ class FakeFlashSession:
     ARENA_MONSTER_OBJECT_ID_BASE = 1_500_000_000
     ARENA_PLAYER_MONSTER_EXTENSION_MAGIC = 0x4E594131
     OUT_OF_COMBAT_SECONDS = 5.0
-    LIANZHAN_LEVEL_RANGE = 15       # a kill of a monster this many levels BELOW the player no longer counts
+    LIANZHAN_ALWAYS_COUNTS_FROM_LEVEL = 80       # even a monster below the player's level counts from this level up
     BOSS_EQUIPMENT_DROP_LIMIT = 3
     BOSS_SKILL_DROP_LIMIT = 1
     BOSS_TELEPORT_LOCK_SECONDS = 30.0
@@ -47851,6 +47853,10 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(
                 monster, self._boss_reel_card_rows(), drop_batch_positions,
             )
+        if self.active_copy_id == EDO_TENSEI_COPY_ID and definition.boss:
+            self._spawn_monster_drop_overrides(
+                monster, self._album_card_rows(EDO_TENSEI_BOSS_CARD_COUNT), drop_batch_positions,
+            )
         if is_madara:
             self._spawn_monster_drop_overrides(monster, self._madara_bonus_rows(), drop_batch_positions)
         if monster.template_id in KAGE_LEVEL_BOSS_IDS and self._is_wild_boss(monster, definition):
@@ -48794,6 +48800,14 @@ class FakeFlashSession:
             + self._named_boss_extra_rows(world_monster, world_definition, as_world_boss=True)
             + self._guaranteed_insect_rows(world_monster, world_definition, as_world_boss=True)
             + cards
+        )
+
+    def _album_card_rows(self, count: int) -> tuple[dict[str, Any], ...]:
+        """`count` different random album cards, one drop row each."""
+        pool = GAME_DATA_CATALOG.collection_card_candidates()
+        return tuple(
+            {"itemId": item_id, "count": 1, "prob10000": 10_000, "bind": False}
+            for item_id in self.random.sample(pool, min(count, len(pool)))
         )
 
     def _boss_reel_card_rows(self) -> tuple[dict[str, Any], ...]:
@@ -52129,8 +52143,8 @@ class FakeFlashSession:
             self._send_character_notice(f"灵药自动恢复{'、'.join(restored)}。")
 
     def _counts_for_lianzhan(self, monster_level: int) -> bool:
-        """Monsters of any level above the player's count toward the 连斩; weak ones (too far below) do not."""
-        return monster_level >= self.character.level - self.LIANZHAN_LEVEL_RANGE
+        """A monster counts toward the 连斩 if it is at least the player's level, or if it is level 80 or more."""
+        return monster_level >= self.character.level or monster_level >= self.LIANZHAN_ALWAYS_COUNTS_FROM_LEVEL
 
     def _lianzhan_config(self) -> dict[str, Any]:
         raw = GAME_DATA_CATALOG.raw_etc.get("Lianzhan")
