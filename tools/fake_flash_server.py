@@ -473,6 +473,10 @@ FORBIDDEN_SKILL_BALANCE: dict[int, dict[str, int]] = {
 IZANAGI_DURATION_MS = 15_000
 IZANAGI_INVINCIBLE_MS = 5_000
 SHIKI_FUJIN_MARK_DURATION_MS = 30_000
+# 真一尾 .. 真十尾徽章 (1410012-1410021) follow the 十尾徽章; stage N costs N of each of the ten 尾兽徽章打造石.
+TEN_TAIL_BADGE_ID = 1_410_011
+TRUE_TAIL_BADGE_STAGES = 10
+TAIL_BADGE_STONE_IDS = tuple(range(13_200_000, 13_200_010))
 EDO_TENSEI_COPY_ID = 4
 EDO_TENSEI_BOSS_WAVE_EVERY = 5        # every fifth wave of the 秽土转生 copy brings a boss
 EDO_TENSEI_BOSS_CARD_COUNT = 30        # every boss of the 秽土转生 copy drops this many different album cards
@@ -57488,6 +57492,16 @@ class FakeFlashSession:
             f"{next_item_id}:{max(0, item.quantity)}:{item.item_id}"
         )
 
+    @staticmethod
+    def _badge_stage_up_materials(item_id: int, stage_config: dict[str, Any]) -> tuple[tuple[int, int], ...]:
+        """What one badge stage costs: a single stone kind, except the 真 stages after the 十尾徽章,
+        which take every kind of 尾兽徽章打造石, as many of each as the stage's number (真九尾: nine of each)."""
+        true_stage = item_id - TEN_TAIL_BADGE_ID + 1
+        if 1 <= true_stage <= TRUE_TAIL_BADGE_STAGES:
+            return tuple((stone_id, true_stage) for stone_id in TAIL_BADGE_STONE_IDS)
+        stone_id = FakeFlashSession._safe_int(stage_config.get("needItemId"), 0)
+        return ((stone_id, max(1, FakeFlashSession._safe_int(stage_config.get("needItemCnt"), 1))),)
+
     def _stage_up_badge(self, slot: int) -> None:
         """Consume the exact EquipSystem material and replace one badge in place."""
         item = self.store.state.inventory.get(slot)
@@ -57502,14 +57516,20 @@ class FakeFlashSession:
         if next_definition is None or not isinstance(stage_config, dict):
             self._send_system_chat("该徽章已达到最高阶。")
             return
-        material_id = self._safe_int(stage_config.get("needItemId"), 0)
-        material_count = max(1, self._safe_int(stage_config.get("needItemCnt"), 1))
-        if self._inventory_item_quantity(material_id) < material_count:
-            self._send_system_chat("徽章进阶石不足。")
+        materials = self._badge_stage_up_materials(item.item_id, stage_config)
+        short = [
+            (stone_id, count - self._inventory_item_quantity(stone_id)) for stone_id, count in materials
+            if self._inventory_item_quantity(stone_id) < count
+        ]
+        if short:
+            lacking = "、".join(f"{self._item_display_name(stone_id, '徽章进阶石')}×{count}" for stone_id, count in short)
+            self._send_system_chat(f"徽章进阶石不足，还差：{lacking}。")
             return
         old_item_id = item.item_id
         with self.store.lock:
-            changes = self._consume_inventory_quantity(material_id, material_count)
+            changes = [
+                change for stone_id, count in materials for change in self._consume_inventory_quantity(stone_id, count)
+            ]
             item.item_id = next_definition.item_id
             item.base_attr_type = next_definition.base_attr_type
             item.base_attr_value = next_definition.base_attr_value
