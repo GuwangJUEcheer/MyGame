@@ -44,6 +44,30 @@ class TailBeastEventDataTests(unittest.TestCase):
         self.assertIn('随机', description)
 
 
+def body_height(template):
+    """The tallest animation box of the monster, in pixels."""
+    raw = CATALOG.raw_mobs[str(template)]
+    record = raw if isinstance(raw, dict) else CATALOG._decode_section(raw)
+    return max(
+        frame['rb']['y'] - frame['lt']['y']
+        for animation in ('stand', 'move', 'attack1', 'hit1')
+        for frame in (record.get(animation) or {}).values()
+        if isinstance(frame, dict) and 'lt' in frame and 'rb' in frame
+    )
+
+
+class TailBeastSizeTests(unittest.TestCase):
+    def test_every_beast_stands_as_tall_as_the_one_tail_or_taller(self):
+        one_tail = body_height(ONE_TAIL)
+        for template in BEASTS:
+            self.assertGreaterEqual(body_height(template), one_tail * 0.9, template)
+
+    def test_the_nine_tails_is_the_biggest_of_them(self):
+        heights = {template: body_height(template) for template in BEASTS}
+        self.assertEqual(max(heights, key=heights.get), NINE_TAILS)
+        self.assertGreaterEqual(heights[NINE_TAILS], 450)
+
+
 class RoundChoiceTests(unittest.TestCase):
     def test_the_same_round_always_brings_the_same_beast(self):
         pick = game.FakeFlashSession._tail_beast_of_round

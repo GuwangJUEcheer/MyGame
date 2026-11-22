@@ -6,7 +6,7 @@
   "authoritativeAmfSha256": "3957118bfc9b433ba05120fc0b5b6130891063877817ea4c348b0b5f7f553983",
   "legacyFieldSource": "F:/NarutoSingleplayer/analysis/gamedata/back_GameData_decoded.dat",
   "legacyFieldSourceSha256": "2177687b4921cebfb723f38f845a4e4951151e4c647a4fa2f5c50813cbc0b136",
-  "runtimeGameDataSha256": "e7dcf665efdaab67d6e3b74e088d2bc7dff82e168ce47d1351c458f4ab6e9461",
+  "runtimeGameDataSha256": "2941b5b317cb5b6b9335a002ad48d4846255f0da95d088df33fe5f4c5f5b9968",
   "topLevelSections": 56,
   "addedFields": [
     "LiBao/11010063/spec/params/items/0/3/bind",
@@ -110,7 +110,8 @@
     "maps-level-150-to-100-v1",
     "combo-stage-nine-v1",
     "true-tail-badges-v1",
-    "tail-beast-event-v1"
+    "tail-beast-event-v1",
+    "tail-beasts-imposing-v1"
   ],
   "missingFromSuppliedNya211ArtPackage": [
     "swf/ZhuangBei/ZhuangBei_01210316_info.swf",
