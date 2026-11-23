@@ -148,11 +148,20 @@ class CloneBehaviourTests(unittest.TestCase):
         for clone in self.spawn():
             self.assertIs(self.session._shadow_clone_target(clone)[0], monsters[clone.zone])
 
-    def test_a_clone_whose_quarter_is_empty_helps_with_the_nearest_monster_anywhere(self):
-        only = self.monster(UPPER_RIGHT)
-        clones = self.spawn()
-        for clone in clones:
-            self.assertIs(self.session._shadow_clone_target(clone)[0], only)
+    def test_a_clone_whose_quarter_is_empty_stays_put_instead_of_wandering_to_another_quarter(self):
+        self.monster(UPPER_RIGHT)
+        for clone in self.spawn():
+            target = self.session._shadow_clone_target(clone)[0]
+            self.assertEqual(target is not None, clone.zone == UPPER_RIGHT)
+
+    def test_a_clone_ignores_monsters_of_its_quarter_beyond_its_roaming_radius(self):
+        clone = self.spawn()[UPPER_LEFT]
+        near = self.monster(UPPER_LEFT, object_id=1)
+        far = self.monster(UPPER_LEFT, object_id=2)
+        far.x = clone.anchor_x + game.CLONE_ROAM_RADIUS + 50
+        self.assertIs(self.session._shadow_clone_target(clone)[0], near)
+        near.hp = 0
+        self.assertIsNone(self.session._shadow_clone_target(clone)[0])
 
     def test_the_single_clone_skill_still_follows_the_casters_target(self):
         target = self.monster(LOWER_RIGHT)

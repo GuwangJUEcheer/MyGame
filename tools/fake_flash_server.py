@@ -2091,6 +2091,8 @@ class PetSpeedField(str, Enum):
 
 
 # 写轮眼 and 轮回眼 gave too much when full: what they add is a tenth of their authored stage values.
+CLONE_ROAM_RADIUS = 700     # how far (horizontally) a 多重影分身 clone goes from the spot it was put to fight
+
 # Bosses were too strong: their authored HP, attack and defence are cut by a fifth.
 BOSS_STAT_PERCENT = 80
 
@@ -4893,6 +4895,7 @@ class ShadowCloneState:
     moving: bool = False
     attack_animation_until: float = 0.0
     zone: int = -1     # the map quarter a 多重影分身 clone farms: 0 upper left, 1 lower left, 2 upper right, 3 lower right
+    anchor_x: int = 0       # where a 多重影分身 clone was put; it never fights farther than CLONE_ROAM_RADIUS from it
     damage_share: int = 1   # the clone has 1/damage_share of the owner's attack; it deals 1/damage_share of the owner's hit
 
 
@@ -45196,6 +45199,7 @@ class FakeFlashSession:
                 next_move_at=now + 0.05,
                 facing_right=self.direction == 0,
                 zone=zone,
+                anchor_x=x,
             )
             self.shadow_clones[actor_id] = clone
             self._send_visible(self._shadow_clone_spawn_payload(clone))
@@ -45271,10 +45275,10 @@ class FakeFlashSession:
         return float(max(ys) - min(ys)) if ys else 0.0
 
     def _zone_clone_target(self, clone: ShadowCloneState) -> MonsterState | None:
-        """A 多重影分身 clone fights the nearest monster of its own map quarter, or the nearest one anywhere when it is empty."""
-        living = [monster for monster in self.monsters.values() if monster.hp > 0 and not monster.respawn_at]
-        pool = self._zone_monsters(clone.zone) or living
-        return min(pool, key=lambda monster: (monster.x - clone.x) ** 2 + (monster.y - clone.y) ** 2, default=None)
+        """A 多重影分身 clone fights the nearest monster of its own map quarter within CLONE_ROAM_RADIUS of where it was
+        put, and stays where it is when there is none: it never wanders off to another part of the map."""
+        in_range = [monster for monster in self._zone_monsters(clone.zone) if abs(monster.x - clone.anchor_x) <= CLONE_ROAM_RADIUS]
+        return min(in_range, key=lambda monster: (monster.x - clone.x) ** 2 + (monster.y - clone.y) ** 2, default=None)
 
     def _collect_clone_loot(self, known_drop_ids: set[int]) -> None:
         """The clones share the caster's bag: what their kill dropped goes straight into it, wherever the clone stands."""
