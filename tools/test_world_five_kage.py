@@ -112,7 +112,7 @@ class WorldFiveKageTests(unittest.TestCase):
             world, arena_definition = self.definition(template), self.definition(arena)
             self.assertEqual((world.level, world.max_hp, world.attack, world.defence),
                              (arena_definition.level, arena_definition.max_hp, arena_definition.attack, arena_definition.defence), template)
-            self.assertEqual({a.skill_id for a in world.attacks}, {a.skill_id for a in arena_definition.attacks}, template)
+            self.assertTrue({a.skill_id for a in arena_definition.attacks} <= {a.skill_id for a in world.attacks}, template)    # 纲手 has two heals more
 
     def test_world_gaara_becomes_the_world_one_tail(self):
         definition = self.definition(2_100_081)

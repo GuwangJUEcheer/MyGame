@@ -2099,6 +2099,14 @@ class PetSpeedField(str, Enum):
 
 
 # 写轮眼 and 轮回眼 gave too much when full: what they add is a tenth of their authored stage values.
+# The world bosses 纲手 / 我爱罗 / 雷影: they swing every 1.2 seconds (other Bosses every 2.5); 纲手's critical hits do four times the
+# damage (others twice); her 创造再生 and 掌仙术 heal her by this share of her maximum HP.
+FAST_WORLD_KAGE_ATTACK_SECONDS = 1.2
+FAST_WORLD_KAGE_IDS = frozenset({2_100_080, 2_100_081, 2_100_083})
+WORLD_KAGE_CRITICAL_MULTIPLIER = {2_100_080: 4}
+MONSTER_HEAL_PERCENT = {3_001: 8, 3_000: 3}
+# 挑战第七班 paid forty times its 800 尾兽残魂宝箱; its chests are now 100 (copy id -> item id -> the count paid, multiplier or not)
+COPY_FIXED_ITEM_COUNTS = {5: {11_010_091: 100}}
 AN_QI_MAX_STAGE = 8            # 手里剑: the eighth is 仙法螺旋手里剑 ...
 SAGE_SHURIKEN_STAGE = 8        # ... which only a player with 仙人模式 active can break through to
 CLONE_ROAM_RADIUS = 700     # how far sideways a 多重影分身 clone goes from the spot its owner used the skill at ...
@@ -21430,6 +21438,15 @@ class FakeFlashSession:
             for member in members:
                 member._complete_active_copy()
 
+    @staticmethod
+    def _copy_prize(copy_id: int, reward_multiplier: int) -> tuple[tuple[int, int], ...]:
+        """The authored prize of a copy times the multiplier, except the counts COPY_FIXED_ITEM_COUNTS pins."""
+        fixed = COPY_FIXED_ITEM_COUNTS.get(copy_id, {})
+        return tuple(
+            (item_id, fixed.get(item_id, count * reward_multiplier))
+            for item_id, count in GAME_DATA_CATALOG.copy_rewards(copy_id)
+        )
+
     def _complete_active_copy(self) -> None:
         """Persist completion and open the original reward window once."""
         copy_id = self.active_copy_id
@@ -21441,10 +21458,7 @@ class FakeFlashSession:
         reward_multiplier = COPY_REWARD_MULTIPLIER
         if copy_id == 8:
             reward_multiplier *= 3 if elapsed <= 60 else 2 if elapsed <= 120 else 1
-        rewards = tuple(
-            (item_id, count * reward_multiplier)
-            for item_id, count in GAME_DATA_CATALOG.copy_rewards(copy_id)
-        )
+        rewards = self._copy_prize(copy_id, reward_multiplier)
         reward_payload = "@".join(
             f"{item_id}&{count}" for item_id, count in rewards
         ) or "-"
@@ -21513,10 +21527,7 @@ class FakeFlashSession:
             1,
             progression.stage_progress.get(f"副本奖励倍数:{copy_id}", 1),
         )
-        rewards = tuple(
-            (item_id, count * reward_multiplier)
-            for item_id, count in GAME_DATA_CATALOG.copy_rewards(copy_id)
-        )
+        rewards = self._copy_prize(copy_id, reward_multiplier)
         if not self._has_inventory_capacity(list(rewards)):
             self.send_text(
                 f"{op(ServerOpcode.COPY_ACTION)}:9:{self._copy_client_id(copy_id)}:0"
@@ -38428,6 +38439,8 @@ class FakeFlashSession:
         direction = 0 if monster.facing_right else 1
         attack = self._choose_monster_attack(monster, skills_only=jutsu_only)
         self._activate_copy_monster_buff(monster, attack.skill_id, current)
+        if attack.skill_id in MONSTER_HEAL_PERCENT:
+            self._send_visible(f"{op(ServerOpcode.SHOW_MONSTER_HP)}:{monster.object_id}:{self._monster_hp_percent(monster.hp, monster.max_hp)}")
         self._broadcast_server_monster_action(monster, attack.action, current)
         body = bytearray(b"\x01")
         body.extend(
@@ -38478,6 +38491,8 @@ class FakeFlashSession:
         direction = 0 if monster.facing_right else 1
         attack = self._choose_monster_attack(monster)
         self._activate_copy_monster_buff(monster, attack.skill_id, current)
+        if attack.skill_id in MONSTER_HEAL_PERCENT:
+            self._send_visible(f"{op(ServerOpcode.SHOW_MONSTER_HP)}:{monster.object_id}:{self._monster_hp_percent(monster.hp, monster.max_hp)}")
         self._broadcast_server_monster_action(monster, attack.action, current)
         body = bytearray(b"\x01")
         body.extend(
@@ -38570,7 +38585,7 @@ class FakeFlashSession:
             )
             critical = self._roll_combat_rate(monster_critical)
             if critical:
-                reduced_damage *= self.CRITICAL_DAMAGE_MULTIPLIER
+                reduced_damage *= WORLD_KAGE_CRITICAL_MULTIPLIER.get(monster.template_id, self.CRITICAL_DAMAGE_MULTIPLIER)
             damage = min(
                 max(self.MONSTER_MIN_DAMAGE, reduced_damage),
                 clone.hp,
@@ -38597,6 +38612,10 @@ class FakeFlashSession:
         now: float,
     ) -> None:
         """Activate the four authored Team Seven Boss effects from skills 8201-8204."""
+        heal_percent = MONSTER_HEAL_PERCENT.get(skill_id, 0)
+        if heal_percent:
+            monster.hp = min(monster.max_hp, monster.hp + monster.max_hp * heal_percent // 100)
+            return
         effects = {
             8_201: ("copy_add_atk", 100.0, 30.0),
             8_202: ("copy_ignore_def", 100.0, 30.0),
@@ -38672,6 +38691,8 @@ class FakeFlashSession:
         )
         if self._copy1_extra_attacks(monster, definition):
             base = min(base, self.COPY1_SKILLED_ATTACK_INTERVAL_SECONDS)
+        if monster.template_id in FAST_WORLD_KAGE_IDS:
+            base = FAST_WORLD_KAGE_ATTACK_SECONDS
         return base / max(1.0, monster.frenzy_speed_multiplier)
 
     @synchronized_world_combat
@@ -38756,7 +38777,7 @@ class FakeFlashSession:
             )
             critical = self._roll_combat_rate(monster_critical)
             if critical:
-                reduced_damage *= self.CRITICAL_DAMAGE_MULTIPLIER
+                reduced_damage *= WORLD_KAGE_CRITICAL_MULTIPLIER.get(monster.template_id, self.CRITICAL_DAMAGE_MULTIPLIER)
                 critical_reduction = min(
                     100,
                     max(0, self._passive_skill_effect_value("damage_reduce_for_bsk")),
