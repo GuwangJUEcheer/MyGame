@@ -12201,6 +12201,7 @@ class FakeFlashSession:
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
         self._sage_reset_on_login()
+        self._grant_dismiss_clone_skill(send=False)
         self._normalize_equipment_inlays()
         self._normalize_badge_attributes()
         self._normalize_special_equipment_strength()
@@ -15492,6 +15493,7 @@ class FakeFlashSession:
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
         self._sage_reset_on_login()
+        self._grant_dismiss_clone_skill(send=False)
         self._normalize_equipment_inlays()
         self._normalize_badge_attributes()
         self._normalize_special_equipment_strength()
@@ -54190,6 +54192,7 @@ class FakeFlashSession:
             else:
                 self._send_inventory_update(consumed_item, from_drop=0)
         self._send_skill_update(skill)
+        self._grant_dismiss_clone_skill(send=True)
         self._send_all_stats()
         book = (
             GAME_DATA_CATALOG.get_item_definition(definition.book_item_id)
@@ -54207,6 +54210,19 @@ class FakeFlashSession:
             )
         else:
             self._send_character_notice(f"成功学会忍术【{skill_name}】。")
+
+    def _grant_dismiss_clone_skill(self, *, send: bool) -> None:
+        """Whoever knows a shadow-clone skill also has 解除分身之术, learned by itself with no book."""
+        skills = self.store.state.skills
+        if DISMISS_SHADOW_CLONE_SKILL_ID in skills or not SHADOW_CLONE_SKILL_IDS & skills.keys():
+            return
+        skill = SkillState(skill_id=DISMISS_SHADOW_CLONE_SKILL_ID)
+        with self.store.lock:
+            skills[skill.skill_id] = skill
+            self.store.save()
+        if send:
+            self._send_skill_update(skill)
+            self._send_character_notice("同时领悟了「解除分身之术」，可以拖到快捷栏绑定按键。")
 
     @staticmethod
     def _is_high_level_skill(definition: SkillDefinition) -> bool:

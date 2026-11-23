@@ -213,6 +213,13 @@ class CloneBehaviourTests(unittest.TestCase):
         self.assertEqual((damage, critical), ((4_000 - (3_000 - owner_dexterity // 2)) // 4, False))
         self.assertGreater(damage, 1)
 
+    def test_knowing_a_clone_skill_brings_the_dismiss_skill_with_it_and_not_otherwise(self):
+        self.session._grant_dismiss_clone_skill(send=False)
+        self.assertNotIn(game.DISMISS_SHADOW_CLONE_SKILL_ID, self.store.state.skills)
+        self.store.state.skills[SKILL] = game.SkillState(skill_id=SKILL)
+        self.session._grant_dismiss_clone_skill(send=False)
+        self.assertIn(game.DISMISS_SHADOW_CLONE_SKILL_ID, self.store.state.skills)
+
     def test_the_dismiss_skill_removes_every_clone(self):
         self.spawn()
         definition = CATALOG.get_skill_definition(game.DISMISS_SHADOW_CLONE_SKILL_ID)
