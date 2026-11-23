@@ -69,26 +69,47 @@ class JieYinTests(unittest.TestCase):
         self.assertEqual((code, int(gained), progress, self.stage()), ('0', progress, progress, 1))
 
     def test_the_roll_that_completes_the_stage_reports_a_stage_up(self):
-        self.session.character.zq = 5_000
+        self.session.character.zq = ESSENCE_PER_ROLL
         self.store.state.progression.stage_progress['结印'] = REQUIRED_STAGE_1 - 1
         self.request(0)
         self.assertEqual((self.result_packets()[0].split(':')[0], self.stage(), self.store.state.progression.stage_progress['结印']),
                          ('1', 2, 0))
 
+    def always_ten(self):
+        self.session.random = Mock(randint=lambda low, high: 10)
+
     def test_one_click_fills_the_stage_and_spends_the_essence_of_every_roll(self):
-        self.session.character.zq = 2_000_000
+        self.always_ten()
+        self.session.character.zq = REQUIRED_STAGE_1 // 10 * ESSENCE_PER_ROLL
         self.request(0)
-        spent = 2_000_000 - self.session.character.zq
-        self.assertEqual((self.stage(), spent % ESSENCE_PER_ROLL, spent >= REQUIRED_STAGE_1 // 10 * ESSENCE_PER_ROLL,
-                          self.result_packets()[0].split(':')[0]), (2, 0, True, '1'))
+        self.assertEqual((self.stage(), self.session.character.zq, self.result_packets()[0].split(':')[0]), (2, 0, '1'))
+
+    def test_one_click_goes_on_through_every_stage_the_essence_covers_and_keeps_the_rest_as_progress(self):
+        self.always_ten()
+        cost_1, required_1 = self.session._jie_yin_stage_requirements(1)
+        cost_2, required_2 = self.session._jie_yin_stage_requirements(2)
+        self.session.character.zq = required_1 // 10 * cost_1 + -(-required_2 // 10) * cost_2 + 3 * self.session._jie_yin_stage_requirements(3)[0]
+        self.request(0)
+        self.assertEqual((self.stage(), self.store.state.progression.stage_progress['结印'], self.session.character.zq), (3, 30, 0))
+        self.assertEqual(self.result_packets()[0].split(':')[0], '1')
+
+    def test_all_the_essence_goes_into_one_save(self):
+        self.always_ten()
+        self.session.character.zq = 2_000_000
+        saves = []
+        original = self.store.save
+        self.store.save = lambda *args, **kwargs: (saves.append(1), original(*args, **kwargs))[1]
+        self.request(0)
+        self.assertEqual(len(saves), 1)
 
     def test_without_enough_essence_nothing_happens(self):
         self.session.character.zq = ESSENCE_PER_ROLL - 1
         self.request(0)
         self.assertEqual((self.result_packets(), self.session.character.zq, self.stage()), ([], ESSENCE_PER_ROLL - 1, 1))
 
-    def test_the_auto_action_also_stops_at_the_end_of_the_stage(self):
-        self.session.character.zq = 2_000_000
+    def test_the_auto_action_does_the_same(self):
+        self.always_ten()
+        self.session.character.zq = REQUIRED_STAGE_1 // 10 * ESSENCE_PER_ROLL
         self.request(1)
         self.assertEqual((self.stage(), len(self.result_packets())), (2, 1))
 
