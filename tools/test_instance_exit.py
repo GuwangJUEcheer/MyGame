@@ -293,7 +293,7 @@ class InstanceExitTests(unittest.TestCase):
         self.assertEqual((mid.required_level, top.required_level), (130, 140))
         self.assertEqual((mid.base_attr_value, top.base_attr_value), (base.base_attr_value * 2, base.base_attr_value * 3))
         self.assertEqual((len(mid.additional_attributes), len(top.additional_attributes)), (7, 7))
-        self.assertEqual((base.next_item_id, mid.next_item_id, top.next_item_id), (1010081, 1010091, 0))
+        self.assertEqual((base.next_item_id, mid.next_item_id, top.next_item_id), (1010081, 1010091, 1010101))   # 神 goes on to 超影
         quick = catalog.get_equipment_system_config("stageup120")["stage"]["needItem"]["upPercent"]
         self.assertEqual(-(-100 // quick), 8)  # eight 升阶灵石 fill the bar
 

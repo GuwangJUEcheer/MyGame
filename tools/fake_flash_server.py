@@ -2671,7 +2671,7 @@ LIANZHAN_MAX_STAGE = 9
 LIANZHAN_MAX_COUNT = 1_000
 # The native wire format packs Boss HP as a signed 32-bit integer.
 INT32_MAX = 2_147_483_647
-QUICK_STAGE_UP_STAGES = (6, 7, 8)  # 升阶灵石 fill one stage's bar for these stages (eight stones each)
+QUICK_STAGE_UP_STAGES = (6, 7, 8, 9, 10)  # 升阶灵石 fill one stage's bar for these stages (eight stones each): 100 .. 神 .. 超影 pieces
 # Spendable attribute points per stat; the 5-point groups turn into at most 40 HP each, so 10M stays far below int32.
 ATTRIBUTE_POINT_LIMIT = 10_000_000
 MAX_MONEY = 1_000_000_000_000  # gold is a double on the wire, so it is not limited to int32
@@ -58949,7 +58949,7 @@ class FakeFlashSession:
         definition: EquipmentDefinition,
         fields: list[str],
     ) -> None:
-        """Use 升阶灵石/升阶神石 to advance a stage 6/7/8 equip (120 -> 130 -> 140) one stage."""
+        """Use 升阶灵石/升阶神石 to advance a stage 6-10 piece one tier (100 -> 120 -> 130 -> 140 神 -> 150 超影 -> 160 六道)."""
         if definition.stage not in QUICK_STAGE_UP_STAGES or definition.next_item_id <= 0:
             self._send_system_chat("该装备不能使用快速升阶。")
             return
@@ -59033,6 +59033,9 @@ class FakeFlashSession:
                 item.endure = next_definition.max_endure
                 item.stageup120_percent = 0
                 item.strength_value = self._equipment_strength_value(item, next_definition)
+                if next_definition.required_level in (SUPER_SHADOW_LEVEL, SIX_PATHS_LEVEL):
+                    extra = SIX_PATHS_EXTRA_ATTRIBUTE_COUNT if next_definition.required_level == SIX_PATHS_LEVEL else max(7, len(item.plus_attributes))
+                    item.plus_attributes = self._generate_plus_attributes(item, next_definition, extra)
                 promoted = True
             self.store.save()
         if promoted:

@@ -128,8 +128,8 @@ class SixPathsUpgradeTests(unittest.TestCase):
     def test_the_speech_and_the_stones_descriptions_say_where_to_go(self):
         speech = next(value[1] for key, value in CATALOG.npc_strings.items() if str(key) in ('82', '00000082'))
         self.assertIn('神装', speech)
-        for item_id in (STONE, BEAD):
-            self.assertIn('六道仙人', CATALOG.item_strings['FuZhuWuPin'][str(item_id)]['desc'])
+        self.assertIn('快速进阶', CATALOG.item_strings['FuZhuWuPin'][str(STONE)]['desc'])
+        self.assertIn('六道仙人', CATALOG.item_strings['FuZhuWuPin'][str(BEAD)]['desc'])
 
     def test_one_piece_costs_fifteen_stones_and_twenty_beads_and_becomes_the_six_paths_piece(self):
         piece = self.give(SUPER_SHADOW[0])
