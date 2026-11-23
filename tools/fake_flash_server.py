@@ -33,6 +33,8 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+import sage_mode
+
 from multiplayer_backend import (
     ACCOUNT_SERVICE,
     TUTOR_LEVEL,
@@ -1341,6 +1343,7 @@ class ClientOpcode(IntEnum):
     WAR_3V3_LEAVE = 1845
     ROU_QUAN = 2307
     BYAKUGAN_ACTION = 2350
+    SAGE_ACTION = 2351
     PK_ACTION = 2306
     WAR_WORLDCUP = 2312
     LUN_HUI_YAN = 2313
@@ -1521,6 +1524,7 @@ class ServerOpcode(IntEnum):
     XIELUNYAN_ACTION = 1821
     ROU_QUAN = 2307
     BYAKUGAN_ACTION = 2350
+    SAGE_ACTION = 2351
     PK_ACTION = 2306
     WAR_WORLDCUP = 2312
     LUN_HUI_YAN = 2313
@@ -2165,6 +2169,16 @@ class ByakuganRequest(IntEnum):
     STATUS = 0
     OPEN = 1
     FEED = 2
+
+
+class SageRequest(IntEnum):
+    """What the 仙人模式 page asks for: the status, a level, energy, the mode on or off, or a 仙术."""
+
+    STATUS = 0
+    LEVEL_UP = 1
+    ABSORB = 2
+    TOGGLE = 3
+    ART = 4
 
 
 class CultivationResponseAction(IntEnum):
@@ -6156,6 +6170,7 @@ class GameDataCatalog:
                 self.raw_maps[int(raw_map_id)] = raw_map
         self.map_names = self._load_names(root, "Map")
         self.mob_names = self._load_names(root, "Mob")
+        self.skill_names = self._load_names(root, "Skill")
         self.npc_strings = self._load_npc_strings(root)
         self.npc_functions = self._load_npc_functions(root)
         self.raw_mobs = root.get("Mob") if isinstance(root.get("Mob"), dict) else {}
@@ -12157,6 +12172,7 @@ class FakeFlashSession:
         self._normalize_item_binding()
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
+        self._sage_reset_on_login()
         self._normalize_equipment_inlays()
         self._normalize_badge_attributes()
         self._normalize_special_equipment_strength()
@@ -12574,6 +12590,7 @@ class FakeFlashSession:
             op(ClientOpcode.NINJA_3V3_ACTION): self.handle_ninja_3v3_action,
             op(ClientOpcode.ROU_QUAN): self.handle_rou_quan,
             op(ClientOpcode.BYAKUGAN_ACTION): self.handle_byakugan,
+            op(ClientOpcode.SAGE_ACTION): self.handle_sage_mode,
             op(ClientOpcode.LUN_HUI_YAN): self.handle_lun_hui_yan,
             op(ClientOpcode.JIE_YIN): self.handle_jie_yin,
             op(ClientOpcode.MUYE_BATTLE): self.handle_muye_battle,
@@ -13829,6 +13846,7 @@ class FakeFlashSession:
                 op(ClientOpcode.WAR_3V3_PANEL_ACTION),
                 op(ClientOpcode.ROU_QUAN),
                 op(ClientOpcode.BYAKUGAN_ACTION),
+                op(ClientOpcode.SAGE_ACTION),
                 op(ClientOpcode.LUN_HUI_YAN),
                 op(ClientOpcode.JIE_YIN),
                 op(ClientOpcode.MUYE_BATTLE),
@@ -15445,6 +15463,7 @@ class FakeFlashSession:
         self._normalize_item_binding()
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
+        self._sage_reset_on_login()
         self._normalize_equipment_inlays()
         self._normalize_badge_attributes()
         self._normalize_special_equipment_strength()
@@ -36997,6 +37016,7 @@ class FakeFlashSession:
         self._tick_activity_gift_badge(now)
         self._tick_item_expiry(now)
         self._tick_auto_pickup(now)
+        self._tick_sage_mode(now)
         if self.entered_game and now >= self._auto_sell_next_check_at:
             self._auto_sell_next_check_at = now + AUTO_SELL_CHECK_INTERVAL_SECONDS
             self._run_auto_sell()
@@ -46383,6 +46403,7 @@ class FakeFlashSession:
             target_limit = 1
         damage_multiplier = self._byakugan_skill_damage_multiplier(skill_definition)
         damage_percent *= damage_multiplier
+        damage_percent = round(damage_percent * self._sage_art_damage_multiplier(skill_definition))
 
         self._cancel_dark_sight_for_attack()
         resolved_targets = targets[:target_limit]
@@ -51785,6 +51806,7 @@ class FakeFlashSession:
                 attributes,
             )
         self._merge_growth_attributes(bonuses, self._byakugan_attributes())
+        self._merge_growth_attributes(bonuses, self._sage_attributes())
         self._merge_growth_attributes(bonuses, self._mai_attribute_bonuses())
         self._merge_growth_attributes(bonuses, self._attached_pet_attribute_bonuses())
         self._merge_growth_attributes(bonuses, self._spirit_attribute_bonuses())
@@ -55727,6 +55749,7 @@ class FakeFlashSession:
         self._send_progress_cultivation_state(ServerOpcode.ROU_QUAN, "柔拳", "RouQuan")
         self._send_cultivation_blessing(ServerOpcode.ROU_QUAN, "柔拳")
         self._send_byakugan_state()
+        self._send_sage_state()
         self._send_progress_cultivation_state(
             ServerOpcode.XIELUNYAN_ACTION,
             "写轮眼",
@@ -56316,6 +56339,204 @@ class FakeFlashSession:
         self._send_all_stats()
         if self._byakugan_complete():
             self._send_character_notice("白眼修炼圆满：柔拳加成×5，八卦空掌伤害×2！")
+
+    # --- 仙人模式 (the rules are in sage_mode.py) ----------------------------------------------------------------
+    SAGE_STATE_ATTRIBUTES = ("maxhp", "maxmp", "atk", "def", "atkspeed", "wlkspeed", "damage_reflect", "damage_reduce")
+
+    def _sage_level(self) -> int:
+        return max(0, self.store.state.progression.stages.get(sage_mode.LEVEL_KEY, 0))
+
+    def _sage_energy(self) -> int:
+        energy = self.store.state.progression.stage_progress.get(sage_mode.ENERGY_KEY, 0)
+        return max(0, min(sage_mode.energy_cap(self._sage_level()), energy))
+
+    def _sage_active(self) -> bool:
+        return bool(self.store.state.progression.stage_progress.get(sage_mode.ACTIVE_KEY, 0))
+
+    def _sage_benchmark(self) -> dict[str, int]:
+        """What 万花筒写轮眼-须佐之男二阶段 gives: the bonus of level ten."""
+        return self._cultivation_attributes("XieLunYan", sage_mode.BENCHMARK_STAGE)
+
+    def _sage_attributes(self) -> dict[str, int]:
+        """The attribute bonus of the mode: nothing unless it is on."""
+        if not self._sage_active():
+            return {}
+        return sage_mode.scaled_attributes(self._sage_benchmark(), self._sage_level())
+
+    def _sage_arts(self) -> list[int]:
+        """The class ninjutsu the player knows, which can all be raised to their 仙术."""
+        return sorted(skill_id for skill_id in self.store.state.skills if sage_mode.is_class_jutsu(skill_id))
+
+    def _sage_is_art(self, skill_id: int) -> bool:
+        return bool(self.store.state.progression.stage_progress.get(sage_mode.art_key(skill_id), 0))
+
+    def _sage_art_damage_multiplier(self, skill_definition: object) -> float:
+        """A 仙术 hits harder while the mode is on."""
+        skill_id = getattr(skill_definition, "skill_id", 0)
+        if not (self._sage_active() and skill_id and self._sage_is_art(skill_id)):
+            return 1.0
+        self._announce_sage_art(skill_id)
+        return sage_mode.art_multiplier(self._sage_level())
+
+    def _announce_sage_art(self, skill_id: int) -> None:
+        """Say 仙术·<name> once a second at most, however many hits the skill makes."""
+        now = time.monotonic()
+        if now - self.sage_art_announced_at < 1.0:
+            return
+        self.sage_art_announced_at = now
+        name = GAME_DATA_CATALOG.skill_names.get(skill_id) or "忍术"
+        self._send_character_notice(f"仙术·{name}！")
+
+    def handle_sage_mode(self, read_str: str) -> None:
+        """One request of the 仙人模式 page."""
+        fields = self._request_fields(read_str, ClientOpcode.SAGE_ACTION)
+        action = self._safe_int(fields[0], -1) if fields else -1
+        if action == op(SageRequest.LEVEL_UP):
+            self._sage_level_up()
+        elif action == op(SageRequest.ABSORB):
+            self._sage_absorb()
+        elif action == op(SageRequest.TOGGLE):
+            self._sage_toggle()
+        elif action == op(SageRequest.ART):
+            self._sage_upgrade_art(self._safe_int(fields[1], 0) if len(fields) > 1 else 0)
+        self._send_sage_state()
+
+    def _send_sage_state(self) -> None:
+        """The page's whole picture: level, energy, costs, the bonus shown, and every class ninjutsu with its 仙术 mark."""
+        level = self._sage_level()
+        bonus = sage_mode.scaled_attributes(self._sage_benchmark(), level)
+        arts = self._sage_arts()
+        values = [
+            level, sage_mode.level_name(level), self._sage_energy(), sage_mode.energy_cap(level), int(self._sage_active()),
+            sage_mode.level_up_cost(level), sage_mode.ABSORB_COST, sage_mode.ABSORB_GAIN, sage_mode.ART_COST,
+            round(sage_mode.art_multiplier(level) * 100),
+            *(min(2_000_000_000, bonus.get(name, 0)) for name in self.SAGE_STATE_ATTRIBUTES),
+            len(arts),
+        ]
+        for skill_id in arts:
+            values += [skill_id, int(self._sage_is_art(skill_id)), GAME_DATA_CATALOG.skill_names.get(skill_id) or "忍术"]
+        self.send_text(f"{op(ServerOpcode.SAGE_ACTION)}:{op(CultivationResponseAction.STATUS)}:" + ":".join(str(v) for v in values))
+
+    def _sage_level_up(self) -> None:
+        """Open the mode (level 0 to 1) or raise it one level, for 查克拉精华."""
+        level = self._sage_level()
+        cost = sage_mode.level_up_cost(level)
+        if self.character.zq < cost:
+            self._send_system_chat(f"修行仙人模式需要{cost}点查克拉精华。")
+            return
+        with self.store.lock:
+            self.character.zq -= cost
+            self.store.state.progression.stages[sage_mode.LEVEL_KEY] = level + 1
+            self.store.save()
+        self._send_stats({StatType.ZQ: self.character.zq})
+        self._send_all_stats()
+        name = sage_mode.level_name(level + 1)
+        self._send_character_notice(f"仙人模式修行到了「{name}」！")
+        if level == 0 or (level + 1) % 10 == 0:
+            self._broadcast_rare_event(
+                f"恭喜{self.character.name}玩家的仙人模式修行到了「{name}」！",
+                highlights=(self.character.name, name),
+            )
+
+    def _sage_absorb(self) -> None:
+        """Gather 自然能量 at once, for 查克拉精华."""
+        level = self._sage_level()
+        if level < 1:
+            self._send_system_chat("请先修行仙人模式。")
+            return
+        cap = sage_mode.energy_cap(level)
+        if self._sage_energy() >= cap:
+            self._send_system_chat("自然能量已经满了。")
+            return
+        if self.character.zq < sage_mode.ABSORB_COST:
+            self._send_system_chat(f"吸收自然能量需要{sage_mode.ABSORB_COST}点查克拉精华。")
+            return
+        with self.store.lock:
+            self.character.zq -= sage_mode.ABSORB_COST
+            self.store.state.progression.stage_progress[sage_mode.ENERGY_KEY] = min(cap, self._sage_energy() + sage_mode.ABSORB_GAIN)
+            self.store.save()
+        self._send_stats({StatType.ZQ: self.character.zq})
+
+    def _sage_toggle(self) -> None:
+        """Enter the mode, or leave it."""
+        if self._sage_active():
+            self._sage_set_active(False)
+            self._send_character_notice("解除了仙人模式。")
+            return
+        if self._sage_level() < 1:
+            self._send_system_chat("请先修行仙人模式。")
+        elif self._sage_energy() < sage_mode.ENTER_MINIMUM:
+            self._send_system_chat(f"自然能量不足{sage_mode.ENTER_MINIMUM}点，无法进入仙人模式。")
+        else:
+            self._sage_set_active(True)
+            self._send_character_notice("进入仙人模式！自然能量汇聚于身。")
+
+    def _sage_set_active(self, active: bool) -> None:
+        with self.store.lock:
+            self.store.state.progression.stage_progress[sage_mode.ACTIVE_KEY] = int(active)
+            self.store.save()
+        now = time.monotonic()
+        self.sage_next_energy_at = now + (sage_mode.DRAIN_SECONDS if active else sage_mode.REGEN_SECONDS)
+        self._send_all_stats()
+
+    def _sage_upgrade_art(self, skill_id: int) -> None:
+        """Raise one class ninjutsu to its 仙术 for 查克拉精华."""
+        if self._sage_level() < 1:
+            self._send_system_chat("请先修行仙人模式。")
+        elif skill_id not in self._sage_arts():
+            self._send_system_chat("只有你学会的职业忍术才能升级为仙术。")
+        elif self._sage_is_art(skill_id):
+            self._send_system_chat("这个忍术已经是仙术了。")
+        elif self.character.zq < sage_mode.ART_COST:
+            self._send_system_chat(f"升级仙术需要{sage_mode.ART_COST}点查克拉精华。")
+        else:
+            with self.store.lock:
+                self.character.zq -= sage_mode.ART_COST
+                self.store.state.progression.stage_progress[sage_mode.art_key(skill_id)] = 1
+                self.store.save()
+            self._send_stats({StatType.ZQ: self.character.zq})
+            self._send_character_notice(f"「{GAME_DATA_CATALOG.skill_names.get(skill_id) or '忍术'}」升级成了仙术！")
+
+    def _tick_sage_mode(self, now: float) -> None:
+        """While the mode is on it burns 自然能量 (and ends at zero or on death); while it is off the energy gathers slowly."""
+        if not self.entered_game:
+            return
+        level = self._sage_level()
+        if level < 1:
+            return
+        if self._sage_active():
+            if self._is_dead():
+                self._sage_set_active(False)
+                self._send_sage_state()
+                return
+            if now < self.sage_next_energy_at:
+                return
+            self.sage_next_energy_at = now + sage_mode.DRAIN_SECONDS
+            energy = max(0, self._sage_energy() - 1)
+            with self.store.lock:
+                self.store.state.progression.stage_progress[sage_mode.ENERGY_KEY] = energy
+                self.store.save()
+            if energy <= 0:
+                self._sage_set_active(False)
+                self._send_character_notice("自然能量用尽，仙人模式解除。")
+            self._send_sage_state()
+        elif now >= self.sage_next_energy_at:
+            self.sage_next_energy_at = now + sage_mode.REGEN_SECONDS
+            if self._sage_energy() < sage_mode.energy_cap(level):
+                with self.store.lock:
+                    self.store.state.progression.stage_progress[sage_mode.ENERGY_KEY] = self._sage_energy() + 1
+                    self.store.save()
+                self._send_sage_state()
+
+    def _sage_reset_on_login(self) -> None:
+        """The mode is never on when a session starts, so no energy burns while offline."""
+        self.sage_next_energy_at = time.monotonic() + sage_mode.REGEN_SECONDS
+        self.sage_art_announced_at = 0.0
+        progression = self.store.state.progression
+        if progression.stage_progress.get(sage_mode.ACTIVE_KEY, 0):
+            with self.store.lock:
+                progression.stage_progress[sage_mode.ACTIVE_KEY] = 0
+                self.store.save()
 
     def _send_inventory_changes(self, changes: list[tuple[InventoryItem, bool]]) -> None:
         for item, removed in changes:
@@ -63004,6 +63225,7 @@ class FakeFlashSession:
             op(ServerOpcode.XIELUNYAN_ACTION),
             op(ServerOpcode.ROU_QUAN),
             op(ServerOpcode.BYAKUGAN_ACTION),
+            op(ServerOpcode.SAGE_ACTION),
             op(ServerOpcode.LUN_HUI_YAN),
             op(ServerOpcode.JIE_YIN),
         }
