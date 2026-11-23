@@ -90,6 +90,7 @@ STACKABLE_ITEM_MINIMUM_LIMIT = 9999
 THUNDER_FIREBALL_SKILL_ID = 9_029
 SHADOW_CLONE_SKILL_ID = 9_030
 MULTI_SHADOW_CLONE_SKILL_ID = 9_031
+DISMISS_SHADOW_CLONE_SKILL_ID = 9_034
 FLYING_RAIJIN_INSTANT_SKILL_ID = 9_032
 FLYING_RAIJIN_MARK_SKILL_ID = 9_033
 FLYING_RAIJIN_INSTANT_CHAIN_WINDOW_SECONDS = 5.0
@@ -396,16 +397,22 @@ PROJECT_SPECIAL_SKILL_BALANCE: dict[int, dict[str, int]] = {
         "cost_reduction_bp_per_upgrade": 10,
     },
     # 多重影分身之术: a third of the maximum chakra, four clones that share the caster's attributes equally (a quarter
-    # each), ten minutes of life, ten minutes of cooldown.
+    # each), five minutes of life, ten seconds of cooldown.
     MULTI_SHADOW_CLONE_SKILL_ID: {
-        "cooldown_ms": 600_000,
+        "cooldown_ms": 10_000,
         "max_mp_percent": 100 / 3,
         "zq_cost": 0,
-        "duration_ms": 600_000,
+        "duration_ms": 300_000,
         "clone_count": 4,
         "attribute_ratio_bp": 2_500,
         "attribute_ratio_bp_per_upgrade": 0,
         "cost_reduction_bp_per_upgrade": 0,
+    },
+    # 解除分身之术: dismisses every clone of its owner at once (one chakra point, one second of cooldown).
+    DISMISS_SHADOW_CLONE_SKILL_ID: {
+        "cooldown_ms": 1_000,
+        "max_mp_percent": 0,
+        "zq_cost": 0,
     },
     FLYING_RAIJIN_INSTANT_SKILL_ID: {
         "cooldown_ms": 20_000,
@@ -1929,6 +1936,7 @@ DIRECT_CAST_SKILL_IDS = frozenset(
         4_012,
         SHADOW_CLONE_SKILL_ID,
         MULTI_SHADOW_CLONE_SKILL_ID,
+        DISMISS_SHADOW_CLONE_SKILL_ID,
         FLYING_RAIJIN_INSTANT_SKILL_ID,
         FLYING_RAIJIN_MARK_SKILL_ID,
     }
@@ -2091,7 +2099,8 @@ class PetSpeedField(str, Enum):
 
 
 # 写轮眼 and 轮回眼 gave too much when full: what they add is a tenth of their authored stage values.
-CLONE_ROAM_RADIUS = 700     # how far (horizontally) a 多重影分身 clone goes from the spot it was put to fight
+CLONE_ROAM_RADIUS = 700     # how far sideways a 多重影分身 clone goes from the spot its owner used the skill at ...
+CLONE_ROAM_HEIGHT = 400     # ... and how far up or down
 
 # Bosses were too strong: their authored HP, attack and defence are cut by a fifth.
 BOSS_STAT_PERCENT = 80
@@ -4894,8 +4903,9 @@ class ShadowCloneState:
     skill_cursor: int = 0
     moving: bool = False
     attack_animation_until: float = 0.0
-    zone: int = -1     # the map quarter a 多重影分身 clone farms: 0 upper left, 1 lower left, 2 upper right, 3 lower right
-    anchor_x: int = 0       # where a 多重影分身 clone was put; it never fights farther than CLONE_ROAM_RADIUS from it
+    guards_post: bool = False   # a 多重影分身 clone holds the spot its owner used the skill at and fights only around it
+    anchor_x: int = 0
+    anchor_y: int = 0
     damage_share: int = 1   # the clone has 1/damage_share of the owner's attack; it deals 1/damage_share of the owner's hit
 
 
@@ -45146,8 +45156,7 @@ class FakeFlashSession:
             self.character.foothold,
         )
         occupied_x: set[int] = set()
-        for index, offset in enumerate(offsets[:clone_count]):
-            zone = index if skill_id == MULTI_SHADOW_CLONE_SKILL_ID else -1
+        for offset in offsets[:clone_count]:
             actor_id = (
                 self.hub.allocate_transient_player_id()
                 if self.hub is not None
@@ -45175,8 +45184,6 @@ class FakeFlashSession:
                 foothold = owner_floor.foothold_id
             elif self.current_map is not None:
                 x, y, foothold = self.current_map.ground_position(x, y, foothold)
-            if zone >= 0:
-                x, y, foothold = self._clone_zone_spawn_point(zone, (x, y, foothold))
             occupied_x.add(x)
             clone = ShadowCloneState(
                 actor_id=actor_id,
@@ -45198,8 +45205,9 @@ class FakeFlashSession:
                 next_action_at=now + 0.35,
                 next_move_at=now + 0.05,
                 facing_right=self.direction == 0,
-                zone=zone,
-                anchor_x=x,
+                guards_post=skill_id == MULTI_SHADOW_CLONE_SKILL_ID,
+                anchor_x=self.x,
+                anchor_y=self.y,
             )
             self.shadow_clones[actor_id] = clone
             self._send_visible(self._shadow_clone_spawn_payload(clone))
@@ -45230,55 +45238,15 @@ class FakeFlashSession:
         )
         return True
 
-    def _clone_map_center(self) -> tuple[float, float]:
-        """The middle of the map's walkable area: the corner the four map quarters meet at."""
-        floors = [floor for floor in self.current_map.footholds.values() if floor.x1 != floor.x2] if self.current_map else []
-        if not floors:
-            return float(self.x), float(self.y)
-        xs = [floor.left for floor in floors] + [floor.right for floor in floors]
-        ys = [floor.y_at(floor.left) for floor in floors] + [floor.y_at(floor.right) for floor in floors]
-        return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-
-    def _clone_zone_of(self, x: int, y: int) -> int:
-        """Which quarter of the map a point is in: 0 upper left, 1 lower left, 2 upper right, 3 lower right."""
-        center_x, center_y = self._clone_map_center()
-        return (0 if x < center_x else 2) + (0 if y < center_y else 1)
-
-    def _zone_monsters(self, zone: int) -> list[MonsterState]:
-        return [
+    def _post_clone_target(self, clone: ShadowCloneState) -> MonsterState | None:
+        """A 多重影分身 clone fights the nearest monster around the spot its owner used the skill at, and stays where it
+        is when there is none: it never wanders off."""
+        around_post = [
             monster for monster in self.monsters.values()
-            if monster.hp > 0 and not monster.respawn_at and self._clone_zone_of(monster.x, monster.y) == zone
+            if monster.hp > 0 and not monster.respawn_at
+            and abs(monster.x - clone.anchor_x) <= CLONE_ROAM_RADIUS and abs(monster.y - clone.anchor_y) <= CLONE_ROAM_HEIGHT
         ]
-
-    def _clone_zone_spawn_point(self, zone: int, fallback: tuple[int, int, int]) -> tuple[int, int, int]:
-        """Where a clone of this quarter appears: beside the monster of its quarter nearest to the quarter's middle."""
-        monsters = self._zone_monsters(zone)
-        if not monsters or self.current_map is None:
-            return fallback
-        center_x, center_y = self._clone_map_center()
-        anchor_x = center_x + (-1 if zone < 2 else 1) * (self._clone_map_width() / 4)
-        anchor_y = center_y + (-1 if zone % 2 == 0 else 1) * (self._clone_map_height() / 4)
-        monster = min(monsters, key=lambda value: (value.x - anchor_x) ** 2 + (value.y - anchor_y) ** 2)
-        floor = self._shadow_clone_floor(monster.x, monster.y, monster.foothold)
-        if floor is None:
-            return fallback
-        x = max(floor.left, min(floor.right, monster.x - 90))
-        return x, floor.y_at(x), floor.foothold_id
-
-    def _clone_map_width(self) -> float:
-        floors = [floor for floor in self.current_map.footholds.values() if floor.x1 != floor.x2]
-        return float(max(floor.right for floor in floors) - min(floor.left for floor in floors)) if floors else 0.0
-
-    def _clone_map_height(self) -> float:
-        floors = [floor for floor in self.current_map.footholds.values() if floor.x1 != floor.x2]
-        ys = [floor.y_at(floor.left) for floor in floors] + [floor.y_at(floor.right) for floor in floors]
-        return float(max(ys) - min(ys)) if ys else 0.0
-
-    def _zone_clone_target(self, clone: ShadowCloneState) -> MonsterState | None:
-        """A 多重影分身 clone fights the nearest monster of its own map quarter within CLONE_ROAM_RADIUS of where it was
-        put, and stays where it is when there is none: it never wanders off to another part of the map."""
-        in_range = [monster for monster in self._zone_monsters(clone.zone) if abs(monster.x - clone.anchor_x) <= CLONE_ROAM_RADIUS]
-        return min(in_range, key=lambda monster: (monster.x - clone.x) ** 2 + (monster.y - clone.y) ** 2, default=None)
+        return min(around_post, key=lambda monster: (monster.x - clone.x) ** 2 + (monster.y - clone.y) ** 2, default=None)
 
     def _collect_clone_loot(self, known_drop_ids: set[int]) -> None:
         """The clones share the caster's bag: what their kill dropped goes straight into it, wherever the clone stands."""
@@ -45298,8 +45266,8 @@ class FakeFlashSession:
         self,
         clone: ShadowCloneState,
     ) -> tuple[MonsterState | None, FakeFlashSession | None]:
-        if clone.zone >= 0:
-            return self._zone_clone_target(clone), None
+        if clone.guards_post:
+            return self._post_clone_target(clone), None
         monster_target = self.monsters.get(self.last_combat_target_monster_id)
         if monster_target is not None and monster_target.hp <= 0:
             monster_target = None
@@ -45779,7 +45747,7 @@ class FakeFlashSession:
                 if monster_target.hp == 0:
                     known_drops = set(self.drops)
                     self._handle_monster_killed(monster_target, critical=critical)
-                    if clone.zone >= 0:
+                    if clone.guards_post:
                         self._collect_clone_loot(known_drops)
             elif player_target is not None:
                 self._broadcast_player_attack_info(
@@ -45998,6 +45966,18 @@ class FakeFlashSession:
                 f"{self.x}:{self.y}:0:0:0:0:0:0",
             )
 
+    def _dismiss_shadow_clones(self, skill_state: SkillState, definition: SkillDefinition) -> bool:
+        """解除分身之术: every clone of this player goes at once; with none there is nothing to pay for."""
+        if not self.shadow_clones:
+            self._send_character_notice("当前没有分身。")
+            self.send_text(f"{op(ServerOpcode.COOLDOWN)}:{definition.skill_id}:0")
+            return False
+        if not self._consume_skill_cast(skill_state, definition):
+            return False
+        self._clear_shadow_clones()
+        self._send_character_notice("分身已解除。")
+        return True
+
     def _cast_project_special_skill(
         self,
         read_str: str,
@@ -46007,6 +45987,8 @@ class FakeFlashSession:
         skill_id = definition.skill_id
         if not self._has_project_skill_prerequisite(skill_id):
             return False
+        if skill_id == DISMISS_SHADOW_CLONE_SKILL_ID:
+            return self._dismiss_shadow_clones(skill_state, definition)
         if skill_id in SHADOW_CLONE_SKILL_IDS:
             if not self._consume_or_reuse_skill_cast(skill_state, definition):
                 return False

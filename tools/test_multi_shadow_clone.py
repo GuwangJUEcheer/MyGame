@@ -36,19 +36,24 @@ class SkillRecordTests(unittest.TestCase):
     def record(self):
         return CATALOG._decode_section(CATALOG.raw_skill_sections['000'])['skill']['0009031']['info']
 
-    def test_it_cools_down_for_ten_minutes_costs_no_essence_and_needs_no_other_skill(self):
+    def test_it_cools_down_for_ten_seconds_costs_no_essence_and_needs_no_other_skill(self):
         record = self.record()
-        self.assertEqual((record['cool_down']['cdBase'], record['consumeZqLevel'], record['open']['reqSkill']), (600, 0, 0))
+        self.assertEqual((record['cool_down']['cdBase'], record['consumeZqLevel'], record['open']['reqSkill']), (10, 0, 0))
 
     def test_it_is_still_learned_from_its_own_book(self):
         self.assertEqual(self.record()['open']['reqBook'], '6000131')
 
-    def test_the_balance_table_says_four_clones_for_ten_minutes_at_a_third_of_the_chakra(self):
+    def test_the_balance_table_says_four_clones_for_five_minutes_with_a_ten_second_cooldown_at_a_third_of_the_chakra(self):
         balance = game.PROJECT_SPECIAL_SKILL_BALANCE[SKILL]
         self.assertEqual((balance['clone_count'], balance['duration_ms'], balance['cooldown_ms'], balance['zq_cost']),
-                         (4, 600_000, 600_000, 0))
+                         (4, 300_000, 10_000, 0))
         self.assertEqual(game.project_special_skill_mp_cost(SKILL, 1, 3_000), 1_000)
         self.assertEqual(game.project_special_skill_zq_cost(SKILL, 1), 0)
+
+    def test_the_dismiss_skill_is_its_own_book_and_nearly_free_with_a_one_second_cooldown(self):
+        record = CATALOG._decode_section(CATALOG.raw_skill_sections['000'])['skill']['0009034']['info']
+        self.assertEqual((record['cool_down']['cdBase'], record['consumeZqLevel'], record['open']['reqBook']), (1, 0, '6000134'))
+        self.assertEqual(game.PROJECT_SPECIAL_SKILL_BALANCE[game.DISMISS_SHADOW_CLONE_SKILL_ID]['cooldown_ms'], 1_000)
 
     def test_the_single_clone_skill_is_untouched(self):
         balance = game.PROJECT_SPECIAL_SKILL_BALANCE[game.SHADOW_CLONE_SKILL_ID]
@@ -116,51 +121,44 @@ class CloneBehaviourTests(unittest.TestCase):
 
     def spawn(self):
         self.assertTrue(self.session._spawn_shadow_clones(SKILL))
-        return sorted(self.session.shadow_clones.values(), key=lambda clone: clone.zone)
-
-    def test_the_map_is_cut_into_four_quarters_around_its_middle(self):
-        s = self.session
-        self.assertEqual(s._clone_map_center(), (700.0, 300.0))
-        self.assertEqual([s._clone_zone_of(200, 100), s._clone_zone_of(200, 500), s._clone_zone_of(1200, 100), s._clone_zone_of(1200, 500)],
-                         [UPPER_LEFT, LOWER_LEFT, UPPER_RIGHT, LOWER_RIGHT])
+        return sorted(self.session.shadow_clones.values(), key=lambda clone: clone.actor_id)
 
     def test_four_clones_each_with_a_quarter_of_every_attribute_of_the_caster(self):
         clones = self.spawn()
-        self.assertEqual([c.zone for c in clones], [0, 1, 2, 3])
+        self.assertEqual((len(clones), all(c.guards_post for c in clones)), (4, True))
         for clone in clones:
             self.assertEqual((clone.max_hp, clone.hp, clone.attack, clone.defence, clone.critical, clone.evasion),
                              (1_000, 1_000, 1_000, 500, 100, 200))
 
-    def test_the_clones_last_ten_minutes(self):
+    def test_the_clones_last_five_minutes(self):
         before = time.monotonic()
         for clone in self.spawn():
-            self.assertAlmostEqual(clone.expires_at - before, 600, delta=5)
+            self.assertAlmostEqual(clone.expires_at - before, 300, delta=5)
 
-    def test_each_clone_appears_beside_a_monster_of_its_own_quarter(self):
-        for zone in range(4):
-            self.monster(zone)
+    def test_the_clones_hold_the_spot_where_the_skill_was_used(self):
         for clone in self.spawn():
-            self.assertEqual(self.session._clone_zone_of(clone.x, clone.y), clone.zone)
+            self.assertEqual((clone.anchor_x, clone.anchor_y), (700, 300))
 
-    def test_each_clone_fights_the_nearest_monster_of_its_quarter_not_the_casters_target(self):
+    def test_each_clone_fights_the_nearest_monster_around_its_post_not_the_casters_target(self):
         monsters = {zone: self.monster(zone) for zone in range(4)}
         self.session.last_combat_target_monster_id = monsters[UPPER_LEFT].object_id
         for clone in self.spawn():
-            self.assertIs(self.session._shadow_clone_target(clone)[0], monsters[clone.zone])
+            nearest = min(monsters.values(), key=lambda m: (m.x - clone.x) ** 2 + (m.y - clone.y) ** 2)
+            self.assertIs(self.session._shadow_clone_target(clone)[0], nearest)
 
-    def test_a_clone_whose_quarter_is_empty_stays_put_instead_of_wandering_to_another_quarter(self):
-        self.monster(UPPER_RIGHT)
-        for clone in self.spawn():
-            target = self.session._shadow_clone_target(clone)[0]
-            self.assertEqual(target is not None, clone.zone == UPPER_RIGHT)
-
-    def test_a_clone_ignores_monsters_of_its_quarter_beyond_its_roaming_radius(self):
-        clone = self.spawn()[UPPER_LEFT]
+    def test_a_clone_ignores_monsters_beyond_its_roaming_radius_and_stays_put_when_there_are_none(self):
+        clone = self.spawn()[0]
         near = self.monster(UPPER_LEFT, object_id=1)
         far = self.monster(UPPER_LEFT, object_id=2)
         far.x = clone.anchor_x + game.CLONE_ROAM_RADIUS + 50
         self.assertIs(self.session._shadow_clone_target(clone)[0], near)
         near.hp = 0
+        self.assertIsNone(self.session._shadow_clone_target(clone)[0])
+
+    def test_a_clone_ignores_monsters_too_far_above_or_below_its_post(self):
+        clone = self.spawn()[0]
+        monster = self.monster(UPPER_LEFT)
+        monster.y = clone.anchor_y + game.CLONE_ROAM_HEIGHT + 50
         self.assertIsNone(self.session._shadow_clone_target(clone)[0])
 
     def test_the_single_clone_skill_still_follows_the_casters_target(self):
@@ -169,7 +167,7 @@ class CloneBehaviourTests(unittest.TestCase):
         self.session.last_combat_target_monster_id = target.object_id
         self.assertTrue(self.session._spawn_shadow_clones(game.SHADOW_CLONE_SKILL_ID))
         (clone,) = self.session.shadow_clones.values()
-        self.assertEqual(clone.zone, -1)
+        self.assertFalse(clone.guards_post)
         self.assertIs(self.session._shadow_clone_target(clone)[0], target)
 
     def test_what_a_clone_kills_goes_straight_into_the_casters_bag(self):
@@ -215,15 +213,29 @@ class CloneBehaviourTests(unittest.TestCase):
         self.assertEqual((damage, critical), ((4_000 - (3_000 - owner_dexterity // 2)) // 4, False))
         self.assertGreater(damage, 1)
 
+    def test_the_dismiss_skill_removes_every_clone(self):
+        self.spawn()
+        definition = CATALOG.get_skill_definition(game.DISMISS_SHADOW_CLONE_SKILL_ID)
+        state = game.SkillState(skill_id=definition.skill_id)
+        self.assertTrue(self.session._dismiss_shadow_clones(state, definition))
+        self.assertEqual(self.session.shadow_clones, {})
+
+    def test_the_dismiss_skill_with_no_clones_does_nothing_and_costs_nothing(self):
+        definition = CATALOG.get_skill_definition(game.DISMISS_SHADOW_CLONE_SKILL_ID)
+        state = game.SkillState(skill_id=definition.skill_id)
+        self.session._send_character_notice = Mock()
+        self.assertFalse(self.session._dismiss_shadow_clones(state, definition))
+        self.session._send_character_notice.assert_called_once_with('当前没有分身。')
+
     def test_a_clone_that_takes_a_lethal_hit_is_gone(self):
         clones = self.spawn()
         clones[0].hp = 0
         self.session._tick_shadow_clones(time.monotonic())
-        self.assertEqual(sorted(c.zone for c in self.session.shadow_clones.values()), [1, 2, 3])
+        self.assertEqual(len(self.session.shadow_clones), 3)
 
-    def test_all_clones_are_gone_after_ten_minutes(self):
+    def test_all_clones_are_gone_after_five_minutes(self):
         self.spawn()
-        self.session._tick_shadow_clones(time.monotonic() + 601)
+        self.session._tick_shadow_clones(time.monotonic() + 301)
         self.assertEqual(self.session.shadow_clones, {})
 
 
