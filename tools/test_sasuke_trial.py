@@ -87,7 +87,7 @@ class SasukeTrialTests(unittest.TestCase):
     def test_exact_stats_and_normal_damage_for_all_three_phases(self):
         for mob_id, _, level, attack, hp, _ in patch.PHASES:
             definition = self.catalog.get_monster_definition(mob_id)
-            self.assertEqual((definition.level, definition.attack, definition.max_hp), (level, attack, hp))
+            self.assertEqual((definition.level, definition.attack, definition.max_hp), (level, attack * game.BOSS_STAT_PERCENT // 100, hp * game.BOSS_STAT_PERCENT // 100))
             self.assertEqual(definition.fixed_damage, 0)
             monster = game.MonsterState(template_id=mob_id, hp=hp, max_hp=hp)
             self.assertGreater(self.session._monster_damage_amount(monster, 20000), self.session._monster_damage_amount(monster, 10000))
@@ -158,7 +158,7 @@ class SasukeTrialTests(unittest.TestCase):
                 ids = self.session.world_state.scheduled_object_ids['monster-event:10']
                 self.assertNotIn(monster.object_id, ids)
                 monster = self.session.monsters[next(iter(ids))]
-                self.assertEqual(monster.hp, patch.PHASES[index+1][4])
+                self.assertEqual(monster.hp, patch.PHASES[index+1][4] * game.BOSS_STAT_PERCENT // 100)
         self.assertEqual(sum(drop.is_money for drop in self.session.drops.values()), 30)
         self.assertTrue(any('完成佐助的试炼' in msg for msg in self.messages))
         self.session._sync_monster_activity_events(self.round_time + 60, publish=True)
@@ -181,7 +181,7 @@ class SasukeTrialTests(unittest.TestCase):
         live.hp -= 1000000
         self.session._sync_monster_activity_events(self.round_time + 60, publish=True)
         self.assertIs(self.session.monsters[live.object_id], live)
-        self.assertEqual(live.hp, 199000000)
+        self.assertEqual(live.hp, 200000000 * game.BOSS_STAT_PERCENT // 100 - 1000000)
 
     def test_all_phases_have_infinite_respawn_and_resolve_next_daily_round(self):
         for row in patch.PHASES:

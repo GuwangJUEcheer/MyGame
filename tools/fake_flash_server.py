@@ -2090,6 +2090,14 @@ class PetSpeedField(str, Enum):
     WALK = "wlkSpeed"
 
 
+# 写轮眼 and 轮回眼 gave too much when full: what they add is a tenth of their authored stage values.
+# Bosses were too strong: their authored HP, attack and defence are cut by a fifth.
+BOSS_STAT_PERCENT = 80
+
+EYE_CONFIG_NAMES = frozenset({"XieLunYan", "LunHuiYan"})
+EYE_ATTRIBUTE_DIVISOR = 10
+
+
 class CultivationAttribute(str, Enum):
     """Original growth-system attribute names shared by eyes, fists, seals, and gates."""
 
@@ -8706,11 +8714,11 @@ class GameDataCatalog:
                 or self.mob_names.get(template_id)
                 or "神秘敌人"
             ).translate(SIMPLIFIED_TRANSLATION),
-            max_hp=max(1, self._as_int(info.get("maxHP"), 300)),
+            max_hp=max(1, self._weakened_boss_stat(template_id, decoded, info, "maxHP", 300)),
             experience=max(1, self._as_int(info.get("exp"), 25)),
             level=max(1, self._as_int(info.get("level"), 1)),
-            attack=max(1, self._as_int(info.get("atk"), 10)),
-            defence=max(0, self._as_int(info.get("def"), 0)),
+            attack=max(1, self._weakened_boss_stat(template_id, decoded, info, "atk", 10)),
+            defence=max(0, self._weakened_boss_stat(template_id, decoded, info, "def", 0)),
             evasion=max(0, self._as_int(info.get("eva"), 0)),
             critical=max(0, self._as_int(info.get("bsk"), 0)),
             fixed_damage=max(0, self._as_int(info.get("fixDamage"), 0)),
@@ -8725,6 +8733,15 @@ class GameDataCatalog:
         )
         self.monster_cache[template_id] = definition
         return definition
+
+    def _weakened_boss_stat(self, template_id: int, decoded: dict[str, Any], info: dict[str, Any], key: str, default: int) -> int:
+        """A boss's authored HP, attack and defence, cut to BOSS_STAT_PERCENT (角都's hearts count; other monsters and 【精英】 do not)."""
+        value = self._as_int(info.get(key), default)
+        is_boss = self._as_int(info.get("boss"), 0) or template_id in KAKUZU_HEART_IDS
+        name = str(decoded.get("name") or self.mob_names.get(template_id) or "").translate(SIMPLIFIED_TRANSLATION)
+        if not is_boss or name.startswith("【精英】"):
+            return value
+        return value * BOSS_STAT_PERCENT // 100
 
     @classmethod
     def _parse_equipment_attributes(cls, raw_attributes: Any) -> tuple[tuple[int, int], ...]:
@@ -51801,6 +51818,8 @@ class FakeFlashSession:
                 attributes = self._rouquan_current_attributes(stage, state_key)
             else:
                 attributes = self._cultivation_attributes(config_name, stage)
+            if config_name in EYE_CONFIG_NAMES:
+                attributes = {name: value // EYE_ATTRIBUTE_DIVISOR for name, value in attributes.items()}
             self._merge_growth_attributes(
                 bonuses,
                 attributes,

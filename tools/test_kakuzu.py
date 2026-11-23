@@ -144,7 +144,8 @@ class KakuzuTests(unittest.TestCase):
                                    (2_100_024, (78_899_994, 360_000, 90_720))):
             definition = self.definition(template)
             self.assertEqual((definition.max_hp, definition.attack, definition.defence),
-                             (original[0] + self.jieyin['maxhp'], original[1] + self.jieyin['atk'], original[2] + self.jieyin['def']), template)
+                             tuple(value * game.BOSS_STAT_PERCENT // 100 for value in
+                                   (original[0] + self.jieyin['maxhp'], original[1] + self.jieyin['atk'], original[2] + self.jieyin['def'])), template)
 
 
 if __name__ == '__main__':

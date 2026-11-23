@@ -70,8 +70,10 @@ class SecondPhaseTests(unittest.TestCase):
 
     def test_itachi_phase_two_adds_the_opened_blade_and_two_skills(self):
         one, two = (self.catalog.get_monster_definition(t) for t in (ITACHI, game.ITACHI_PHASE_TWO))
-        self.assertEqual((two.level, two.attack, two.max_hp),
-                         (120, one.attack + OPENED_BLADE_ATK, one.max_hp + OPENED_BLADE_HP))
+        weakened = lambda value: value * game.BOSS_STAT_PERCENT // 100
+        self.assertEqual(two.level, 120)
+        self.assertAlmostEqual(two.attack - one.attack, weakened(OPENED_BLADE_ATK), delta=1)
+        self.assertAlmostEqual(two.max_hp - one.max_hp, weakened(OPENED_BLADE_HP), delta=1)
         self.assertTrue({TSUKUYOMI, AMATERASU} <= {attack.skill_id for attack in two.attacks})
 
     def test_pain_phase_two_is_ten_times_phase_one_at_level_150(self):

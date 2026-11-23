@@ -57,7 +57,8 @@ class SasukeBossTests(unittest.TestCase):
 
     def test_the_phases_have_their_original_attack_and_defence(self):
         stats = [(self.definition(phase).attack, self.definition(phase).defence) for phase in (PHASE_ONE, PHASE_TWO, PHASE_THREE)]
-        self.assertEqual(stats, [(100_000, 604), (2_000_000, 12_080), (20_000_000, 120_800)])
+        self.assertEqual(stats, [(a * game.BOSS_STAT_PERCENT // 100, d * game.BOSS_STAT_PERCENT // 100)
+                                 for a, d in [(100_000, 604), (2_000_000, 12_080), (20_000_000, 120_800)]])
 
     def test_phase_one_uses_fire_and_lightning_class_skills(self):
         self.assertLessEqual({1001001, 1001002, 1001003, 3001001, 3001002, 3001003}, set(self.skills_of(PHASE_ONE)))
