@@ -100,8 +100,8 @@ class EliteSweepTests(unittest.TestCase):
         self.assertEqual(sweep(result), [])
         self.assertEqual(result.store.state.progression.hero_enter_counts, {})
 
-    def test_the_bonus_roll_makes_a_manual_clear_pay_more_gold_bags(self):
-        self.assertEqual((game.HERO_COPY_GOLD_MULTIPLIER, game.HERO_COPY_BONUS_ROLL_CHANCE_PER_10K), (1.5, 5_000))
+    def test_every_clear_rolls_twice_and_pays_four_times_the_gold(self):
+        self.assertEqual((game.HERO_COPY_GOLD_MULTIPLIER, game.HERO_COPY_BONUS_ROLL_CHANCE_PER_10K), (4, 10_000))
 
 
 class EliteBossPrizeKindsTests(unittest.TestCase):

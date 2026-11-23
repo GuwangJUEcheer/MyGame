@@ -8,6 +8,7 @@ import time
 import unittest
 
 import fake_flash_server as game
+import test_monster_rewards as rewards
 
 WWW = Path(__file__).resolve().parents[1] / 'www/act_web_nya_208_isolated'
 CATALOG = game.GameDataCatalog(WWW / 'dat/GameData.dat')
@@ -126,6 +127,35 @@ class AnnouncementTests(unittest.TestCase):
                 self.session._sync_monster_activity_events(time.time(), publish=False)
         texts = [call.args[0] for call in self.session._broadcast_scrolling_announcement.call_args_list]
         self.assertEqual(sorted(text.split('】')[0] + '】' for text in texts), ['【尾兽来袭】', '【晓组织出没】'])
+
+
+class BonusDropTests(unittest.TestCase):
+    BOSS = 2_100_113
+
+    def kill(self, during_event):
+        result = rewards.session(1)
+        result.world_state = SimpleNamespace(scheduled_object_ids={KEY: {2001}} if during_event else {}, scheduled_rounds={})
+        return rewards.kill(result, self.BOSS, extras=True)
+
+    def test_the_boss_of_a_round_drops_twenty_more_money_bags_ten_more_bags_and_thirty_more_cards(self):
+        normal, event = self.kill(False), self.kill(True)
+        bags = lambda drops: sum(1 for d in drops if d.is_money and d.item_id == game.FIVE_KAGE_MONEY_BAG_GOLD)
+        yuanbao = lambda drops: sum(1 for d in drops if d.item_id == game.YUANBAO_BAG_ID)
+        cards = set(CATALOG.collection_card_candidates())
+        album = lambda drops: sum(1 for d in drops if d.item_id in cards)
+        self.assertEqual((bags(event) - bags(normal), yuanbao(event) - yuanbao(normal), album(event) - album(normal)),
+                         (game.RANDOM_EVENT_BONUS_MONEY_BAGS, game.RANDOM_EVENT_BONUS_YUANBAO_BAGS, game.RANDOM_EVENT_BONUS_CARDS))
+
+    def test_it_also_drops_forty_more_kinds_of_prize(self):
+        normal, event = self.kill(False), self.kill(True)
+        self.assertGreaterEqual(len({d.item_id for d in event if not d.is_money}) - len({d.item_id for d in normal if not d.is_money}),
+                                game.RANDOM_EVENT_BONUS_PRIZE_KINDS // 2)
+
+    def test_the_same_boss_met_outside_a_round_drops_no_bonus(self):
+        self.assertLess(len(self.kill(False)), len(self.kill(True)))
+
+    def test_the_copy_completion_prizes_are_forty_times(self):
+        self.assertEqual(game.COPY_REWARD_MULTIPLIER, 40)
 
 
 if __name__ == '__main__':

@@ -196,7 +196,7 @@ class TrainingTests(unittest.TestCase):
         trainee.elite_affixes = ()
         level = game.GAME_DATA_CATALOG.get_monster_definition(trainee.template_id).level
         rows = result._copy1_drop_rows(trainee, game.GAME_DATA_CATALOG.get_monster_definition(trainee.template_id))
-        self.assertEqual(rows, ({"kind": "money", "count": level * 100, "prob10000": 500},))
+        self.assertEqual(rows, ({"kind": "money", "count": level * 100, "prob10000": result.COPY1_COMMON_BAG_PER_10K},))
         trainee.elite_affixes = (game.EliteAffix(game.op(game.EliteAttribute.MONEY), 5, 10_000),)
         rows = result._copy1_drop_rows(trainee, game.GAME_DATA_CATALOG.get_monster_definition(trainee.template_id))
         self.assertEqual(rows, ({"kind": "money", "count": level * 500, "prob10000": 10_000},))
@@ -204,7 +204,7 @@ class TrainingTests(unittest.TestCase):
         boss_definition = game.GAME_DATA_CATALOG.get_monster_definition(boss.template_id)
         rows = result._copy1_drop_rows(boss, boss_definition)
         self.assertEqual([r["itemId"] for r in rows if r["kind"] == "item"], [4_000_006, 3_000_006])
-        self.assertEqual([r["count"] for r in rows if r["kind"] == "money"], [boss_definition.level * 500] * 5)
+        self.assertEqual([r["count"] for r in rows if r["kind"] == "money"], [boss_definition.level * 500] * result.COPY1_BOSS_BAG_COUNT)
         self.assertTrue(all(r["prob10000"] == 10_000 for r in rows))
 
     def test_money_variant_rate_and_instructors_never_mutate(self):

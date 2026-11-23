@@ -275,14 +275,17 @@ class RewardTests(unittest.TestCase):
         result._complete_active_copy()
         result._complete_active_copy()
         self.assertEqual(result.store.state.progression.stage_progress['副本待领:5'], 1)
-        self.assertEqual(sum('15029001&50@11010091&800@15040001&5' in message for message in result.messages), 1)
+        m = game.COPY_REWARD_MULTIPLIER
+        self.assertEqual(sum(f'15029001&{50 * m}@11010091&{800 * m}@15040001&{5 * m}' in message for message in result.messages), 1)
         result._has_inventory_capacity = Mock(return_value=True)
         result._add_inventory_item = Mock(side_effect=lambda i, n: (SimpleNamespace(item_id=i, quantity=n), True))
         result._send_inventory_add = Mock()
         result._claim_copy_reward(5)
         result._claim_copy_reward(5)
-        self.assertEqual([call.args for call in result._add_inventory_item.call_args_list],
-                         [(15029001, 50), (11010091, 800), (15040001, 5)])
+        granted = {}
+        for call in result._add_inventory_item.call_args_list:     # a prize bigger than one stack comes as several stacks
+            granted[call.args[0]] = granted.get(call.args[0], 0) + call.args[1]
+        self.assertEqual(granted, {15029001: 50 * m, 11010091: 800 * m, 15040001: 5 * m})
         self.assertEqual(result.store.state.progression.stage_progress['副本待领:5'], 0)
 
     def test_full_inventory_keeps_the_completion_prize_pending(self):

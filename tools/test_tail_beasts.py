@@ -200,34 +200,49 @@ class TailBeastGameplayTests(unittest.TestCase):
         self.session.active_copy_started_at = time.monotonic() - 60
         self.session._complete_active_copy()
 
+    @staticmethod
+    def wanted():
+        """The prizes of the copy as the completion window pays them: multiplied, in as many stacks as it takes."""
+        return {item: count * game.COPY_REWARD_MULTIPLIER for item, count in patch.PRIZES}
+
+    def held(self, store=None):
+        totals = {}
+        for item in (store or self.store).state.inventory.values():
+            totals[item.item_id] = totals.get(item.item_id, 0) + item.quantity
+        return totals
+
+    def slots_needed(self):
+        return sum(-(-count // game._item_stack_limit(item)) for item, count in self.wanted().items())
+
     def test_team7_completion_window_and_actual_claim_match_exact_rewards_once(self):
         self.complete()
-        self.assertTrue(any('15029001&50@11010091&800@15040001&5' in msg for msg in self.messages))
+        m = game.COPY_REWARD_MULTIPLIER
+        self.assertTrue(any(f'15029001&{50 * m}@11010091&{800 * m}@15040001&{5 * m}' in msg for msg in self.messages))
         self.session._claim_copy_reward(5)
         self.session._claim_copy_reward(5)
-        self.assertEqual({item.item_id: item.quantity for item in self.store.state.inventory.values()}, dict(patch.PRIZES))
+        self.assertEqual(self.held(), self.wanted())
         self.assertEqual(self.store.state.progression.stage_progress['副本待领:5'], 0)
         loaded = game.SinglePlayerStore(self.path)
-        self.assertEqual({item.item_id: item.quantity for item in loaded.state.inventory.values()}, dict(patch.PRIZES))
-        self.assertTrue(any('&800&' in msg for msg in self.messages))  # unsigned-short item payload
+        self.assertEqual(self.held(loaded), self.wanted())
+        self.assertTrue(any(f'&{game._item_stack_limit(11010091)}&' in msg for msg in self.messages))  # a full stack, within the unsigned-short item payload
 
     def test_full_bag_retains_pending_prize_then_allows_claim_after_freeing_space(self):
-        self.store.state.bag_capacity = 2
+        self.store.state.bag_capacity = self.slots_needed() - 1
         self.complete()
         self.session._claim_copy_reward(5)
         self.assertEqual(self.store.state.progression.stage_progress['副本待领:5'], 1)
         self.assertFalse(self.store.state.inventory)
-        self.store.state.bag_capacity = 3
+        self.store.state.bag_capacity = self.slots_needed()
         self.session._claim_copy_reward(5)
-        self.assertEqual({item.item_id: item.quantity for item in self.store.state.inventory.values()}, dict(patch.PRIZES))
+        self.assertEqual(self.held(), self.wanted())
 
     def test_prize_stacks_into_nearly_full_bag(self):
-        self.store.state.bag_capacity = 3
         for item, count in patch.PRIZES:
             self.material(item, 1)
+        self.store.state.bag_capacity = self.slots_needed()
         self.complete()
         self.session._claim_copy_reward(5)
-        self.assertEqual({item.item_id: item.quantity for item in self.store.state.inventory.values()}, {item: count + 1 for item, count in patch.PRIZES})
+        self.assertEqual(self.held(), {item: count + 1 for item, count in self.wanted().items()})
 
 
 class TailBeastAssetTests(unittest.TestCase):

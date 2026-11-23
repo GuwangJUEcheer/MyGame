@@ -270,13 +270,20 @@ NEW_JUTSU_BOOK_IDS = tuple(range(6_000_306, 6_000_314))
 for _boss_id, _level in TAILED_BOSS_LEVELS.items():
     FIELD_BOSS_REWARDS[_boss_id] = next(reward for floor, reward in STORY_BOSS_REWARD_BY_TIER if _level >= floor)
 FIELD_BOSS_CARD_COUNT = 10
+# The boss of a 尾兽来袭 or 晓组织出没 round drops this on top of its field-boss rewards: money bags of 500k gold,
+# 元宝袋, different album cards and different prizes of the shared pool (one each).
+RANDOM_EVENT_BONUS_MONEY_BAGS, RANDOM_EVENT_BONUS_YUANBAO_BAGS = 20, 10
+RANDOM_EVENT_BONUS_CARDS, RANDOM_EVENT_BONUS_PRIZE_KINDS = 30, 40
 # Picking up a 元宝袋 shows the 元宝光 effect: a zero-strength attack Buff of that skill, which the client draws on the character.
 YUANBAO_PICKUP_EFFECT_SKILL_ID = 9_441
 YUANBAO_PICKUP_EFFECT_MS = 2_000
 # Elite copies (精英副本): the daily entries of each copy, and the extra reward of a clear (manual or swept).
 HERO_COPY_DAILY_ENTRIES = 3
-HERO_COPY_GOLD_MULTIPLIER = 1.5
-HERO_COPY_BONUS_ROLL_CHANCE_PER_10K = 5_000
+# Elite copies pay four times the gold and always roll their drops twice (a manual clear and a sweep alike).
+HERO_COPY_GOLD_MULTIPLIER = 4
+HERO_COPY_BONUS_ROLL_CHANCE_PER_10K = 10_000
+# The prizes of the completion window of the numbered copies (the first arena .. 护送鸣人) are multiplied by this.
+COPY_REWARD_MULTIPLIER = 40
 # The 【精英】 monsters of the 四战 zone maps: each pays extra money bags, album cards, prizes and sometimes a 元宝袋.
 ZONE_ELITE_IDS = (*range(1_000_070, 1_000_078), *range(1_000_082, 1_000_086), *range(1_000_092, 1_000_098),
                   *range(1_000_100, 1_000_102))
@@ -11950,11 +11957,11 @@ class FakeFlashSession:
     COPY1_SHINRA_BANSHO_SKILL_ID = 2004
     COPY1_VARIANT_PER_10K = 300
     COPY1_VARIANT_MONEY_MULTIPLIER = 5
-    COPY1_COMMON_BAG_PER_10K = 500
+    COPY1_COMMON_BAG_PER_10K = 1_500
     COPY1_COMMON_BAG_PER_LEVEL = 100
-    COPY1_BOSS_BAG_COUNT = 5
+    COPY1_BOSS_BAG_COUNT = 15
     COPY1_BOSS_BAG_PER_LEVEL = 500
-    COPY1_BOSS_ITEMS = ((4_000_006, 1), (3_000_006, 1))
+    COPY1_BOSS_ITEMS = ((4_000_006, 3), (3_000_006, 3))
     BLOOD_BOND_VARIANT_PER_10K = 300
     BLOOD_BOND_BAG_PER_10K = 500
     BLOOD_BOND_BAG_PER_LEVEL = 100
@@ -21370,9 +21377,9 @@ class FakeFlashSession:
         if copy_id == self.XIULIAN_COPY_ID:
             return
         elapsed = max(0, round(time.monotonic() - self.active_copy_started_at))
-        reward_multiplier = 1
+        reward_multiplier = COPY_REWARD_MULTIPLIER
         if copy_id == 8:
-            reward_multiplier = 3 if elapsed <= 60 else 2 if elapsed <= 120 else 1
+            reward_multiplier *= 3 if elapsed <= 60 else 2 if elapsed <= 120 else 1
         rewards = tuple(
             (item_id, count * reward_multiplier)
             for item_id, count in GAME_DATA_CATALOG.copy_rewards(copy_id)
@@ -21457,7 +21464,7 @@ class FakeFlashSession:
         granted: list[tuple[InventoryItem, bool]] = []
         with self.store.lock:
             for item_id, count in rewards:
-                granted.append(self._add_inventory_item(item_id, count))
+                granted.extend(self._add_inventory_item_in_stacks(item_id, count))
             progression.stage_progress[pending_key] = 0
             progression.stage_progress[f"副本奖励倍数:{copy_id}"] = 1
             self.store.save()
@@ -48081,6 +48088,8 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(monster, self._five_kage_reward_rows(monster.template_id), drop_batch_positions)
         if monster.template_id in FIELD_BOSS_REWARDS:
             self._spawn_monster_drop_overrides(monster, self._field_boss_reward_rows(monster.template_id), drop_batch_positions)
+        if self._is_random_event_boss(monster):
+            self._spawn_monster_drop_overrides(monster, self._random_event_bonus_rows(), drop_batch_positions)
         if monster.template_id in ZONE_ELITE_IDS:
             self._spawn_monster_drop_overrides(monster, self._zone_elite_reward_rows(), drop_batch_positions)
         if monster.world_boss_mutant:
@@ -48786,6 +48795,29 @@ class FakeFlashSession:
                 break
             rows.append({"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False})
             chosen.add(item_id)
+        return tuple(rows)
+
+    def _random_event_bonus_rows(self) -> tuple[dict[str, Any], ...]:
+        """The extra drops of the boss of a random-boss event round."""
+        rows: list[dict[str, Any]] = [
+            {"kind": "money", "count": FIVE_KAGE_MONEY_BAG_GOLD, "prob10000": 10_000}
+            for _ in range(RANDOM_EVENT_BONUS_MONEY_BAGS)
+        ]
+        rows += [
+            {"itemId": YUANBAO_BAG_ID, "count": 1, "prob10000": 10_000, "bind": False}
+            for _ in range(RANDOM_EVENT_BONUS_YUANBAO_BAGS)
+        ]
+        cards = GAME_DATA_CATALOG.collection_card_candidates()
+        rows += [
+            {"itemId": item_id, "count": 1, "prob10000": 10_000, "bind": False}
+            for item_id in self.random.sample(cards, min(RANDOM_EVENT_BONUS_CARDS, len(cards)))
+        ]
+        pool = list(FIVE_KAGE_PRIZE_POOL)
+        self.random.shuffle(pool)
+        rows += [
+            {"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False}
+            for item_id, count in pool[:RANDOM_EVENT_BONUS_PRIZE_KINDS]
+        ]
         return tuple(rows)
 
     def _field_boss_reward_rows(self, template_id: int) -> tuple[dict[str, Any], ...]:
@@ -50347,6 +50379,17 @@ class FakeFlashSession:
             return False
         item.can_trade = False
         return True
+
+    def _add_inventory_item_in_stacks(self, item_id: int, quantity: int) -> list[tuple[InventoryItem, bool]]:
+        """Add a quantity that may be bigger than one stack, as many full stacks as it takes."""
+        stack_limit = _item_stack_limit(item_id)
+        added: list[tuple[InventoryItem, bool]] = []
+        remaining = max(0, int(quantity))
+        while remaining > 0:
+            chunk = min(remaining, stack_limit)
+            added.append(self._add_inventory_item(item_id, chunk))
+            remaining -= chunk
+        return added
 
     def _add_inventory_item(
         self,
