@@ -9172,6 +9172,8 @@ class GameDataCatalog:
                 definition = self.get_item_definition(item_id)
                 if definition is None or definition.required_level > monster_level:
                     continue
+                if section_name == "ZhuangBei" and definition.required_level >= UPGRADE_ONLY_EQUIPMENT_LEVEL:
+                    continue                                  # 六道 pieces are only made by 六道仙人
                 if section_name == "ZhuangBei" and not boss and len(candidates) % 4:
                     continue
                 candidates.append(item_id)
