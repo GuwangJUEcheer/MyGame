@@ -56341,10 +56341,17 @@ class FakeFlashSession:
             self._send_character_notice("白眼修炼圆满：柔拳加成×5，八卦空掌伤害×2！")
 
     # --- 仙人模式 (the rules are in sage_mode.py) ----------------------------------------------------------------
-    SAGE_STATE_ATTRIBUTES = ("maxhp", "maxmp", "atk", "def", "atkspeed", "wlkspeed", "damage_reflect", "damage_reduce")
+    SAGE_STATE_ATTRIBUTES = ("maxhp", "maxmp", "atk", "def", "avd", "bsk", "damage_reflect", "damage_reduce")
+
+    def _sage_opened(self) -> bool:
+        return self.store.state.progression.stages.get(sage_mode.LEVEL_KEY, 0) > 0
+
+    def _sage_refines(self) -> int:
+        return max(0, self.store.state.progression.stage_progress.get(sage_mode.REFINE_KEY, 0))
 
     def _sage_level(self) -> int:
-        return max(0, self.store.state.progression.stages.get(sage_mode.LEVEL_KEY, 0))
+        """The layer: 1 once opened, then one more for every ten 精进."""
+        return sage_mode.layer(self._sage_opened(), self._sage_refines())
 
     def _sage_energy(self) -> int:
         energy = self.store.state.progression.stage_progress.get(sage_mode.ENERGY_KEY, 0)
@@ -56361,7 +56368,7 @@ class FakeFlashSession:
         """The attribute bonus of the mode: nothing unless it is on."""
         if not self._sage_active():
             return {}
-        return sage_mode.scaled_attributes(self._sage_benchmark(), self._sage_level())
+        return sage_mode.attributes(self._sage_benchmark(), self._sage_refines())
 
     def _sage_arts(self) -> list[int]:
         """The class ninjutsu the player knows, which can all be raised to their 仙术."""
@@ -56404,11 +56411,11 @@ class FakeFlashSession:
     def _send_sage_state(self) -> None:
         """The page's whole picture: level, energy, costs, the bonus shown, and every class ninjutsu with its 仙术 mark."""
         level = self._sage_level()
-        bonus = sage_mode.scaled_attributes(self._sage_benchmark(), level)
+        bonus = sage_mode.attributes(self._sage_benchmark(), self._sage_refines()) if level else {}
         arts = self._sage_arts()
         values = [
-            level, sage_mode.level_name(level), self._sage_energy(), sage_mode.energy_cap(level), int(self._sage_active()),
-            sage_mode.level_up_cost(level), sage_mode.ABSORB_COST, sage_mode.ABSORB_GAIN, sage_mode.ART_COST,
+            level, sage_mode.level_name(level), self._sage_refines(), self._sage_energy(), sage_mode.energy_cap(level), int(self._sage_active()),
+            sage_mode.next_cost(level > 0), sage_mode.ABSORB_COST, sage_mode.ABSORB_GAIN, sage_mode.ART_COST,
             round(sage_mode.art_multiplier(level) * 100),
             *(min(2_000_000_000, bonus.get(name, 0)) for name in self.SAGE_STATE_ATTRIBUTES),
             len(arts),
@@ -56418,25 +56425,35 @@ class FakeFlashSession:
         self.send_text(f"{op(ServerOpcode.SAGE_ACTION)}:{op(CultivationResponseAction.STATUS)}:" + ":".join(str(v) for v in values))
 
     def _sage_level_up(self) -> None:
-        """Open the mode (level 0 to 1) or raise it one level, for 查克拉精华."""
-        level = self._sage_level()
-        cost = sage_mode.level_up_cost(level)
+        """Open the mode, or 精进 it once more, for 查克拉精华."""
+        opened = self._sage_opened()
+        cost = sage_mode.next_cost(opened)
         if self.character.zq < cost:
-            self._send_system_chat(f"修行仙人模式需要{cost}点查克拉精华。")
+            self._send_system_chat(f"{'精进' if opened else '修行'}仙人模式需要{cost}点查克拉精华。")
             return
+        before = self._sage_level()
         with self.store.lock:
             self.character.zq -= cost
-            self.store.state.progression.stages[sage_mode.LEVEL_KEY] = level + 1
+            progression = self.store.state.progression
+            if opened:
+                progression.stage_progress[sage_mode.REFINE_KEY] = self._sage_refines() + 1
+            else:
+                progression.stages[sage_mode.LEVEL_KEY] = 1
             self.store.save()
         self._send_stats({StatType.ZQ: self.character.zq})
         self._send_all_stats()
-        name = sage_mode.level_name(level + 1)
-        self._send_character_notice(f"仙人模式修行到了「{name}」！")
-        if level == 0 or (level + 1) % 10 == 0:
-            self._broadcast_rare_event(
-                f"恭喜{self.character.name}玩家的仙人模式修行到了「{name}」！",
-                highlights=(self.character.name, name),
-            )
+        level = self._sage_level()
+        if not opened:
+            self._send_character_notice("仙人模式开启！获得须佐之男二阶段的力量。")
+        else:
+            self._send_character_notice(f"仙人模式精进！已精进{self._sage_refines()}次。")
+        if level > before or not opened:
+            name = sage_mode.level_name(level)
+            if level == 1 or level % 10 == 0:
+                self._broadcast_rare_event(
+                    f"恭喜{self.character.name}玩家的仙人模式修行到了「{name}」！",
+                    highlights=(self.character.name, name),
+                )
 
     def _sage_absorb(self) -> None:
         """Gather 自然能量 at once, for 查克拉精华."""

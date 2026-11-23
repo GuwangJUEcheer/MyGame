@@ -81,6 +81,7 @@ package com.mxw.net.client.handlers.channel
          var _loc4_:int = 0;
          _loc2_.level = param1.readInt();
          _loc2_.levelName = param1.readUTF();
+         _loc2_.refines = param1.readInt();
          _loc2_.energy = param1.readInt();
          _loc2_.energyCap = param1.readInt();
          _loc2_.active = param1.readInt() != 0;

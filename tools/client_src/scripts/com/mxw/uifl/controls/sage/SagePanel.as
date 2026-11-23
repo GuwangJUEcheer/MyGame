@@ -22,7 +22,7 @@ package com.mxw.uifl.controls.sage
 
       private static const GREEN:uint = 10412381;
 
-      private static const ATTRIBUTE_NAMES:Array = ["生命","查克拉","攻击","防御","攻速","移速","反弹","减伤"];
+      private static const ATTRIBUTE_NAMES:Array = ["生命","查克拉","攻击","防御","闪避","暴击","反弹","减伤"];
 
       private static const CHIPS_PER_PAGE:int = 4;
 
@@ -232,7 +232,7 @@ package com.mxw.uifl.controls.sage
       private function createLevelRow() : void
       {
          var _loc1_:TextField = text(12,147,50,12,GOLD,true);
-         _loc1_.text = "修行";
+         _loc1_.text = "精进";
          addChild(_loc1_);
          this._pips = new Shape();
          addChild(this._pips);
@@ -345,9 +345,9 @@ package com.mxw.uifl.controls.sage
          this._levelName.text = _loc2_ > 0 ? String(param1.levelName) : "尚未修行 · 以查克拉精华开启仙道";
          this._stateText.text = _loc3_ ? "◆ 仙人模式 · 发动中" : (_loc2_ > 0 ? "◇ 仙人模式 · 待机" : "◇ 未修行");
          this._stateText.textColor = _loc3_ ? 16765311 : PALE;
-         this._levelText.text = _loc2_ > 0 ? "第 " + _loc2_ + " 层" : "";
+         this._levelText.text = _loc2_ > 0 ? "第 " + _loc2_ + " 层 · 精进 " + param1.refines + " 次" : "";
          this._unlimited.text = _loc2_ > 10 ? "∞ 无上限" : "";
-         this.drawPips(_loc2_);
+         this.drawPips(_loc2_ > 0 ? int(param1.refines) % 10 : 0,_loc2_);
          this.drawEnergy();
          this.drawAttributes();
          this.updateButtons();
@@ -377,7 +377,7 @@ package com.mxw.uifl.controls.sage
          return _loc2_;
       }
 
-      private function drawPips(param1:int) : void
+      private function drawPips(param1:int, param7:int) : void
       {
          var _loc2_:Graphics = this._pips.graphics;
          var _loc3_:int = 0;
@@ -391,7 +391,7 @@ package com.mxw.uifl.controls.sage
             _loc5_ = 154;
             _loc6_ = _loc3_ < param1;
             _loc2_.lineStyle(1,_loc6_ ? 16771755 : 5992820,_loc6_ ? 1 : 0.8);
-            _loc2_.beginFill(_loc6_ ? (param1 > 10 ? 16764006 : 16757790) : 1713486,_loc6_ ? 1 : 0.9);
+            _loc2_.beginFill(_loc6_ ? (param7 > 10 ? 16764006 : 16757790) : 1713486,_loc6_ ? 1 : 0.9);
             _loc2_.moveTo(_loc4_,_loc5_ - 7);
             _loc2_.lineTo(_loc4_ + 7,_loc5_);
             _loc2_.lineTo(_loc4_,_loc5_ + 7);
@@ -400,7 +400,7 @@ package com.mxw.uifl.controls.sage
             _loc2_.endFill();
             _loc3_++;
          }
-         this._pips.filters = param1 > 0 ? [new GlowFilter(15039520,param1 > 10 ? 0.9 : 0.5,6,6,2,2)] : [];
+         this._pips.filters = param7 > 0 ? [new GlowFilter(15039520,param7 > 10 ? 0.9 : 0.5,6,6,2,2)] : [];
       }
 
       private function drawEnergy() : void
@@ -454,14 +454,14 @@ package com.mxw.uifl.controls.sage
             TextField(this._attributeValues[_loc4_]).text = _loc2_[_loc4_] > 0 ? "+" + format(_loc2_[_loc4_]) : "--";
             _loc4_++;
          }
-         this._hint.text = int(this._status.level) > 0 ? "每层 = 须佐之男二阶段的 10%，层数无上限；发动中每 6 秒消耗 1 点自然能量；仙术伤害 ×" + (Number(this._status.multiplier) / 100).toFixed(2) : "开启修行后，发动仙人模式获得上方属性，职业忍术可升级为仙术";
+         this._hint.text = int(this._status.level) > 0 ? "开启即须佐之男二阶段；每精进一次(10万精华)+100攻防闪+1暴击，无上限；每6秒耗1点能量；仙术×" + (Number(this._status.multiplier) / 100).toFixed(2) : "开启后发动仙人模式获得上方属性，可不断精进；职业忍术可升级为仙术";
       }
 
       private function updateButtons() : void
       {
          var _loc1_:int = int(this._status.level);
          var _loc2_:Boolean = Boolean(this._status.active);
-         this._levelButton.setLabel(_loc1_ > 0 ? "提升修行" : "开启修行",format(this._status.nextCost) + " 查克拉精华");
+         this._levelButton.setLabel(_loc1_ > 0 ? "精进仙人模式" : "开启仙人模式",format(this._status.nextCost) + " 查克拉精华");
          this._absorbButton.setLabel("吸收自然能量","+" + this._status.absorbGain + "  /  " + format(this._status.absorbCost) + " 精华");
          this._absorbButton.setUsable(_loc1_ > 0 && int(this._status.energy) < int(this._status.energyCap));
          this._toggleButton.setLabel(_loc2_ ? "解除仙人模式" : "进入仙人模式");

@@ -20,27 +20,26 @@ class SageRulesTests(unittest.TestCase):
         self.assertEqual(CATALOG.get_cultivation_stage('XieLunYan', 7)['name'], '万花筒写轮眼-须佐之男二阶段')
         self.assertEqual((BENCHMARK['maxhp'], BENCHMARK['atk'], BENCHMARK['def']), (1_000_000, 420_000, 210_000))
 
-    def test_level_ten_gives_exactly_the_benchmark(self):
-        self.assertEqual(sage_mode.scaled_attributes(BENCHMARK, 10), BENCHMARK)
+    def test_opening_the_mode_gives_exactly_the_benchmark(self):
+        self.assertEqual(sage_mode.attributes(BENCHMARK, 0), BENCHMARK)
 
-    def test_every_level_adds_a_tenth_of_it_and_there_is_no_top(self):
-        for level in (1, 5, 10, 11, 50, 100, 400):
-            self.assertEqual(sage_mode.scaled_attributes(BENCHMARK, level)['atk'], 420_000 * level // 10, level)
-        self.assertGreater(sage_mode.scaled_attributes(BENCHMARK, 401)['atk'], sage_mode.scaled_attributes(BENCHMARK, 400)['atk'])
+    def test_every_refine_adds_100_attack_defence_evasion_and_1_critical_and_there_is_no_top(self):
+        for refines in (1, 10, 1_000, 100_000):
+            bonus = sage_mode.attributes(BENCHMARK, refines)
+            self.assertEqual([bonus[k] - BENCHMARK.get(k, 0) for k in ('atk', 'def', 'avd', 'bsk')],
+                             [100 * refines, 100 * refines, 100 * refines, refines], refines)
+            self.assertEqual(bonus['maxhp'], BENCHMARK['maxhp'])
 
     def test_only_the_wire_ceiling_stops_the_numbers(self):
-        huge = sage_mode.scaled_attributes(BENCHMARK, 10 ** 9)
+        huge = sage_mode.attributes(BENCHMARK, 10 ** 12)
         self.assertTrue(all(value <= sage_mode.ATTRIBUTE_CEILING for value in huge.values()))
 
-    def test_no_level_no_bonus(self):
-        self.assertEqual(sage_mode.scaled_attributes(BENCHMARK, 0), {})
+    def test_opening_costs_a_million_and_each_refine_a_hundred_thousand(self):
+        self.assertEqual((sage_mode.next_cost(False), sage_mode.next_cost(True)), (1_000_000, 100_000))
 
-    def test_the_costs_grow_but_stop_at_the_ceiling(self):
-        costs = [sage_mode.level_up_cost(level) for level in range(0, 60)]
-        self.assertEqual((costs[0], costs[1], costs[2], costs[19], costs[20], costs[59]),
-                         (1_000_000, 500_000, 1_000_000, 9_500_000, 10_000_000, 10_000_000))
-        self.assertEqual(costs[1:], sorted(costs[1:]))         # opening costs more than the first levels after it
-        self.assertLessEqual(max(costs), game.MAX_ZQ)           # always payable with a full essence bar
+    def test_the_layer_is_one_once_opened_and_one_more_for_every_ten_refines(self):
+        self.assertEqual([sage_mode.layer(False, 50), sage_mode.layer(True, 0), sage_mode.layer(True, 9), sage_mode.layer(True, 10),
+                          sage_mode.layer(True, 95)], [0, 1, 1, 2, 10])
 
     def test_the_energy_cap_grows_with_the_level(self):
         self.assertEqual([sage_mode.energy_cap(level) for level in (0, 1, 10, 100)], [100, 110, 200, 1_100])
@@ -49,7 +48,7 @@ class SageRulesTests(unittest.TestCase):
         self.assertEqual((sage_mode.level_name(0), sage_mode.level_name(1), sage_mode.level_name(10)), ('未修行', '初窥仙道', '六道仙人之境'))
         self.assertEqual((sage_mode.level_name(11), sage_mode.level_name(25)), ('仙人无极·第1重', '仙人无极·第15重'))
 
-    def test_a_sage_art_hits_three_times_as_hard_at_level_ten_and_more_beyond(self):
+    def test_a_sage_art_hits_three_times_as_hard_at_layer_ten_and_more_beyond(self):
         self.assertEqual((sage_mode.art_multiplier(10), sage_mode.art_multiplier(100)), (3.0, 16.5))
 
     def test_class_ninjutsu_are_the_four_element_ones(self):
@@ -88,9 +87,11 @@ class SageSessionTests(unittest.TestCase):
     def request(self, action, *values):
         self.session.handle_sage_mode(':'.join([str(game.op(game.ClientOpcode.SAGE_ACTION)), str(action), *map(str, values)]))
 
-    def reach(self, level, energy=100, active=False):
+    def reach(self, level, energy=100, active=False, refines=None):
+        """Put the player at this layer (0 = not opened) with its natural number of refines unless given."""
         progression = self.store.state.progression
-        progression.stages[sage_mode.LEVEL_KEY] = level
+        progression.stages[sage_mode.LEVEL_KEY] = int(level > 0)
+        progression.stage_progress[sage_mode.REFINE_KEY] = max(0, level - 1) * 10 if refines is None else refines
         progression.stage_progress[sage_mode.ENERGY_KEY] = energy
         progression.stage_progress[sage_mode.ACTIVE_KEY] = int(active)
 
@@ -107,18 +108,26 @@ class SageSessionTests(unittest.TestCase):
         self.request(game.SageRequest.LEVEL_UP)
         self.assertEqual((self.session._sage_level(), self.session.character.zq), (1, 2_000_000))
 
-    def test_every_level_costs_its_price_and_there_is_always_a_next_one(self):
-        for level in (1, 9, 10, 99, 500):
-            self.reach(level)
-            self.session.character.zq = 20_000_000
+    def test_every_hundred_thousand_essence_is_one_refine(self):
+        self.reach(1, refines=0)
+        self.session.character.zq = 350_000
+        for _ in range(4):
             self.request(game.SageRequest.LEVEL_UP)
-            self.assertEqual((self.session._sage_level(), self.session.character.zq), (level + 1, 20_000_000 - sage_mode.level_up_cost(level)), level)
+        self.assertEqual((self.session._sage_refines(), self.session.character.zq), (3, 50_000))
 
-    def test_reaching_a_new_level_is_announced_and_the_tens_to_everyone(self):
+    def test_ten_refines_make_a_new_layer_and_the_layers_do_not_end(self):
+        self.reach(500, refines=4_999)
+        self.session.character.zq = 100_000
+        self.request(game.SageRequest.LEVEL_UP)
+        self.assertEqual(self.session._sage_level(), 501)
+
+    def test_opening_and_every_tenth_layer_is_announced_to_everyone(self):
         self.session.character.zq = 5_000_000
         self.request(game.SageRequest.LEVEL_UP)
-        self.assertTrue(any('初窥仙道' in n for n in self.session.notices))
-        self.assertTrue(self.session._broadcast_rare_event.called)
+        self.assertTrue(any('须佐' in n for n in self.session.notices))
+        self.assertEqual(self.session._broadcast_rare_event.call_count, 1)
+        self.request(game.SageRequest.LEVEL_UP)
+        self.assertEqual(self.session._broadcast_rare_event.call_count, 1)
 
     # --- the energy --------------------------------------------------------------------------------------------------
     def test_absorbing_needs_a_level_and_gives_twenty_energy_for_a_hundred_thousand_essence(self):
@@ -149,18 +158,17 @@ class SageSessionTests(unittest.TestCase):
         self.request(game.SageRequest.TOGGLE)
         self.assertFalse(self.session._sage_active())
 
-    def test_the_bonus_applies_only_while_the_mode_is_on_and_at_level_ten_equals_the_susanoo_second_stage(self):
-        self.reach(10, active=False)
+    def test_the_bonus_applies_only_while_the_mode_is_on_and_when_opened_equals_the_susanoo_second_stage(self):
+        self.reach(1, refines=0, active=False)
         self.assertEqual(self.session._sage_attributes(), {})
-        self.reach(10, active=True)
+        self.reach(1, refines=0, active=True)
         self.assertEqual(self.session._sage_attributes(), BENCHMARK)
-        bonuses = self.session._growth_attribute_bonuses()
-        self.assertGreaterEqual(bonuses[game.CultivationAttribute.MAX_HP], 1_000_000)
+        self.assertGreaterEqual(self.session._growth_attribute_bonuses()[game.CultivationAttribute.MAX_HP], 1_000_000)
 
-    def test_a_higher_level_is_a_bigger_bonus_without_end(self):
-        for level in (20, 100, 1_000):
-            self.reach(level, active=True)
-            self.assertEqual(self.session._sage_attributes()['atk'], 420_000 * level // 10, level)
+    def test_the_refines_raise_the_bonus_without_end(self):
+        for refines in (10, 1_000, 100_000):
+            self.reach(1, refines=refines, active=True)
+            self.assertEqual(self.session._sage_attributes()['atk'], BENCHMARK['atk'] + 100 * refines, refines)
 
     def test_the_mode_burns_one_energy_every_six_seconds_and_ends_at_zero(self):
         self.reach(1, energy=sage_mode.ENTER_MINIMUM)
@@ -257,13 +265,13 @@ class SageSessionTests(unittest.TestCase):
         self.learn(FIRE_JUTSU, WATER_JUTSU)
         self.reach(10, energy=77, active=True)
         self.request(game.SageRequest.ART, FIRE_JUTSU)
-        (level, level_name, energy, cap, active, next_cost, absorb_cost, absorb_gain, art_cost, multiplier, *rest) = [
+        (level, level_name, refines, energy, cap, active, next_cost, absorb_cost, absorb_gain, art_cost, multiplier, *rest) = [
             int(v) if v.lstrip('-').isdigit() else v for v in self.status()]
         bonus, count, arts = [int(v) for v in rest[:8]], int(rest[8]), rest[9:]
-        self.assertEqual(level_name, '六道仙人之境')
+        self.assertEqual((level_name, refines), ('六道仙人之境', 90))
         self.assertEqual((level, energy, cap, active, next_cost, absorb_cost, absorb_gain, art_cost, multiplier),
-                         (10, 77, 200, 1, 5_000_000, 100_000, 20, 300_000, 300))
-        self.assertEqual((bonus[0], bonus[2], bonus[3]), (1_000_000, 420_000, 210_000))
+                         (10, 77, 200, 1, 100_000, 100_000, 20, 300_000, 300))
+        self.assertEqual((bonus[0], bonus[2], bonus[3]), (1_000_000, 420_000 + 9_000, 210_000 + 9_000))
         self.assertEqual((count, arts), (2, [FIRE_JUTSU, 1, '火遁·烈炎斩', WATER_JUTSU, 0, '水遁·水之刃']))
 
     def test_every_request_answers_with_the_status(self):
