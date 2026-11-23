@@ -194,6 +194,18 @@ class CloneBehaviourTests(unittest.TestCase):
         self.session._collect_clone_loot({1})
         self.assertEqual((len(self.session.drops), len(self.store.state.inventory)), (1, 0))
 
+    def test_a_clone_hits_for_its_share_of_what_the_owner_would_deal_not_for_nothing_against_high_defence(self):
+        monster = self.monster(UPPER_LEFT)
+        clone = self.spawn()[0]
+        clone.critical = 0
+        self.session._player_hit_chance = lambda *args, **kwargs: 100
+        self.session.random = random.Random(1)
+        self.session._monster_stat = lambda monster, value, attribute: 3_000
+        damage, critical = self.session._shadow_clone_monster_damage(clone, monster)
+        owner_dexterity = clone.dexterity * 4
+        self.assertEqual((damage, critical), ((4_000 - (3_000 - owner_dexterity // 2)) // 4, False))
+        self.assertGreater(damage, 1)
+
     def test_a_clone_that_takes_a_lethal_hit_is_gone(self):
         clones = self.spawn()
         clones[0].hp = 0

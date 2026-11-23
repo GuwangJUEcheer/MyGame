@@ -4893,6 +4893,7 @@ class ShadowCloneState:
     moving: bool = False
     attack_animation_until: float = 0.0
     zone: int = -1     # the map quarter a 多重影分身 clone farms: 0 upper left, 1 lower left, 2 upper right, 3 lower right
+    damage_share: int = 1   # the clone has 1/damage_share of the owner's attack; it deals 1/damage_share of the owner's hit
 
 
 @dataclass
@@ -45182,6 +45183,7 @@ class FakeFlashSession:
                 foothold=foothold,
                 max_hp=clone_stat(self._current_max_hp()),
                 hp=clone_stat(self._current_max_hp()),
+                damage_share=max(1, round(10_000 / attribute_ratio_bp)),
                 attack=clone_stat(self._current_attack()),
                 defence=clone_stat(self._current_defence()),
                 critical=clone_stat(self._current_critical()),
@@ -45545,10 +45547,11 @@ class FakeFlashSession:
             definition.evasion,
             EliteAttribute.EVASION,
         )
+        owner_dexterity = clone.dexterity * clone.damage_share
         if self.random.randrange(100) >= self._player_hit_chance(
             definition,
             evasion,
-            clone.dexterity,
+            owner_dexterity,
         ):
             return 0, False
         defence = self._monster_stat(
@@ -45556,8 +45559,10 @@ class FakeFlashSession:
             definition.defence,
             EliteAttribute.DEFENCE,
         )
-        mitigation = max(0, defence - clone.dexterity // 2)
-        damage = max(1, clone.attack - mitigation)
+        # Monster defence is not shared out among the clones: take it off the owner's whole attack, then
+        # give the clone its share of what is left (a quarter of the attack against full defence would be 1).
+        mitigation = max(0, defence - owner_dexterity // 2)
+        damage = max(1, (clone.attack * clone.damage_share - mitigation) // clone.damage_share)
         if skill_definition is not None:
             damage = max(
                 1,
