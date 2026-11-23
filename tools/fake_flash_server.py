@@ -694,6 +694,9 @@ SASUKE_TRIAL_TEMPLATE_IDS = frozenset({5_200_200, 5_200_201, 5_200_202})
 FIRE_TEMPLE_BOSS_IDS = frozenset({2_100_025, 2_100_026})
 # Every 写轮眼 spirit: the twelve originals plus 地怨虞精魄 and 岩甲精魄.
 SHARINGAN_SPIRIT_ITEM_IDS = range(15_022_001, 15_022_015)
+# A monster that drops one of these gives 1-5 of them at a time (a drop row that names another amount keeps it).
+SPIRIT_DROP_ITEM_IDS = frozenset((*SHARINGAN_SPIRIT_ITEM_IDS, 15_036_001))
+SPIRIT_DROP_COUNT_RANGE = (1, 5)
 FIRE_TEMPLE_HIDAN_ID = 2_100_026
 MICE_BOSS_COPY_ID = 20_001
 MICE_BOSS_PORTAL_ID = 32_000
@@ -48427,7 +48430,8 @@ class FakeFlashSession:
                     )
                 if rare_candidates:
                     offset = self.random.randrange(len(rare_candidates))
-                    return rare_candidates[offset], 2, 1
+                    spirit_count = self.random.randint(*SPIRIT_DROP_COUNT_RANGE) if rare_kind == "spirit" else 1
+                    return rare_candidates[offset], 2, spirit_count
         pools = GAME_DATA_CATALOG.drop_candidates_by_kind(monster_level, boss)
         if not boss:
             base_normal_rate = max(
@@ -48592,6 +48596,8 @@ class FakeFlashSession:
         minimum = self._safe_int(row.get("minCount"), 0)
         maximum = self._safe_int(row.get("maxCount"), 0)
         if minimum < 1 or maximum < minimum:
+            if fixed == 1 and self._safe_int(row.get("itemId"), 0) in SPIRIT_DROP_ITEM_IDS:
+                return self.random.randint(*SPIRIT_DROP_COUNT_RANGE)
             return fixed
         return self.random.randint(minimum, maximum)
 
