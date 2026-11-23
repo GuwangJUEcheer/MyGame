@@ -70,12 +70,12 @@ class TailBeastSizeTests(unittest.TestCase):
 
 class RoundChoiceTests(unittest.TestCase):
     def test_the_same_round_always_brings_the_same_beast(self):
-        pick = game.FakeFlashSession._tail_beast_of_round
-        self.assertEqual({pick('2026-11-22:14', BEASTS) for _ in range(20)}.__len__(), 1)
+        pick = game.FakeFlashSession._random_boss_of_round
+        self.assertEqual({pick(game.TAIL_BEAST_EVENT_KEY, '2026-11-22:14', BEASTS) for _ in range(20)}.__len__(), 1)
 
     def test_over_many_rounds_every_beast_comes(self):
-        pick = game.FakeFlashSession._tail_beast_of_round
-        self.assertEqual({pick(f'round-{n}', BEASTS) for n in range(300)}, set(BEASTS))
+        pick = game.FakeFlashSession._random_boss_of_round
+        self.assertEqual({pick(game.TAIL_BEAST_EVENT_KEY, f'round-{n}', BEASTS) for n in range(300)}, set(BEASTS))
 
 
 class BombTests(unittest.TestCase):

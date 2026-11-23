@@ -262,6 +262,10 @@ TAILED_BOSS_LEVELS = {
     2_100_138: 200, 2_100_139: 196, 2_100_140: 197, 2_100_141: 198, 2_100_142: 197, 2_100_143: 197, 2_100_144: 198,
     2_100_145: 205, 2_100_146: 210, 2_100_147: 195,
 }
+# The five 晓 members of the 晓组织出没 event (2100148-2100152) pay like the story bosses of their level.
+AKATSUKI_BOSS_LEVELS = {2_100_148: 188, 2_100_149: 187, 2_100_150: 186, 2_100_151: 189, 2_100_152: 192}
+for _boss_id, _level in AKATSUKI_BOSS_LEVELS.items():
+    FIELD_BOSS_REWARDS[_boss_id] = next(reward for floor, reward in STORY_BOSS_REWARD_BY_TIER if _level >= floor)
 NEW_JUTSU_BOOK_IDS = tuple(range(6_000_306, 6_000_314))
 for _boss_id, _level in TAILED_BOSS_LEVELS.items():
     FIELD_BOSS_REWARDS[_boss_id] = next(reward for floor, reward in STORY_BOSS_REWARD_BY_TIER if _level >= floor)
@@ -481,6 +485,9 @@ SHIKI_FUJIN_MARK_DURATION_MS = 30_000
 SPARE_ATTACK_RATIO = 10
 SPARE_EXEMPT_LEVEL = 70
 TAIL_BEAST_EVENT_KEY = "monster-event:7"
+AKATSUKI_EVENT_KEY = "monster-event:13"      # 晓组织出没: a random 晓 member in a random map, several times a day
+# Events whose boss is chosen at random for each round (the same for everyone) and announced to all when the round starts.
+RANDOM_BOSS_EVENTS = {TAIL_BEAST_EVENT_KEY: "尾兽来袭", AKATSUKI_EVENT_KEY: "晓组织出没"}
 TAIL_BEAST_EVENT_TEMPLATES = (
     2_100_082, 2_100_147, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_106, 2_100_145,
 )                                                      # 一尾 .. 九尾
@@ -16991,6 +16998,8 @@ class FakeFlashSession:
             selected_maps = maps
             if len(maps) > 1 and not event.get("spawnAll"):
                 selected_maps = self._event_round_maps(event_key, maps, round_key, event['id'])
+            if active and event_key in RANDOM_BOSS_EVENTS:
+                self._announce_random_boss_round(event_key, round_key, tuple(event.get("mobs") or ()), selected_maps)
             if self.character.map_id not in selected_maps:
                 self._remove_scheduled_objects(event_key, publish=publish)
                 if self.world_state is not None:
@@ -17004,8 +17013,8 @@ class FakeFlashSession:
             selected_templates = tuple(
                 templates[index % len(templates)] for index in range(max(1, count))
             )
-            if event_key == TAIL_BEAST_EVENT_KEY:
-                selected_templates = (self._tail_beast_of_round(round_key, templates),)
+            if event_key in RANDOM_BOSS_EVENTS:
+                selected_templates = (self._random_boss_of_round(event_key, round_key, templates),)
             positions = tuple(
                 (base_x + (index - len(selected_templates) // 2) * 120, base_y)
                 for index in range(len(selected_templates))
@@ -39265,9 +39274,29 @@ class FakeFlashSession:
         )
 
     @staticmethod
-    def _tail_beast_of_round(round_key: str, templates: tuple[int, ...]) -> int:
-        """The beast of one 尾兽来袭 round: random, but the same for every channel and player of that round."""
-        return random.Random(f"{round_key}:{TAIL_BEAST_EVENT_KEY}").choice(templates)
+    def _random_boss_of_round(event_key: str, round_key: str, templates: tuple[int, ...]) -> int:
+        """The boss of one round of a random-boss event: random, but the same for every channel and player of that round."""
+        return random.Random(f"{round_key}:{event_key}").choice(templates)
+
+    def _announce_random_boss_round(
+        self, event_key: str, round_key: str, templates: tuple[int, ...], maps: tuple[int, ...],
+    ) -> None:
+        """Tell everyone, once per round, which boss came and where (whatever map the announcing player is on)."""
+        state = self.world_state
+        marker = f"announced:{event_key}"
+        if state is None or not maps or state.scheduled_rounds.get(marker) == round_key:
+            return
+        state.scheduled_rounds[marker] = round_key
+        boss = GAME_DATA_CATALOG.get_monster_definition(self._random_boss_of_round(event_key, round_key, templates))
+        map_name = GAME_DATA_CATALOG.map_names.get(maps[0], "忍界")
+        self._broadcast_scrolling_announcement(f"【{RANDOM_BOSS_EVENTS[event_key]}】{boss.name}出现在{map_name}，快去挑战吧！")
+
+    def _is_random_event_boss(self, monster: MonsterState) -> bool:
+        """Whether this monster is the boss of the running round of a random-boss event."""
+        state = self.world_state
+        return state is not None and any(
+            monster.object_id in state.scheduled_object_ids.get(event_key, ()) for event_key in RANDOM_BOSS_EVENTS
+        )
 
     @staticmethod
     def _tail_beast_bomb_percent(template_id: int) -> int:
@@ -47760,7 +47789,7 @@ class FakeFlashSession:
                     kill_notice.replace("#mob#", f"【{definition.name}】"),
                     highlights=(f"【{definition.name}】",),
                 )
-        if monster_event is not None and self._is_event_tail_beast(monster):
+        if monster_event is not None and self._is_random_event_boss(monster):
             kill_notice = str(monster_event.get("killNotice") or "").strip()
             if kill_notice:
                 self._broadcast_rare_event(
