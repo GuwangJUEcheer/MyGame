@@ -220,6 +220,25 @@ class CloneBehaviourTests(unittest.TestCase):
         self.session._grant_dismiss_clone_skill(send=False)
         self.assertIn(game.DISMISS_SHADOW_CLONE_SKILL_ID, self.store.state.skills)
 
+    def test_with_no_monster_to_fight_the_clones_do_not_move_at_all(self):
+        clones = self.spawn()
+        before = [(c.x, c.y, c.foothold) for c in clones]
+        self.session._send_visible.reset_mock()
+        now = time.monotonic()
+        for step in range(50):
+            self.session._tick_shadow_clones(now + step * 0.2)
+        self.assertEqual([(c.x, c.y, c.foothold) for c in clones], before)
+        self.session._send_visible.assert_not_called()
+
+    def test_the_single_clone_with_no_chosen_target_ignores_monsters_far_from_its_owner(self):
+        self.monster(UPPER_LEFT)
+        far = self.monster(LOWER_RIGHT)
+        far.x = self.session.x + game.CLONE_ROAM_RADIUS + 300
+        self.session.monsters.pop(9_000 + UPPER_LEFT)
+        self.assertTrue(self.session._spawn_shadow_clones(game.SHADOW_CLONE_SKILL_ID))
+        (clone,) = self.session.shadow_clones.values()
+        self.assertEqual(self.session._shadow_clone_target(clone), (None, None))
+
     def test_the_dismiss_skill_removes_every_clone(self):
         self.spawn()
         definition = CATALOG.get_skill_definition(game.DISMISS_SHADOW_CLONE_SKILL_ID)

@@ -45284,25 +45284,17 @@ class FakeFlashSession:
             else:
                 self.last_combat_target_character_id = 0
         if monster_target is None and player_target is None:
-            living = [monster for monster in tuple(self.monsters.values()) if monster.hp > 0]
-            if living:
+            # With nothing chosen it helps against the nearest monster around its owner; with no monster there it
+            # stands still (it never goes after other players or off across the map by itself).
+            near_owner = [
+                monster for monster in tuple(self.monsters.values())
+                if monster.hp > 0 and abs(monster.x - self.x) <= CLONE_ROAM_RADIUS and abs(monster.y - self.y) <= CLONE_ROAM_HEIGHT
+            ]
+            if near_owner:
                 monster_target = min(
-                    living,
-                    key=lambda monster: (monster.x - clone.x) ** 2
-                    + (monster.y - clone.y) ** 2,
+                    near_owner,
+                    key=lambda monster: (monster.x - clone.x) ** 2 + (monster.y - clone.y) ** 2,
                 )
-            elif self.hub is not None:
-                enemies = [
-                    peer
-                    for peer in self.hub.visible_peers(self)
-                    if self._can_attack_player(peer)
-                ]
-                if enemies:
-                    player_target = min(
-                        enemies,
-                        key=lambda peer: (peer.x - clone.x) ** 2
-                        + (peer.y - clone.y) ** 2,
-                    )
         return monster_target, player_target
 
     def _shadow_clone_floor(
@@ -45637,6 +45629,9 @@ class FakeFlashSession:
             self._remove_shadow_clone(actor_id)
         for clone in tuple(self.shadow_clones.values()):
             monster_target, player_target = self._shadow_clone_target(clone)
+            if monster_target is None and player_target is None:
+                self._stop_shadow_clone(clone)    # nothing to fight: it stands where it is
+                continue
             target_x = (
                 player_target.x
                 if player_target is not None
