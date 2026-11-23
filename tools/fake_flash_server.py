@@ -12202,6 +12202,7 @@ class FakeFlashSession:
         self._normalize_tier_equipment()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
+        self._grant_best_wills_once()
         self._normalize_equipment_inlays()
         self._normalize_badge_attributes()
         self._normalize_special_equipment_strength()
@@ -15494,6 +15495,7 @@ class FakeFlashSession:
         self._normalize_tier_equipment()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
+        self._grant_best_wills_once()
         self._normalize_equipment_inlays()
         self._normalize_badge_attributes()
         self._normalize_special_equipment_strength()
@@ -54205,6 +54207,47 @@ class FakeFlashSession:
             )
         else:
             self._send_character_notice(f"成功学会忍术【{skill_name}】。")
+
+    BEST_WILLS_GRANT_KEY = "赠礼:最强意志"
+
+    def _best_will_per_attribute(self) -> list[int]:
+        """The level-20 Will with the largest value of every attribute a Will can give (one per kind)."""
+        best: dict[str, tuple[int, int]] = {}
+        for item_id in sorted(GAME_DATA_CATALOG.spirit_items()):
+            color_id = self._spirit_color_id(item_id)
+            if color_id <= 1 or color_id == self.SPIRIT_COLOR_IDS["yellow"]:
+                continue
+            if GAME_DATA_CATALOG.spirit_level_threshold(item_id, 20) <= 0:
+                continue
+            for attribute, value in GAME_DATA_CATALOG.spirit_attribute_values(item_id, 20).items():
+                if value > best.get(attribute, (0, 0))[0]:
+                    best[attribute] = (value, item_id)
+        return sorted({item_id for _, item_id in best.values()})
+
+    def _grant_best_wills_once(self) -> None:
+        """Once per character: the strongest level-20 Will of every kind goes into the 意志背包 (the bag grows to hold them);
+        a Will the character already has at level 20, in the bag or equipped, is not given again."""
+        progression = self.store.state.progression
+        if progression.stage_progress.get(self.BEST_WILLS_GRANT_KEY):
+            return
+        owned = {item.item_id for item in progression.spirit_items if item.level >= 20}
+        missing = [item_id for item_id in self._best_will_per_attribute() if item_id not in owned]
+        with self.store.lock:
+            limit = max(5, min(self.SPIRIT_PACK_MAX, progression.spirit_pack_limit))
+            occupied = {item.slot for item in progression.spirit_items}
+            free = [slot for slot in range(1, self.SPIRIT_PACK_MAX + 1) if slot not in occupied]
+            for item_id, slot in zip(missing, free):
+                progression.spirit_items.append(SpiritState(
+                    item_id=item_id,
+                    color=self._spirit_color_id(item_id),
+                    slot=slot,
+                    experience=GAME_DATA_CATALOG.spirit_level_threshold(item_id, 20),
+                    level=20,
+                ))
+                limit = max(limit, slot)
+            progression.spirit_pack_limit = limit
+            progression.stage_progress[self.BEST_WILLS_GRANT_KEY] = 1
+            self.store.save()
 
     def _grant_dismiss_clone_skill(self, *, send: bool) -> None:
         """Whoever knows a shadow-clone skill also has 解除分身之术, learned by itself with no book."""
