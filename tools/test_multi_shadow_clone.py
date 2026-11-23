@@ -1,0 +1,210 @@
+"""多重影分身之术: four clones of a quarter of the caster's attributes each, farming the four map corners, sharing the bag."""
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+import json
+import random
+import socket
+import tempfile
+import time
+import unittest
+
+import fake_flash_server as game
+
+WWW = Path(__file__).resolve().parents[1] / 'www/act_web_nya_208_isolated'
+CATALOG = game.GameDataCatalog(WWW / 'dat/GameData.dat')
+SKILL = game.MULTI_SHADOW_CLONE_SKILL_ID
+FLOORS = {                      # a map of four platforms, one in each quarter (the middle is x=700, y=300)
+    1: game.FootholdState(1, 0, 100, 400, 100),
+    2: game.FootholdState(2, 0, 500, 400, 500),
+    3: game.FootholdState(3, 1000, 100, 1400, 100),
+    4: game.FootholdState(4, 1000, 500, 1400, 500),
+}
+UPPER_LEFT, LOWER_LEFT, UPPER_RIGHT, LOWER_RIGHT = 0, 1, 2, 3
+FLOOR_OF_ZONE = {UPPER_LEFT: 1, LOWER_LEFT: 2, UPPER_RIGHT: 3, LOWER_RIGHT: 4}
+
+
+def synthetic_map():
+    def below(x, y):
+        candidates = [f for f in FLOORS.values() if f.left <= x <= f.right and f.y_at(x) >= y - 5]
+        return min(candidates, key=lambda f: f.y_at(x), default=None)
+    return SimpleNamespace(footholds=FLOORS, foothold_below=below, monster_path_next_edge=lambda a, b: None,
+                           ground_position=lambda x, y, fh: (x, y, fh))
+
+
+class SkillRecordTests(unittest.TestCase):
+    def record(self):
+        return CATALOG._decode_section(CATALOG.raw_skill_sections['000'])['skill']['0009031']['info']
+
+    def test_it_cools_down_for_ten_minutes_costs_no_essence_and_needs_no_other_skill(self):
+        record = self.record()
+        self.assertEqual((record['cool_down']['cdBase'], record['consumeZqLevel'], record['open']['reqSkill']), (600, 0, 0))
+
+    def test_it_is_still_learned_from_its_own_book(self):
+        self.assertEqual(self.record()['open']['reqBook'], '6000131')
+
+    def test_the_balance_table_says_four_clones_for_ten_minutes_at_a_third_of_the_chakra(self):
+        balance = game.PROJECT_SPECIAL_SKILL_BALANCE[SKILL]
+        self.assertEqual((balance['clone_count'], balance['duration_ms'], balance['cooldown_ms'], balance['zq_cost']),
+                         (4, 600_000, 600_000, 0))
+        self.assertEqual(game.project_special_skill_mp_cost(SKILL, 1, 3_000), 1_000)
+        self.assertEqual(game.project_special_skill_zq_cost(SKILL, 1), 0)
+
+    def test_the_single_clone_skill_is_untouched(self):
+        balance = game.PROJECT_SPECIAL_SKILL_BALANCE[game.SHADOW_CLONE_SKILL_ID]
+        self.assertEqual((balance['clone_count'], balance['duration_ms'], balance['max_mp_percent']), (1, 30_000, 20))
+
+    def test_it_has_no_prerequisite_skill(self):
+        self.assertEqual(game.FakeFlashSession._project_skill_prerequisite(SKILL), 0)
+
+    def test_the_book_is_a_claimable_gift(self):
+        gift_file = Path(__file__).resolve().parents[1] / 'save/activity_gifts.json'
+        if not gift_file.exists():
+            self.skipTest('no local save folder')
+        gifts = {g['id']: g for g in json.loads(gift_file.read_text(encoding='utf-8'))['gifts']}
+        self.assertEqual(gifts[6_100_040]['items'], [[6_000_131, 1]])
+
+
+class CloneBehaviourTests(unittest.TestCase):
+    def setUp(self):
+        self.patch = patch.object(game, 'GAME_DATA_CATALOG', CATALOG)
+        self.patch.start()
+        self.temp = tempfile.TemporaryDirectory()
+        self.sock = socket.socket()
+        self.sock.bind(('127.0.0.1', 0))
+        self.store = game.SinglePlayerStore(Path(self.temp.name) / 'player.json')
+        session = self.session = game.FakeFlashSession(self.sock, ('127.0.0.1', 0), '127.0.0.1', store=self.store)
+        session.entered_game = True
+        session.random = random.Random(2)
+        session.current_map = synthetic_map()
+        session.x, session.y = 700, 300
+        session.character.foothold = 1
+        session.monsters = {}
+        session.drops = {}
+        session.send_text = Mock()
+        for name in ('send_original_packet', '_send_visible', '_send_stats', '_send_player_attack_info', '_broadcast_player_attack_info',
+                     '_send_shadow_clone_buff_state', '_shenqi_status_payload', '_pvp_mode_payload', '_family_flag_identity_payload',
+                     '_shadow_clone_spawn_payload', '_send_system_chat', '_send_inventory_add', '_send_inventory_update',
+                     '_send_drop', '_mark_combat', '_record_world_boss_damage', '_record_xiulian_damage'):
+            setattr(session, name, Mock(return_value=None))
+        session._family_flag_identity_payload = Mock(return_value=None)
+        session._current_max_hp = lambda: 4_000
+        session._current_attack = lambda: 4_000
+        session._current_defence = lambda: 2_000
+        session._current_critical = lambda: 400
+        session._current_evasion = lambda: 800
+        session._current_attack_speed = lambda: 100
+        session._current_walk_speed = lambda: 200
+        session.character.ap_dex = 40
+        self.store.state.inventory.clear()
+
+    def tearDown(self):
+        self.store.flush_background_writes()
+        self.session._outbound_stop.set()
+        self.session._outbound_queue.put(None)
+        self.sock.close()
+        self.temp.cleanup()
+        self.patch.stop()
+
+    def monster(self, zone, object_id=None, hp=1_000_000):
+        floor = FLOORS[FLOOR_OF_ZONE[zone]]
+        x = (floor.left + floor.right) // 2
+        monster = game.MonsterState(object_id=object_id or 9_000 + zone, template_id=5_300_146, x=x, y=floor.y_at(x),
+                                    foothold=floor.foothold_id, max_hp=hp, hp=hp)
+        self.session.monsters[monster.object_id] = monster
+        return monster
+
+    def spawn(self):
+        self.assertTrue(self.session._spawn_shadow_clones(SKILL))
+        return sorted(self.session.shadow_clones.values(), key=lambda clone: clone.zone)
+
+    def test_the_map_is_cut_into_four_quarters_around_its_middle(self):
+        s = self.session
+        self.assertEqual(s._clone_map_center(), (700.0, 300.0))
+        self.assertEqual([s._clone_zone_of(200, 100), s._clone_zone_of(200, 500), s._clone_zone_of(1200, 100), s._clone_zone_of(1200, 500)],
+                         [UPPER_LEFT, LOWER_LEFT, UPPER_RIGHT, LOWER_RIGHT])
+
+    def test_four_clones_each_with_a_quarter_of_every_attribute_of_the_caster(self):
+        clones = self.spawn()
+        self.assertEqual([c.zone for c in clones], [0, 1, 2, 3])
+        for clone in clones:
+            self.assertEqual((clone.max_hp, clone.hp, clone.attack, clone.defence, clone.critical, clone.evasion),
+                             (1_000, 1_000, 1_000, 500, 100, 200))
+
+    def test_the_clones_last_ten_minutes(self):
+        before = time.monotonic()
+        for clone in self.spawn():
+            self.assertAlmostEqual(clone.expires_at - before, 600, delta=5)
+
+    def test_each_clone_appears_beside_a_monster_of_its_own_quarter(self):
+        for zone in range(4):
+            self.monster(zone)
+        for clone in self.spawn():
+            self.assertEqual(self.session._clone_zone_of(clone.x, clone.y), clone.zone)
+
+    def test_each_clone_fights_the_nearest_monster_of_its_quarter_not_the_casters_target(self):
+        monsters = {zone: self.monster(zone) for zone in range(4)}
+        self.session.last_combat_target_monster_id = monsters[UPPER_LEFT].object_id
+        for clone in self.spawn():
+            self.assertIs(self.session._shadow_clone_target(clone)[0], monsters[clone.zone])
+
+    def test_a_clone_whose_quarter_is_empty_helps_with_the_nearest_monster_anywhere(self):
+        only = self.monster(UPPER_RIGHT)
+        clones = self.spawn()
+        for clone in clones:
+            self.assertIs(self.session._shadow_clone_target(clone)[0], only)
+
+    def test_the_single_clone_skill_still_follows_the_casters_target(self):
+        target = self.monster(LOWER_RIGHT)
+        self.monster(UPPER_LEFT)
+        self.session.last_combat_target_monster_id = target.object_id
+        self.assertTrue(self.session._spawn_shadow_clones(game.SHADOW_CLONE_SKILL_ID))
+        (clone,) = self.session.shadow_clones.values()
+        self.assertEqual(clone.zone, -1)
+        self.assertIs(self.session._shadow_clone_target(clone)[0], target)
+
+    def test_what_a_clone_kills_goes_straight_into_the_casters_bag(self):
+        monster = self.monster(UPPER_LEFT, hp=1)
+        clone = self.spawn()[0]
+        clone.x, clone.y, clone.foothold = monster.x - 100, monster.y, monster.foothold
+        clone.next_action_at = clone.next_move_at = 0.0
+
+        def die(killed, critical=False):
+            killed.hp = 0
+            self.session.drops[777] = game.DropState(object_id=777, item_id=16_000_016, x=killed.x, y=killed.y, quantity=3,
+                                                     foothold=killed.foothold, owner_character_id=self.session.character.character_id)
+            self.session.drops[778] = game.DropState(object_id=778, item_id=5_000, x=killed.x, y=killed.y, is_money=True,
+                                                     foothold=killed.foothold, owner_character_id=self.session.character.character_id)
+        self.session._handle_monster_killed = die
+        money = self.store.state.money
+        self.session._tick_shadow_clones(time.monotonic() + 5)
+        held = {item.item_id: item.quantity for item in self.store.state.inventory.values()}
+        self.assertEqual((held, self.store.state.money - money, self.session.drops), ({16_000_016: 3}, 5_000, {}))
+
+    def test_with_a_full_bag_the_drop_stays_on_the_ground(self):
+        self.store.state.bag_capacity = 0
+        self.session.drops[1] = game.DropState(object_id=1, item_id=16_000_016, x=10, y=10, quantity=2, foothold=1,
+                                               owner_character_id=self.session.character.character_id)
+        self.session._collect_clone_loot(set())
+        self.assertEqual((len(self.session.drops), len(self.store.state.inventory)), (1, 0))
+
+    def test_drops_that_were_already_there_are_left_alone(self):
+        self.session.drops[1] = game.DropState(object_id=1, item_id=16_000_016, x=10, y=10, quantity=2, foothold=1,
+                                               owner_character_id=self.session.character.character_id)
+        self.session._collect_clone_loot({1})
+        self.assertEqual((len(self.session.drops), len(self.store.state.inventory)), (1, 0))
+
+    def test_a_clone_that_takes_a_lethal_hit_is_gone(self):
+        clones = self.spawn()
+        clones[0].hp = 0
+        self.session._tick_shadow_clones(time.monotonic())
+        self.assertEqual(sorted(c.zone for c in self.session.shadow_clones.values()), [1, 2, 3])
+
+    def test_all_clones_are_gone_after_ten_minutes(self):
+        self.spawn()
+        self.session._tick_shadow_clones(time.monotonic() + 601)
+        self.assertEqual(self.session.shadow_clones, {})
+
+
+if __name__ == '__main__':
+    unittest.main()

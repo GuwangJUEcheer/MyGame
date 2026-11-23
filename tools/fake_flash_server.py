@@ -393,15 +393,17 @@ PROJECT_SPECIAL_SKILL_BALANCE: dict[int, dict[str, int]] = {
         "attribute_ratio_bp_per_upgrade": 20,
         "cost_reduction_bp_per_upgrade": 10,
     },
+    # 多重影分身之术: a third of the maximum chakra, four clones that share the caster's attributes equally (a quarter
+    # each), ten minutes of life, ten minutes of cooldown.
     MULTI_SHADOW_CLONE_SKILL_ID: {
-        "cooldown_ms": 120_000,
-        "max_mp_percent": 35,
-        "zq_cost": 900,
-        "duration_ms": 30_000,
-        "clone_count": 3,
-        "attribute_ratio_bp": 1_000,
-        "attribute_ratio_bp_per_upgrade": 20,
-        "cost_reduction_bp_per_upgrade": 10,
+        "cooldown_ms": 600_000,
+        "max_mp_percent": 100 / 3,
+        "zq_cost": 0,
+        "duration_ms": 600_000,
+        "clone_count": 4,
+        "attribute_ratio_bp": 2_500,
+        "attribute_ratio_bp_per_upgrade": 0,
+        "cost_reduction_bp_per_upgrade": 0,
     },
     FLYING_RAIJIN_INSTANT_SKILL_ID: {
         "cooldown_ms": 20_000,
@@ -4871,6 +4873,7 @@ class ShadowCloneState:
     skill_cursor: int = 0
     moving: bool = False
     attack_animation_until: float = 0.0
+    zone: int = -1     # the map quarter a 多重影分身 clone farms: 0 upper left, 1 lower left, 2 upper right, 3 lower right
 
 
 @dataclass
@@ -44973,7 +44976,6 @@ class FakeFlashSession:
     @staticmethod
     def _project_skill_prerequisite(skill_id: int) -> int:
         return {
-            MULTI_SHADOW_CLONE_SKILL_ID: SHADOW_CLONE_SKILL_ID,
             FLYING_RAIJIN_MARK_SKILL_ID: FLYING_RAIJIN_INSTANT_SKILL_ID,
         }.get(skill_id, 0)
 
@@ -45087,6 +45089,8 @@ class FakeFlashSession:
             skill_id,
             skill_level,
         )
+        if skill_id == MULTI_SHADOW_CLONE_SKILL_ID:
+            attribute_ratio_bp = 10_000 // clone_count        # the caster's attributes shared equally among the clones
 
         def clone_stat(value: int, *, minimum: int = 1) -> int:
             return max(minimum, round(value * attribute_ratio_bp / 10_000.0))
@@ -45097,14 +45101,15 @@ class FakeFlashSession:
         # distinguishable. Keep edge-clamped offsets on the owner's actual floor;
         # generic ground projection can otherwise snap an overflow point onto a
         # lower stacked platform and make a clone appear to fall through the map.
-        offsets = (80,) if clone_count == 1 else (-120, 80, 160)
+        offsets = (80,) if clone_count == 1 else (-120, 80, 160, -240)[:clone_count]
         owner_floor = self._shadow_clone_floor(
             self.x,
             self.y,
             self.character.foothold,
         )
         occupied_x: set[int] = set()
-        for offset in offsets[:clone_count]:
+        for index, offset in enumerate(offsets[:clone_count]):
+            zone = index if skill_id == MULTI_SHADOW_CLONE_SKILL_ID else -1
             actor_id = (
                 self.hub.allocate_transient_player_id()
                 if self.hub is not None
@@ -45132,6 +45137,8 @@ class FakeFlashSession:
                 foothold = owner_floor.foothold_id
             elif self.current_map is not None:
                 x, y, foothold = self.current_map.ground_position(x, y, foothold)
+            if zone >= 0:
+                x, y, foothold = self._clone_zone_spawn_point(zone, (x, y, foothold))
             occupied_x.add(x)
             clone = ShadowCloneState(
                 actor_id=actor_id,
@@ -45152,6 +45159,7 @@ class FakeFlashSession:
                 next_action_at=now + 0.35,
                 next_move_at=now + 0.05,
                 facing_right=self.direction == 0,
+                zone=zone,
             )
             self.shadow_clones[actor_id] = clone
             self._send_visible(self._shadow_clone_spawn_payload(clone))
@@ -45182,10 +45190,76 @@ class FakeFlashSession:
         )
         return True
 
+    def _clone_map_center(self) -> tuple[float, float]:
+        """The middle of the map's walkable area: the corner the four map quarters meet at."""
+        floors = [floor for floor in self.current_map.footholds.values() if floor.x1 != floor.x2] if self.current_map else []
+        if not floors:
+            return float(self.x), float(self.y)
+        xs = [floor.left for floor in floors] + [floor.right for floor in floors]
+        ys = [floor.y_at(floor.left) for floor in floors] + [floor.y_at(floor.right) for floor in floors]
+        return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+    def _clone_zone_of(self, x: int, y: int) -> int:
+        """Which quarter of the map a point is in: 0 upper left, 1 lower left, 2 upper right, 3 lower right."""
+        center_x, center_y = self._clone_map_center()
+        return (0 if x < center_x else 2) + (0 if y < center_y else 1)
+
+    def _zone_monsters(self, zone: int) -> list[MonsterState]:
+        return [
+            monster for monster in self.monsters.values()
+            if monster.hp > 0 and not monster.respawn_at and self._clone_zone_of(monster.x, monster.y) == zone
+        ]
+
+    def _clone_zone_spawn_point(self, zone: int, fallback: tuple[int, int, int]) -> tuple[int, int, int]:
+        """Where a clone of this quarter appears: beside the monster of its quarter nearest to the quarter's middle."""
+        monsters = self._zone_monsters(zone)
+        if not monsters or self.current_map is None:
+            return fallback
+        center_x, center_y = self._clone_map_center()
+        anchor_x = center_x + (-1 if zone < 2 else 1) * (self._clone_map_width() / 4)
+        anchor_y = center_y + (-1 if zone % 2 == 0 else 1) * (self._clone_map_height() / 4)
+        monster = min(monsters, key=lambda value: (value.x - anchor_x) ** 2 + (value.y - anchor_y) ** 2)
+        floor = self._shadow_clone_floor(monster.x, monster.y, monster.foothold)
+        if floor is None:
+            return fallback
+        x = max(floor.left, min(floor.right, monster.x - 90))
+        return x, floor.y_at(x), floor.foothold_id
+
+    def _clone_map_width(self) -> float:
+        floors = [floor for floor in self.current_map.footholds.values() if floor.x1 != floor.x2]
+        return float(max(floor.right for floor in floors) - min(floor.left for floor in floors)) if floors else 0.0
+
+    def _clone_map_height(self) -> float:
+        floors = [floor for floor in self.current_map.footholds.values() if floor.x1 != floor.x2]
+        ys = [floor.y_at(floor.left) for floor in floors] + [floor.y_at(floor.right) for floor in floors]
+        return float(max(ys) - min(ys)) if ys else 0.0
+
+    def _zone_clone_target(self, clone: ShadowCloneState) -> MonsterState | None:
+        """A 多重影分身 clone fights the nearest monster of its own map quarter, or the nearest one anywhere when it is empty."""
+        living = [monster for monster in self.monsters.values() if monster.hp > 0 and not monster.respawn_at]
+        pool = self._zone_monsters(clone.zone) or living
+        return min(pool, key=lambda monster: (monster.x - clone.x) ** 2 + (monster.y - clone.y) ** 2, default=None)
+
+    def _collect_clone_loot(self, known_drop_ids: set[int]) -> None:
+        """The clones share the caster's bag: what their kill dropped goes straight into it, wherever the clone stands."""
+        for object_id in [oid for oid in self.drops if oid not in known_drop_ids]:
+            drop = self.drops.get(object_id)
+            if drop is None or drop.persistent:
+                continue
+            if (
+                not drop.is_money
+                and drop.item_id != YUANBAO_BAG_ID
+                and not self._has_inventory_capacity([(drop.item_id, drop.quantity)])
+            ):
+                continue                       # a full bag leaves it on the ground
+            self.handle_item_pickup(f"{op(ClientOpcode.ITEM_PICKUP)}:{object_id}")
+
     def _shadow_clone_target(
         self,
         clone: ShadowCloneState,
     ) -> tuple[MonsterState | None, FakeFlashSession | None]:
+        if clone.zone >= 0:
+            return self._zone_clone_target(clone), None
         monster_target = self.monsters.get(self.last_combat_target_monster_id)
         if monster_target is not None and monster_target.hp <= 0:
             monster_target = None
@@ -45660,7 +45734,10 @@ class FakeFlashSession:
                     f"{self._monster_hp_percent(monster_target.hp, monster_target.max_hp)}"
                 )
                 if monster_target.hp == 0:
+                    known_drops = set(self.drops)
                     self._handle_monster_killed(monster_target, critical=critical)
+                    if clone.zone >= 0:
+                        self._collect_clone_loot(known_drops)
             elif player_target is not None:
                 self._broadcast_player_attack_info(
                     character_id=clone.actor_id,

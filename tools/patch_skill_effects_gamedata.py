@@ -91,14 +91,14 @@ PROJECT_SPECIAL_SKILLS = {
     "0009031": {
         "name": "多重影分身之术",
         "book_id": 6_000_131,
-        "required_skill": 9_030,
+        "required_skill": 0,
         "target": 3,
         "range": 1,
         "fire_local": 1,
-        "cooldown": 120,
-        "zq_cost": 900,
-        "attribute_per_upgrade_percent": 0.2,
-        "cost_reduction_per_upgrade_percent": 0.1,
+        "cooldown": 600,
+        "zq_cost": 0,
+        "attribute_per_upgrade_percent": 0,
+        "cost_reduction_per_upgrade_percent": 0,
         "icon_source": "0008101",
         "effect_name": "Skill_000_skill_0009031_effect",
         "effect_dimensions": (
@@ -112,7 +112,7 @@ PROJECT_SPECIAL_SKILLS = {
         ),
         "effect_delay": 75,
         "effect_anchor": "feet",
-        "description": "需要先学习影分身之术。召唤3个由系统控制的影分身，每个在1级继承自身全部属性的10%，持续30秒；2级起每升1级，每个分身额外继承自身属性0.2个百分点，查克拉与精华消耗降低0.1%。1级基础冷却120秒，消耗最大查克拉35%和900点查克拉精华。",
+        "description": "召唤4个由系统控制的影分身，平分自身的全部属性（每个分身只有自身属性的四分之一，其余都和你一样）。分身会自己前往地图的左上、左下、右上、右下四个区域打怪，背包与你共享：击杀的掉落直接进你的背包，经验也归你。分身受到致命伤害或10分钟后消失。消耗最大查克拉的三分之一，冷却10分钟，最多同时4个分身。",
     },
     "0009032": {
         "name": "飞雷神之术·瞬",
