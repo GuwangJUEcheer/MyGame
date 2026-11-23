@@ -23,7 +23,9 @@ ART_KEY_PREFIX = "仙术:"       # progression.stage_progress, 1 for every skill
 
 # --- the layers and the 精进 -----------------------------------------------------------------------------------
 LEVEL_NAMES = ("初窥仙道", "妙木山修行", "蛙组结印", "感知自然", "仙人化", "仙人之体", "完全仙人", "仙法·极", "仙人合一", "六道仙人之境")
-BENCHMARK_STAGE = 7                      # 写轮眼 stage 7: 万花筒写轮眼-须佐之男二阶段
+# What 须佐之男二阶段 gave before the eyes were cut to a tenth. Fixed here so the mode does not shrink with them.
+BENCHMARK = {"maxhp": 1_000_000, "maxmp": 105_000, "atk": 420_000, "def": 210_000, "atkspeed": 120, "wlkspeed": 60,
+             "damage_reflect": 5, "damage_reduce": 4, "anqi_trigger": 7}
 OPEN_COST = 1_000_000
 REFINE_COST = 100_000
 REFINES_PER_LAYER = 10

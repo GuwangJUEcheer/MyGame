@@ -280,12 +280,12 @@ class InstanceExitTests(unittest.TestCase):
         self.assertEqual(catalog.cultivation_max_stage("XieLunYan"), 14)
         names = [catalog.get_cultivation_stage("XieLunYan", stage)["name"] for stage in (6, 7, 8)]
         self.assertEqual(names, ["万花筒写轮眼-须佐之男一阶段", "万花筒写轮眼-须佐之男二阶段", "万花筒写轮眼-完全体须佐能乎"])
-        self.assertEqual(self.session._cultivation_attributes("XieLunYan", 1)["maxhp"], 20_000)
+        self.assertEqual(self.session._cultivation_attributes("XieLunYan", 1)["maxhp"], 2_000)
         self.assertEqual(self.session._cultivation_attributes("XieLunYan", 5)["damage_reflect"], 2)  # not scaled
         self.assertEqual(catalog.get_skill_definition(4009).required_xielunyan, 11)  # 轮回眼 moved to stage 11
         self.session.store.state.progression.stages["写轮眼"] = 14
         self.session.store.state.progression.stage_progress["写轮眼"] = 0
-        self.assertEqual(self.session._xielunyan_current_attributes(14)["maxhp"], 6_000_000)
+        self.assertEqual(self.session._xielunyan_current_attributes(14)["maxhp"], 600_000)
 
     def test_130_and_140_gear_double_and_triple_the_120_stats_with_seven_lines_and_an_upgrade_chain(self):
         catalog = game.GAME_DATA_CATALOG
@@ -422,15 +422,15 @@ class InstanceExitTests(unittest.TestCase):
         progression.stages['轮眼'] = 9
         progression.stage_progress['轮眼'] = 0
         start = self.session._lunhuiyan_current_attributes(9)
-        self.assertEqual((start['maxhp'], start['atk'], start['def'], start['avd']), (60_000, 12_000, 6_000, 600))
+        self.assertEqual((start['maxhp'], start['atk'], start['def'], start['avd']), (6_000, 1_200, 600, 60))
         progression.stage_progress['轮眼'] = 37_500
         half = self.session._lunhuiyan_current_attributes(9)
-        self.assertEqual((half['maxhp'], half['maxmp']), (300_330_000, 15_000_000))
+        self.assertEqual((half['maxhp'], half['maxmp']), (30_033_000, 1_500_000))
         progression.stage_progress['轮眼'] = 75_000
         full = self.session._lunhuiyan_current_attributes(9)
         self.assertEqual(
             (full['maxhp'], full['maxmp'], full['atk'], full['def']),
-            (600_600_000, 30_000_000, 60_120_000, 60_060_000),
+            (60_060_000, 3_000_000, 6_012_000, 6_006_000),
         )
 
     def test_a_boss_kill_adds_half_a_percent_of_the_six_paths_bar(self):

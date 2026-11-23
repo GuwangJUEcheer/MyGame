@@ -50,17 +50,18 @@ class EyeNerfTests(unittest.TestCase):
         self.temp.cleanup()
         self.patch.stop()
 
-    def test_a_full_xielunyan_adds_a_tenth_of_its_authored_attack(self):
-        stage = CATALOG.cultivation_max_stage('XieLunYan')
-        self.store.state.progression.stages['写轮眼'] = stage
-        self.store.state.progression.stage_progress['写轮眼'] = 10 ** 9
-        full = self.session._xielunyan_current_attributes(stage)['atk']
-        bonus = self.session._growth_attribute_bonuses()[game.CultivationAttribute.ATTACK]
-        self.assertEqual(bonus, full // 10)
+    def test_the_eye_stages_in_the_data_are_a_tenth_of_what_they_were(self):
+        susanoo = {a['type']: a['value'] for a in CATALOG.get_cultivation_stage('XieLunYan', 7)['attrs'].values()}
+        self.assertEqual((susanoo['maxhp'], susanoo['atk'], susanoo['def']), (100_000, 42_000, 21_000))
+        six_paths = {a['type']: a['value'] for a in CATALOG.get_cultivation_stage('LunHuiYan', 9)['attrs'].values()}
+        self.assertEqual((six_paths['maxhp'], six_paths['atk']), (60_060_000, 6_012_000))
 
-    def test_the_sage_benchmark_is_not_shrunk(self):
+    def test_the_small_counters_are_left_alone(self):
+        values = {a['type']: a['value'] for a in CATALOG.get_cultivation_stage('XieLunYan', 7)['attrs'].values()}
+        self.assertEqual((values['damage_reflect'], values['damage_reduce'], values['anqi_trigger']), (5, 4, 7))
+
+    def test_the_sage_benchmark_is_still_the_old_full_susanoo(self):
         self.assertEqual(self.session._sage_benchmark()['atk'], 420_000)
-
 
 if __name__ == '__main__':
     unittest.main()

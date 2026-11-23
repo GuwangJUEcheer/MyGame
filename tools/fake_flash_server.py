@@ -2094,9 +2094,6 @@ class PetSpeedField(str, Enum):
 # Bosses were too strong: their authored HP, attack and defence are cut by a fifth.
 BOSS_STAT_PERCENT = 80
 
-EYE_CONFIG_NAMES = frozenset({"XieLunYan", "LunHuiYan"})
-EYE_ATTRIBUTE_DIVISOR = 10
-
 
 class CultivationAttribute(str, Enum):
     """Original growth-system attribute names shared by eyes, fists, seals, and gates."""
@@ -51818,8 +51815,6 @@ class FakeFlashSession:
                 attributes = self._rouquan_current_attributes(stage, state_key)
             else:
                 attributes = self._cultivation_attributes(config_name, stage)
-            if config_name in EYE_CONFIG_NAMES:
-                attributes = {name: value // EYE_ATTRIBUTE_DIVISOR for name, value in attributes.items()}
             self._merge_growth_attributes(
                 bonuses,
                 attributes,
@@ -56381,7 +56376,7 @@ class FakeFlashSession:
 
     def _sage_benchmark(self) -> dict[str, int]:
         """What 万花筒写轮眼-须佐之男二阶段 gives: the bonus of level ten."""
-        return self._cultivation_attributes("XieLunYan", sage_mode.BENCHMARK_STAGE)
+        return dict(sage_mode.BENCHMARK)
 
     def _sage_attributes(self) -> dict[str, int]:
         """The attribute bonus of the mode: nothing unless it is on."""
@@ -57124,8 +57119,8 @@ class FakeFlashSession:
 
     JING_YAN_STAGE = 14
     JING_YAN_BASE_ATTRIBUTES = {
-        "maxhp": 6_000_000, "maxmp": 380_000, "atk": 1_520_000, "def": 760_000, "atkspeed": 400,
-        "wlkspeed": 200, "anqi_trigger": 20, "damage_reflect": 20, "damage_reduce": 20,
+        "maxhp": 600_000, "maxmp": 38_000, "atk": 152_000, "def": 76_000, "atkspeed": 40,
+        "wlkspeed": 20, "anqi_trigger": 20, "damage_reflect": 20, "damage_reduce": 20,
     }
     ANY_STAGE_SPIRIT_ITEM_IDS = frozenset(SHARINGAN_SPIRIT_ITEM_IDS)
 
