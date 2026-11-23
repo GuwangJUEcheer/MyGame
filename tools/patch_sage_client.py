@@ -13,6 +13,7 @@ starts from it, so the script can be re-run after the page's sources change.
 """
 from pathlib import Path
 import argparse
+import base64
 import re
 import shutil
 import struct
@@ -38,11 +39,56 @@ PANEL_LABEL, MISS_LABEL = 'ofs0910', 'ofs0911'
 PREVIOUS_KEY, KEY, NEW_SLOT = 'byakugan', 'sage', 3
 
 
+BANNER = SOURCES / 'art/sage_banner.jpg'
+BANNER_CLASS = '''package com.mxw.uifl.controls.sage
+{
+   import flash.utils.ByteArray;
+
+   public class SageBannerArt
+   {
+
+      private static const ALPHABET:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+      private static const DATA:String = "%s";
+
+      public static function bytes() : ByteArray
+      {
+         var _loc1_:ByteArray = new ByteArray();
+         var _loc2_:int = 0;
+         var _loc3_:int = 0;
+         var _loc4_:int = 0;
+         var _loc5_:int = 0;
+         while(_loc5_ < DATA.length)
+         {
+            _loc3_ = _loc3_ << 6 | ALPHABET.indexOf(DATA.charAt(_loc5_));
+            _loc2_ += 6;
+            if(_loc2_ >= 8)
+            {
+               _loc2_ -= 8;
+               _loc4_ = _loc3_ >> _loc2_ & 255;
+               _loc1_.writeByte(_loc4_);
+            }
+            _loc5_++;
+         }
+         return _loc1_;
+      }
+   }
+}
+'''
+
+
+def write_banner_art(sources: Path) -> None:
+    """The banner picture (a crop of Naruto's 仙人模式) goes into the SWF as base64, decoded when the page opens."""
+    data = base64.b64encode(BANNER.read_bytes()).decode().rstrip('=')
+    (sources / 'com/mxw/uifl/controls/sage/SageBannerArt.as').write_text(BANNER_CLASS % data, encoding='utf-8')
+
+
 def compile_module(work: Path) -> bytes:
     """The SWF of the new classes, compiled against the stubs of the client classes."""
     stubs, sources = work / 'stubs', work / 'sources'
     shutil.copytree(SOURCES / 'stubs', stubs)
     shutil.copytree(SOURCES / 'scripts', sources)
+    write_banner_art(sources)
     imports = ''.join(f'   import {package}.{name};\n' for package, name in CLASSES)
     names = ','.join(name for _, name in CLASSES)
     (sources / f'{MODULE}.as').write_text(

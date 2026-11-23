@@ -41,7 +41,7 @@ REGEN_SECONDS = 15.0                     # one energy point per this many second
 
 # --- the arts --------------------------------------------------------------------------------------------------
 ART_COST = 300_000
-CLASS_JUTSU_FIRST_PREFIX, CLASS_JUTSU_LAST_PREFIX = 1, 4    # 火 水 雷 风 skills: ids 1xxxxxx - 4xxxxxx
+CLASS_JUTSU_FAMILY_BY_JOB = {100: 1001, 200: 2001, 300: 3001, 400: 4001}    # 火 水 雷 风: a class jutsu id // 1000
 ART_BASE_MULTIPLIER, ART_MULTIPLIER_PER_LEVEL = 1.5, 0.15
 
 
@@ -81,8 +81,9 @@ def art_multiplier(level: int) -> float:
     return ART_BASE_MULTIPLIER + ART_MULTIPLIER_PER_LEVEL * max(0, level)
 
 
-def is_class_jutsu(skill_id: int) -> bool:
-    return CLASS_JUTSU_FIRST_PREFIX <= skill_id // 1_000_000 <= CLASS_JUTSU_LAST_PREFIX
+def is_class_jutsu(skill_id: int, job: int) -> bool:
+    """Only the player's own job's class ninjutsu (a 风遁 job's are 风遁·螺旋丸 and the like) can become 仙术."""
+    return CLASS_JUTSU_FAMILY_BY_JOB.get(job) == skill_id // 1000
 
 
 def art_key(skill_id: int) -> str:

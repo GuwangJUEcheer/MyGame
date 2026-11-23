@@ -11,7 +11,8 @@ import sage_mode
 
 WWW = Path(__file__).resolve().parents[1] / 'www/act_web_nya_208_isolated'
 CATALOG = game.GameDataCatalog(WWW / 'dat/GameData.dat')
-FIRE_JUTSU, WATER_JUTSU, COMMON_JUTSU = 1_001_001, 2_001_001, 4_009
+FIRE_JUTSU, FIRE_JUTSU_2, WATER_JUTSU, WIND_JUTSU, COMMON_JUTSU = 1_001_001, 1_001_002, 2_001_001, 4_001_001, 4_009
+FIRE_JOB, WIND_JOB = 100, 400
 BENCHMARK = sage_mode.BENCHMARK
 
 
@@ -52,10 +53,10 @@ class SageRulesTests(unittest.TestCase):
     def test_a_sage_art_hits_three_times_as_hard_at_layer_ten_and_more_beyond(self):
         self.assertEqual((sage_mode.art_multiplier(10), sage_mode.art_multiplier(100)), (3.0, 16.5))
 
-    def test_class_ninjutsu_are_the_four_element_ones(self):
-        self.assertEqual([sage_mode.is_class_jutsu(i) for i in (1_001_001, 2_001_001, 3_001_001, 4_001_001, 4_009, 9_030, 5_000_001)],
-                         [True, True, True, True, False, False, False])
-
+    def test_only_the_jutsu_of_the_players_own_job_count(self):
+        ids = (FIRE_JUTSU, WATER_JUTSU, 3_001_001, WIND_JUTSU, COMMON_JUTSU, 9_030, 5_000_001)
+        self.assertEqual([sage_mode.is_class_jutsu(i, FIRE_JOB) for i in ids], [True, False, False, False, False, False, False])
+        self.assertEqual([sage_mode.is_class_jutsu(i, WIND_JOB) for i in ids], [False, False, False, True, False, False, False])
 
 class SageSessionTests(unittest.TestCase):
     def setUp(self):
@@ -75,6 +76,7 @@ class SageSessionTests(unittest.TestCase):
         for name in ('_send_stats', '_send_all_stats', '_broadcast_rare_event', 'send_original_packet'):
             setattr(session, name, Mock())
         session.character.zq = 50_000_000
+        session.character.job = FIRE_JOB
         session.store.state.skills.clear()
 
     def tearDown(self):
@@ -212,17 +214,20 @@ class SageSessionTests(unittest.TestCase):
         for skill_id in skill_ids:
             self.store.state.skills[skill_id] = game.SkillState(skill_id=skill_id)
 
-    def test_every_class_ninjutsu_the_player_knows_can_become_a_sage_art_and_no_other(self):
-        self.learn(FIRE_JUTSU, WATER_JUTSU, COMMON_JUTSU)
+    def test_every_class_ninjutsu_of_the_players_job_can_become_a_sage_art_and_no_other(self):
+        self.learn(FIRE_JUTSU, FIRE_JUTSU_2, WATER_JUTSU, WIND_JUTSU, COMMON_JUTSU)
         self.reach(1)
-        self.assertEqual(self.session._sage_arts(), [FIRE_JUTSU, WATER_JUTSU])
-        self.request(game.SageRequest.ART, FIRE_JUTSU)
-        self.request(game.SageRequest.ART, WATER_JUTSU)
-        self.request(game.SageRequest.ART, COMMON_JUTSU)
-        self.request(game.SageRequest.ART, 3_001_001)           # not learned
-        self.assertEqual([self.session._sage_is_art(i) for i in (FIRE_JUTSU, WATER_JUTSU, COMMON_JUTSU, 3_001_001)],
-                         [True, True, False, False])
+        self.assertEqual(self.session._sage_arts(), [FIRE_JUTSU, FIRE_JUTSU_2])
+        for skill_id in (FIRE_JUTSU, FIRE_JUTSU_2, WATER_JUTSU, WIND_JUTSU, COMMON_JUTSU, 3_001_001):
+            self.request(game.SageRequest.ART, skill_id)
+        self.assertEqual([self.session._sage_is_art(i) for i in (FIRE_JUTSU, FIRE_JUTSU_2, WATER_JUTSU, WIND_JUTSU, COMMON_JUTSU)],
+                         [True, True, False, False, False])
         self.assertEqual(self.session.character.zq, 50_000_000 - 2 * sage_mode.ART_COST)
+
+    def test_a_wind_job_is_offered_its_wind_jutsu_not_fire(self):
+        self.session.character.job = WIND_JOB
+        self.learn(FIRE_JUTSU, WIND_JUTSU, 4_001_002)
+        self.assertEqual(self.session._sage_arts(), [WIND_JUTSU, 4_001_002])
 
     def test_an_art_is_paid_for_once_and_needs_the_mode_cultivated_first(self):
         self.learn(FIRE_JUTSU)
@@ -234,11 +239,11 @@ class SageSessionTests(unittest.TestCase):
         self.assertEqual(self.session.character.zq, 50_000_000 - sage_mode.ART_COST)
 
     def test_a_sage_art_hits_harder_only_while_the_mode_is_on(self):
-        self.learn(FIRE_JUTSU, WATER_JUTSU)
+        self.learn(FIRE_JUTSU, FIRE_JUTSU_2)
         self.reach(10)
         self.request(game.SageRequest.ART, FIRE_JUTSU)
         fire = CATALOG.get_skill_definition(FIRE_JUTSU)
-        water = CATALOG.get_skill_definition(WATER_JUTSU)
+        water = CATALOG.get_skill_definition(WATER_JUTSU)   # not his job's: never a sage art
         self.assertEqual(self.session._sage_art_damage_multiplier(fire), 1.0)
         self.reach(10, active=True)
         self.assertEqual((self.session._sage_art_damage_multiplier(fire), self.session._sage_art_damage_multiplier(water)), (3.0, 1.0))
@@ -263,7 +268,7 @@ class SageSessionTests(unittest.TestCase):
 
     # --- the page's status packet ----------------------------------------------------------------------------------------
     def test_the_status_carries_the_level_energy_costs_bonus_and_every_art(self):
-        self.learn(FIRE_JUTSU, WATER_JUTSU)
+        self.learn(FIRE_JUTSU, FIRE_JUTSU_2)
         self.reach(10, energy=77, active=True)
         self.request(game.SageRequest.ART, FIRE_JUTSU)
         (level, level_name, refines, energy, cap, active, next_cost, absorb_cost, absorb_gain, art_cost, multiplier, *rest) = [
@@ -273,7 +278,7 @@ class SageSessionTests(unittest.TestCase):
         self.assertEqual((level, energy, cap, active, next_cost, absorb_cost, absorb_gain, art_cost, multiplier),
                          (10, 77, 200, 1, 100_000, 100_000, 20, 300_000, 300))
         self.assertEqual((bonus[0], bonus[2], bonus[3]), (1_000_000, 420_000 + 9_000, 210_000 + 9_000))
-        self.assertEqual((count, arts), (2, [FIRE_JUTSU, 1, '火遁·烈炎斩', WATER_JUTSU, 0, '水遁·水之刃']))
+        self.assertEqual((count, arts), (2, [FIRE_JUTSU, 1, '火遁·烈炎斩', FIRE_JUTSU_2, 0, '火遁·凤仙花之术']))
 
     def test_every_request_answers_with_the_status(self):
         for action in game.SageRequest:

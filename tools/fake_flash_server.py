@@ -56385,8 +56385,8 @@ class FakeFlashSession:
         return sage_mode.attributes(self._sage_benchmark(), self._sage_refines())
 
     def _sage_arts(self) -> list[int]:
-        """The class ninjutsu the player knows, which can all be raised to their 仙术."""
-        return sorted(skill_id for skill_id in self.store.state.skills if sage_mode.is_class_jutsu(skill_id))
+        """The class ninjutsu of the player's own job that they know, which can all be raised to their 仙术."""
+        return sorted(skill_id for skill_id in self.store.state.skills if sage_mode.is_class_jutsu(skill_id, int(self.character.job)))
 
     def _sage_is_art(self, skill_id: int) -> bool:
         return bool(self.store.state.progression.stage_progress.get(sage_mode.art_key(skill_id), 0))

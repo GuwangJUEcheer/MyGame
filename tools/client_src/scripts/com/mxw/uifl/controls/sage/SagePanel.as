@@ -2,8 +2,10 @@ package com.mxw.uifl.controls.sage
 {
    import com.mxw.net.client.handlers.channel.SageProcessor;
    import com.mxw.uifl.base.controls.MUIComponent;
+   import flash.display.Bitmap;
    import flash.display.GradientType;
    import flash.display.Graphics;
+   import flash.display.Loader;
    import flash.display.Shape;
    import flash.display.Sprite;
    import flash.events.Event;
@@ -32,9 +34,11 @@ package com.mxw.uifl.controls.sage
 
       private var _banner:Sprite;
 
-      private var _sigil:Sprite;
+      private var _art:Sprite;
 
-      private var _eyes:Shape;
+      private var _dim:Shape;
+
+      private var _aura:Shape;
 
       private var _motes:Shape;
 
@@ -169,15 +173,16 @@ package com.mxw.uifl.controls.sage
          _loc3_.graphics.endFill();
          this._banner.addChild(_loc3_);
          this._banner.mask = _loc3_;
-         this._sigil = new Sprite();
-         this._sigil.x = BANNER_WIDTH / 2;
-         this._sigil.y = 66;
-         this.drawSigil(this._sigil.graphics);
-         this._banner.addChild(this._sigil);
+         this._art = new Sprite();
+         this._banner.addChild(this._art);
+         this.loadArt();
+         this._banner.addChild(this.createLeftShade());
+         this._dim = new Shape();
+         this._banner.addChild(this._dim);
+         this._aura = new Shape();
+         this._banner.addChild(this._aura);
          this._motes = new Shape();
          this._banner.addChild(this._motes);
-         this._eyes = new Shape();
-         this._banner.addChild(this._eyes);
          this._burst = new Shape();
          this._banner.addChild(this._burst);
          this._particles = [];
@@ -205,28 +210,32 @@ package com.mxw.uifl.controls.sage
          this._banner.addChild(this._stateText);
       }
 
-      private function drawSigil(param1:Graphics) : void
+      private function loadArt() : void
       {
-         var _loc2_:int = 0;
-         var _loc3_:Number = 0;
-         param1.lineStyle(1.5,GOLD,0.9);
-         param1.drawCircle(0,0,62);
-         param1.lineStyle(1,GOLD,0.7);
-         param1.drawCircle(0,0,54);
-         param1.lineStyle(1,GOLD,0.5);
-         param1.drawCircle(0,0,30);
-         while(_loc2_ < 9)
+         var _loc1_:Loader = new Loader();
+         _loc1_.contentLoaderInfo.addEventListener(Event.COMPLETE,function(param1:Event):void
          {
-            _loc3_ = _loc2_ * Math.PI * 2 / 9;
-            param1.lineStyle(0,0,0);
-            param1.beginFill(GOLD,0.95);
-            param1.drawCircle(Math.cos(_loc3_) * 58,Math.sin(_loc3_) * 58,3.2);
-            param1.endFill();
-            param1.lineStyle(1,GOLD,0.55);
-            param1.moveTo(Math.cos(_loc3_) * 30,Math.sin(_loc3_) * 30);
-            param1.lineTo(Math.cos(_loc3_) * 54,Math.sin(_loc3_) * 54);
-            _loc2_++;
-         }
+            var _loc2_:Bitmap = _loc1_.content as Bitmap;
+            if(_loc2_ != null)
+            {
+               _loc2_.smoothing = true;
+               _loc2_.width = BANNER_WIDTH;
+               _loc2_.height = BANNER_HEIGHT;
+               _art.addChild(_loc2_);
+            }
+         });
+         _loc1_.loadBytes(SageBannerArt.bytes());
+      }
+
+      private function createLeftShade() : Shape
+      {
+         var _loc1_:Shape = new Shape();
+         var _loc2_:Matrix = new Matrix();
+         _loc2_.createGradientBox(BANNER_WIDTH,BANNER_HEIGHT,0,0,0);
+         _loc1_.graphics.beginGradientFill(GradientType.LINEAR,[529209,529209],[0.9,0],[0,170],_loc2_);
+         _loc1_.graphics.drawRect(0,0,BANNER_WIDTH,BANNER_HEIGHT);
+         _loc1_.graphics.endFill();
+         return _loc1_;
       }
 
       private function createLevelRow() : void
@@ -545,65 +554,29 @@ package com.mxw.uifl.controls.sage
       {
          var _loc2_:Boolean = this._status != null && Boolean(this._status.active);
          this._glow += ((_loc2_ ? 1 : 0) - this._glow) * 0.07;
-         this._sigil.rotation += 0.15 + this._glow * 0.6;
-         this._sigil.alpha = 0.16 + this._glow * 0.34;
-         this.drawEyes();
+         this.drawLight();
          this.drawMotes();
          this.drawBurst();
       }
 
-      private function drawEyes() : void
+      private function drawLight() : void
       {
-         var _loc1_:Graphics = this._eyes.graphics;
-         var _loc2_:Number = 0.26 + this._glow * 0.74;
-         var _loc3_:Number = 1 + Math.sin(new Date().time / 700) * 0.04 * this._glow;
+         var _loc1_:Graphics = this._dim.graphics;
+         var _loc2_:Graphics = this._aura.graphics;
+         var _loc3_:Matrix = new Matrix();
+         var _loc4_:Number = 1 + Math.sin(new Date().time / 600) * 0.12;
          _loc1_.clear();
-         this.drawEye(_loc1_,BANNER_WIDTH / 2 - 80,60,-1,_loc2_ * _loc3_);
-         this.drawEye(_loc1_,BANNER_WIDTH / 2 + 80,60,1,_loc2_ * _loc3_);
-         this._eyes.filters = [new GlowFilter(16757790,0.25 + this._glow * 0.55,10 + this._glow * 8,10 + this._glow * 8,2,2)];
-      }
-
-      private function drawEye(param1:Graphics, param2:Number, param3:Number, param4:int, param5:Number) : void
-      {
-         var _loc6_:Number = 0.3 + this._glow * 0.7;
-         var _loc7_:Matrix = new Matrix();
-         var _loc8_:Number = 26 * param5 + 1;
-         var _loc9_:Number = Math.min(14,_loc8_ * 0.8);
-         _loc7_.createGradientBox(170,64,0,param2 - 85 + param4 * 22,param3 - 32);
-         param1.beginGradientFill(GradientType.RADIAL,[16741931,13778970,13778970],[0.85 * _loc6_,0.5 * _loc6_,0],[0,140,255],_loc7_);
-         param1.drawEllipse(param2 - 85 + param4 * 22,param3 - 32,170,64);
-         param1.endFill();
-         param1.beginFill(14831644,0.78 * _loc6_);
-         param1.moveTo(param2 + param4 * 28,param3 - 9);
-         param1.curveTo(param2 + param4 * 72,param3 - 34,param2 + param4 * 116,param3 - 24);
-         param1.curveTo(param2 + param4 * 80,param3 - 4,param2 + param4 * 34,param3 + 7);
-         param1.endFill();
-         param1.lineStyle(2,16751164,0.65 * _loc6_);
-         param1.moveTo(param2 + param4 * 12,param3 + 8 + 16 * param5);
-         param1.curveTo(param2 + param4 * 46,param3 + 30,param2 + param4 * 76,param3 + 22);
-         param1.lineStyle();
-         param1.beginFill(16774351,0.97);
-         param1.moveTo(param2 - 38,param3);
-         param1.curveTo(param2,param3 - _loc8_ * 2,param2 + 38,param3);
-         param1.curveTo(param2,param3 + _loc8_ * 1.7,param2 - 38,param3);
-         param1.endFill();
-         _loc7_ = new Matrix();
-         _loc7_.createGradientBox(_loc9_ * 2,_loc9_ * 2,0,param2 - _loc9_,param3 - _loc9_);
-         param1.beginGradientFill(GradientType.RADIAL,[16773242,15905822,11955722],[1,1,1],[0,150,255],_loc7_);
-         param1.drawCircle(param2,param3,_loc9_);
-         param1.endFill();
-         param1.beginFill(2102533,1);
-         param1.drawRoundRect(param2 - _loc9_ * 0.82,param3 - _loc9_ * 0.2,_loc9_ * 1.64,_loc9_ * 0.4,_loc9_ * 0.4,_loc9_ * 0.4);
-         param1.endFill();
-         param1.beginFill(16777215,0.85);
-         param1.drawCircle(param2 - _loc9_ * 0.35,param3 - _loc9_ * 0.4,_loc9_ * 0.17);
-         param1.endFill();
-         param1.lineStyle(2.4,4136208,1);
-         param1.moveTo(param2 - 38,param3);
-         param1.curveTo(param2,param3 - _loc8_ * 2,param2 + 38,param3);
-         param1.lineStyle(1.2,4136208,0.8);
-         param1.curveTo(param2,param3 + _loc8_ * 1.7,param2 - 38,param3);
-         param1.lineStyle();
+         _loc1_.beginFill(263438,0.58 * (1 - this._glow));
+         _loc1_.drawRect(0,0,BANNER_WIDTH,BANNER_HEIGHT);
+         _loc1_.endFill();
+         _loc2_.clear();
+         if(this._glow > 0.02)
+         {
+            _loc3_.createGradientBox(BANNER_WIDTH * 1.3,BANNER_HEIGHT * 1.9,0,BANNER_WIDTH * 0.2,-BANNER_HEIGHT * 0.45);
+            _loc2_.beginGradientFill(GradientType.RADIAL,[16757790,16745728],[0,0.5 * this._glow * _loc4_],[110,255],_loc3_);
+            _loc2_.drawRect(0,0,BANNER_WIDTH,BANNER_HEIGHT);
+            _loc2_.endFill();
+         }
       }
 
       private function drawMotes() : void
