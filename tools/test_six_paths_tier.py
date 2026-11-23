@@ -101,14 +101,35 @@ class SixPathsUpgradeTests(unittest.TestCase):
     def menu_rows(self):
         return self.session._send_npc_dialog.call_args.args[2].split('@')
 
-    def test_the_menu_lists_super_shadow_pieces_worn_ones_first_and_nothing_else(self):
+    def test_the_menu_lists_god_and_super_shadow_pieces_worn_ones_first_and_never_a_six_paths_piece(self):
         bag = self.give(SUPER_SHADOW[0])
-        self.give(GOD_IDS[1])
+        god = self.give(GOD_IDS[1])
         self.give(SIX_PATHS[2])
         worn = self.give(SUPER_SHADOW[5], slot=-1)
         self.session._send_six_paths_menu(NPC)
-        self.assertEqual((self.session.six_paths_slots, len(self.menu_rows())), ([worn.slot, bag.slot], 3))
+        self.assertEqual((self.session.six_paths_slots, len(self.menu_rows())), ([worn.slot, bag.slot, god.slot], 4))
         self.assertIn('身上', self.menu_rows()[0])
+
+    def test_a_god_piece_becomes_the_super_shadow_piece_for_the_same_stones_and_beads(self):
+        piece = self.give(GOD_IDS[0])
+        self.materials(extra_stones=2, extra_beads=1)
+        self.session._send_six_paths_menu(NPC)
+        self.session._upgrade_to_six_paths(NPC, 0)
+        self.assertEqual((piece.item_id, self.left(STONE), self.left(BEAD)), (SUPER_SHADOW[0], 2, 1))
+
+    def test_the_whole_way_from_god_to_six_paths_takes_two_sets(self):
+        piece = self.give(GOD_IDS[0])
+        self.materials(pieces=2)
+        for _ in range(2):
+            self.session._send_six_paths_menu(NPC)
+            self.session._upgrade_to_six_paths(NPC, 0)
+        self.assertEqual((piece.item_id, self.left(STONE), self.left(BEAD)), (SIX_PATHS[0], 0, 0))
+
+    def test_the_speech_and_the_stones_descriptions_say_where_to_go(self):
+        speech = next(value[1] for key, value in CATALOG.npc_strings.items() if str(key) in ('82', '00000082'))
+        self.assertIn('神装', speech)
+        for item_id in (STONE, BEAD):
+            self.assertIn('六道仙人', CATALOG.item_strings['FuZhuWuPin'][str(item_id)]['desc'])
 
     def test_one_piece_costs_fifteen_stones_and_twenty_beads_and_becomes_the_six_paths_piece(self):
         piece = self.give(SUPER_SHADOW[0])
