@@ -2099,6 +2099,8 @@ class PetSpeedField(str, Enum):
 
 
 # 写轮眼 and 轮回眼 gave too much when full: what they add is a tenth of their authored stage values.
+AN_QI_MAX_STAGE = 8            # 手里剑: the eighth is 仙法螺旋手里剑 ...
+SAGE_SHURIKEN_STAGE = 8        # ... which only a player with 仙人模式 active can break through to
 CLONE_ROAM_RADIUS = 700     # how far sideways a 多重影分身 clone goes from the spot its owner used the skill at ...
 CLONE_ROAM_HEIGHT = 400     # ... and how far up or down
 
@@ -46670,7 +46672,7 @@ class FakeFlashSession:
             return
         if not self.store.state.progression.stage_progress.get("手里剑:开启", 1):
             return
-        stage = self._cultivation_stage("手里剑", 7)
+        stage = self._cultivation_stage("手里剑", AN_QI_MAX_STAGE)
         level = self._an_qi_level()
         stage_config = GAME_DATA_CATALOG.get_cultivation_stage("AnQi", stage)
         levels = stage_config.get("levels") if isinstance(stage_config.get("levels"), dict) else {}
@@ -55857,7 +55859,7 @@ class FakeFlashSession:
 
     def _send_an_qi_state(self) -> None:
         """Send the persisted shuriken stage, level, mastery, and open state."""
-        stage = self._cultivation_stage("手里剑", 7)
+        stage = self._cultivation_stage("手里剑", AN_QI_MAX_STAGE)
         level = self._an_qi_level()
         mastery, _ = self._an_qi_mastery(stage, level)
         enabled = bool(self.store.state.progression.stage_progress.get("手里剑:开启", 1))
@@ -55883,7 +55885,7 @@ class FakeFlashSession:
             self._send_an_qi_state()
             return 0
 
-        stage = self._cultivation_stage("手里剑", 7)
+        stage = self._cultivation_stage("手里剑", AN_QI_MAX_STAGE)
         level = self._an_qi_level()
         current, maximum = self._an_qi_mastery(stage, level)
         if level >= 4 and current >= maximum:
@@ -55959,14 +55961,18 @@ class FakeFlashSession:
         fields = self._request_fields(read_str, ClientOpcode.AN_QI)
         action = self._safe_int(fields[0], op(CultivationRequestAction.STATUS_OR_TRAIN)) if fields else 0
         if action == op(CultivationRequestAction.STAGE_UP_OR_AUTO):
-            stage = self._cultivation_stage("手里剑", 7)
+            stage = self._cultivation_stage("手里剑", AN_QI_MAX_STAGE)
             level = self._an_qi_level()
             mastery, maximum = self._an_qi_mastery(stage, level)
             if level < 4 or mastery < maximum:
                 self._send_system_chat("手里剑熟练度还没有满。")
                 self._send_an_qi_state()
                 return
-            self._advance_stage_cultivation("手里剑", "AnQi", 7, ServerOpcode.AN_QI)
+            if stage + 1 == SAGE_SHURIKEN_STAGE and not self._sage_active():
+                self._send_system_chat("突破仙法螺旋手里剑，需要先发动仙人模式。")
+                self.send_text(f"{op(ServerOpcode.AN_QI)}:{op(CultivationResponseAction.RESULT)}:0:false")
+                return
+            self._advance_stage_cultivation("手里剑", "AnQi", AN_QI_MAX_STAGE, ServerOpcode.AN_QI)
             return
         if action == 2:
             use_all = len(fields) > 1 and fields[1].strip().lower() in {

@@ -211,7 +211,7 @@ class InstanceExitTests(unittest.TestCase):
         session.character.zq = 10**9
         material = game.GAME_DATA_CATALOG.get_cultivation_stage("AnQi", 2)["stageUp"]["needItemId"]
         session.store.state.inventory[1] = game.InventoryItem(slot=1, item_id=material, quantity=99)
-        session._advance_stage_cultivation("手里剑", "AnQi", 7, game.ServerOpcode.AN_QI)
+        session._advance_stage_cultivation("手里剑", "AnQi", game.AN_QI_MAX_STAGE, game.ServerOpcode.AN_QI)
         message = session._broadcast_rare_event.call_args.args[0]
         self.assertEqual(message, f"恭喜{session.character.name}玩家成功突破修炼瓶颈，掌握到了十字手里剑的使用门路。")
 
