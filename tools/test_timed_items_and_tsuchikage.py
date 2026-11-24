@@ -86,6 +86,28 @@ class CountdownTests(unittest.TestCase):
         self.assertEqual(set(self.store.state.inventory), {2})
         self.assertTrue(any("已过期消失" in text for text in self.messages))
 
+    def test_a_new_kusanagi_sword_lasts_seven_days_from_the_moment_it_is_held(self):
+        epoch = 1_800_000_000
+        with patch.object(game.time, "time", return_value=epoch):
+            item, _ = self.session._add_inventory_item(game.KUSANAGI_SWORD_ITEM_ID, 1)
+        self.assertEqual(item.expires_at, epoch + 7 * 24 * 60 * 60)
+
+    def test_a_kusanagi_sword_held_for_ever_gets_its_seven_days_once_and_then_disappears(self):
+        epoch = 1_800_000_000
+        item, _ = self.session._add_inventory_item(game.KUSANAGI_SWORD_ITEM_ID, 1)
+        item.expires_at = 0                                   # one the character already carried, with no deadline
+        self.assertEqual(self.session._start_missing_item_countdowns(epoch), [item])
+        self.assertEqual(item.expires_at, epoch + 7 * 24 * 60 * 60)
+        self.assertEqual(self.session._start_missing_item_countdowns(epoch + 100), [])
+        self.session.entered_game = True
+        with patch.object(game.time, "time", return_value=epoch + 7 * 24 * 60 * 60 + 1):
+            self.session._item_expiry_next_check_at = 0
+            self.session._tick_item_expiry(1)
+        self.assertNotIn(item.slot, self.store.state.inventory)
+
+    def test_the_true_kusanagi_of_the_artifact_war_keeps_the_wars_own_deadline(self):
+        self.assertEqual(game._timed_item_lifetime_seconds(17_200_001), 0)
+
     def test_treasure_scroll_and_transform_card_keep_their_distinct_lifetimes(self):
         for item_id, duration in ((15_030_010, 1800), (1_210_517, 86400), (1_210_516, 0), (16_000_016, 0)):
             with patch.object(game.time, "time", return_value=1_800_000_000):

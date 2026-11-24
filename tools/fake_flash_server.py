@@ -337,6 +337,23 @@ FIVE_KAGE_PRIZE_POOL = (
     *((item, 1) for item in (8_000_034, 8_000_035, 8_000_036)),                                           # forbidden scrolls
     *((item, 3) for item in (13_000_000, 13_010_000, 13_020_000, 13_030_000, 13_040_000, 13_050_000)),   # level-1 stones
 )
+# 铃铛争夺战 (the Thursday contest in map 502000000): killing 卡卡西 there gives bells, the one holding the most when it ends wins
+# BELL_WAR_PRIZE, and 日向宁次 trades bells for these: (bells, item, count).
+BELL_ITEM_ID = 16_000_056
+BELL_WAR_NPC_ID = 16
+KAKASHI_BELL_BOSS_ID = 2_200_056
+BELLS_PER_KAKASHI = (1, 3)
+BELL_WAR_PRIZE = (13_100_800, 20)
+BELL_EXCHANGE = (
+    (5, 16_000_122, 5),        # 升阶灵石
+    (10, 16_000_019, 2),       # 升阶灵珠
+    (10, 16_000_032, 50),      # 手里剑木桩
+    (20, 15_027_001, 5),       # 能量灵符
+    (50, 11_010_091, 1),       # 尾兽残魂宝箱
+)
+# 草薙剑争夺战 (map 501000000): its bosses drop this many kinds of the prize pool at once.
+ARTIFACT_WAR_BOSS_IDS = frozenset({2_200_006, 2_200_012})
+ARTIFACT_WAR_BOSS_PRIZE_KINDS = (15, 20)
 GAARA_BECOMES_SHUKAKU = {
     GAARA_BOSS_ID: SecondPhase((SHUKAKU_BOSS_ID,), "{player}玩家击败了{boss}，一尾守鹤暴走了！"),
     WORLD_GAARA_ID: SecondPhase((WORLD_SHUKAKU_ID,), "{player}玩家击败了{boss}，一尾守鹤暴走了！"),
@@ -1768,6 +1785,8 @@ class NpcMenuAction(IntEnum):
     BULK_SELL_CARDS = 43
     CLEAR_GIFT_PACKS = 44
     SIX_PATHS_UPGRADE = 45
+    BELL_WAR = 46
+    BELL_EXCHANGE = 47
 
 
 class NpcTalkCommandType(IntEnum):
@@ -2705,12 +2724,15 @@ def _transform_card_lifetime_seconds(item_id: int) -> int:
 TREASURE_SCROLL_ITEM_IDS = frozenset(range(15_030_001, 15_030_012))
 BAGUA_SEAL_REEL_ITEM_IDS = frozenset(range(15_031_001, 15_031_004))
 TREASURE_SCROLL_LIFETIME_SECONDS = 30 * 60
+KUSANAGI_SWORD_LIFETIME_SECONDS = 7 * 24 * 60 * 60     # the carried 草薙剑 lasts seven days from the moment it is first held
 
 
 def _timed_item_lifetime_seconds(item_id: int) -> int:
-    """Seconds an item lasts from the moment it is first held: 1-day cards, 30-minute scrolls."""
+    """Seconds an item lasts from the moment it is first held: 1-day cards, 30-minute scrolls, the 7-day 草薙剑."""
     if item_id in TREASURE_SCROLL_ITEM_IDS or item_id in BAGUA_SEAL_REEL_ITEM_IDS:
         return TREASURE_SCROLL_LIFETIME_SECONDS
+    if item_id == KUSANAGI_SWORD_ITEM_ID:
+        return KUSANAGI_SWORD_LIFETIME_SECONDS
     equipment = GAME_DATA_CATALOG.get_equipment_definition(item_id)
     if equipment is not None and equipment.position == EquipmentPosition.TRANSFORM:
         return _transform_card_lifetime_seconds(item_id)
@@ -11816,6 +11838,7 @@ class FakeFlashSession:
         ("挑战精英副本", NpcMenuAction.ELITE_COPY),
     )
     NPC_SERVICE_MENUS[SIX_PATHS_NPC_ID] = (("六道升阶", NpcMenuAction.SIX_PATHS_UPGRADE),)
+    NPC_SERVICE_MENUS[BELL_WAR_NPC_ID] = (("进入铃铛争夺战", NpcMenuAction.BELL_WAR), ("铃铛兑换", NpcMenuAction.BELL_EXCHANGE))
     JOB_TRANSFER_CHOICES = {
         NpcMenuAction.JOB_FIRE: (100, "火遁流"),
         NpcMenuAction.JOB_WATER: (200, "水遁流"),
@@ -48228,6 +48251,10 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(monster, self._kage_bonus_rows(), drop_batch_positions)
         if monster.template_id in FIVE_KAGE_REWARD_TEMPLATES:
             self._spawn_monster_drop_overrides(monster, self._five_kage_reward_rows(monster.template_id), drop_batch_positions)
+        if monster.template_id == KAKASHI_BELL_BOSS_ID and self.scheduled_warfield_section == "pvp_warfield":
+            self._award_bells()
+        if monster.template_id in ARTIFACT_WAR_BOSS_IDS and self.scheduled_warfield_section == "warfield":
+            self._spawn_monster_drop_overrides(monster, self._artifact_war_boss_rows(), drop_batch_positions)
         if monster.template_id in FIELD_BOSS_REWARDS:
             self._spawn_monster_drop_overrides(monster, self._field_boss_reward_rows(monster.template_id), drop_batch_positions)
         if self._is_random_event_boss(monster):
@@ -55223,6 +55250,12 @@ class FakeFlashSession:
             self._destroy_level_one_stones(active_npc)
             return
         if (
+            active_npc.template_id == BELL_WAR_NPC_ID
+            and self.BELL_EXCHANGE_MENU_BASE <= raw_action < self.BELL_EXCHANGE_MENU_BASE + len(BELL_EXCHANGE)
+        ):
+            self._bell_exchange(active_npc, raw_action - self.BELL_EXCHANGE_MENU_BASE)
+            return
+        if (
             active_npc.template_id == SIX_PATHS_NPC_ID
             and self.SIX_PATHS_MENU_BASE <= raw_action < self.SIX_PATHS_MENU_BASE + self.SIX_PATHS_MENU_MAX_ROWS
         ):
@@ -55379,6 +55412,10 @@ class FakeFlashSession:
             self.handle_war_panel_action(f"{op(ClientOpcode.WAR_PANEL_ACTION)}:0")
         elif action == NpcMenuAction.ARTIFACT_WAR:
             self._enter_artifact_warfield()
+        elif action == NpcMenuAction.BELL_WAR:
+            self._enter_scheduled_warfield("pvp_warfield", "铃铛争夺战")
+        elif action == NpcMenuAction.BELL_EXCHANGE:
+            self._send_bell_exchange_menu(active_npc)
         elif action == NpcMenuAction.CHUNIN_EXAM:
             self._send_chunin_results()
             self.send_text(f"{op(ServerOpcode.WAR_WORLDCUP)}:2")
@@ -55601,6 +55638,82 @@ class FakeFlashSession:
         )
         return True
 
+    BELL_EXCHANGE_MENU_BASE = 8_000
+
+    def _artifact_war_boss_rows(self) -> tuple[dict[str, Any], ...]:
+        """What a 草薙剑争夺战 boss drops: 15 to 20 different things of the prize pool."""
+        pool = list(FIVE_KAGE_PRIZE_POOL)
+        self.random.shuffle(pool)
+        kinds = self.random.randint(*ARTIFACT_WAR_BOSS_PRIZE_KINDS)
+        return tuple({"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False} for item_id, count in pool[:kinds])
+
+    def _award_bells(self) -> None:
+        """A 卡卡西 killed in the 铃铛争夺战 gives its killer bells, straight into the bag."""
+        count = self.random.randint(*BELLS_PER_KAKASHI)
+        if not self._has_inventory_capacity([(BELL_ITEM_ID, count)]):
+            self._send_native_server_message("背包已满，铃铛没能放进背包。", 16)
+            return
+        with self.store.lock:
+            granted = self._add_inventory_item_in_stacks(BELL_ITEM_ID, count)
+            self.store.save()
+        self._send_czhuodong_inventory_changes(granted)
+        self._send_native_server_message(f"击败卡卡西，获得铃铛×{count}（现有{self._inventory_item_quantity(BELL_ITEM_ID)}个）。", 16)
+
+    def _settle_bell_war(self) -> None:
+        """When the contest ends, whoever holds the most bells in the map (the lower character id on a tie) wins the prize."""
+        bells = self._inventory_item_quantity(BELL_ITEM_ID)
+        if bells <= 0:
+            return
+        peers = [peer for peer in (self.hub.visible_peers(self) if self.hub is not None else [])
+                 if peer.character.map_id == self.character.map_id]
+        rivals = [(peer._inventory_item_quantity(BELL_ITEM_ID), -peer.character.character_id) for peer in peers]
+        if rivals and max(rivals) > (bells, -self.character.character_id):
+            return
+        if self.hub is not None:
+            with self.hub.lock:
+                if time.time() - getattr(self.hub, "bell_war_awarded_at", 0.0) < 3_600:
+                    return
+                self.hub.bell_war_awarded_at = time.time()
+        item_id, count = BELL_WAR_PRIZE
+        if self._has_inventory_capacity([(item_id, count)]):
+            with self.store.lock:
+                granted = self._add_inventory_item_in_stacks(item_id, count)
+                self.store.save()
+            self._send_czhuodong_inventory_changes(granted)
+        raw = GAME_DATA_CATALOG.huodong_config("pvp_warfield")
+        notice = raw.get("0", {}).get("channelNotice", {}).get("stopWinMessage", "")
+        self._broadcast_rare_event(
+            str(notice).replace("#name#", self.character.name).replace("#count#", str(bells)),
+            highlights=(self.character.name,),
+        )
+
+    def _send_bell_exchange_menu(self, npc: NpcState, note: str = "") -> None:
+        bells = self._inventory_item_quantity(BELL_ITEM_ID)
+        rows = [
+            f"{price}个铃铛 换 {self._item_display_name(item_id, '道具')}×{count}&{self.BELL_EXCHANGE_MENU_BASE + index}"
+            for index, (price, item_id, count) in enumerate(BELL_EXCHANGE)
+        ]
+        rows.append(f"离开&{op(NpcMenuAction.LEAVE)}")
+        self._send_npc_dialog(f"{note}你现在有{bells}个铃铛，选一样兑换。", npc.template_id, "@".join(rows))
+
+    def _bell_exchange(self, npc: NpcState, index: int) -> None:
+        """Trade bells for one of the BELL_EXCHANGE offers."""
+        price, item_id, count = BELL_EXCHANGE[index]
+        name = self._item_display_name(item_id, "道具")
+        if self._inventory_item_quantity(BELL_ITEM_ID) < price:
+            self._send_bell_exchange_menu(npc, f"铃铛不够，换{name}×{count}需要{price}个。")
+            return
+        if not self._has_inventory_capacity([(item_id, count)]):
+            self._send_bell_exchange_menu(npc, "背包空间不足。")
+            return
+        with self.store.lock:
+            spent = self._consume_inventory_quantity(BELL_ITEM_ID, price)
+            granted = self._add_inventory_item_in_stacks(item_id, count)
+            self.store.save()
+        self._send_inventory_changes(spent)
+        self._send_czhuodong_inventory_changes(granted)
+        self._send_bell_exchange_menu(npc, f"换到了{name}×{count}。")
+
     def _leave_scheduled_warfield(self, label: str) -> None:
         return_map_id = self.scheduled_warfield_return_map_id or DEFAULT_MAP_ID
         return_position = self.scheduled_warfield_return_position
@@ -55625,6 +55738,8 @@ class FakeFlashSession:
             if not self.scheduled_warfield_section:
                 self.scheduled_warfield_section = section_name
                 self.scheduled_warfield_return_map_id = DEFAULT_MAP_ID
+            if section_name == "pvp_warfield":
+                self._settle_bell_war()
             self._leave_scheduled_warfield(label)
             return
         if not self.scheduled_warfield_section:
