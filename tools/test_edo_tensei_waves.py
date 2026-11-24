@@ -1,4 +1,4 @@
-"""秽土转生 copy: a boss on every fifth wave (one each), and all four on the last."""
+"""秽土转生 copy: a hundred ordinary monsters in every wave, a boss on every fifth wave (one each), and all four on the last."""
 import unittest
 
 import fake_flash_server as game
@@ -22,6 +22,12 @@ class EdoTenseiWaveTests(unittest.TestCase):
         for level, waves in WAVES_PER_LEVEL.items():
             levels = [max(CATALOG.get_monster_definition(t).level for t in bosses_in(waves[index])) for index in (4, 9, 14, 19)]
             self.assertEqual(levels, sorted(levels), level)
+
+    def test_every_wave_has_a_hundred_ordinary_monsters_and_the_bosses_come_on_top(self):
+        for level, waves in WAVES_PER_LEVEL.items():
+            for number, wave in enumerate(waves, start=1):
+                ordinary = [template for template in wave if not CATALOG.get_monster_definition(template).boss]
+                self.assertEqual(len(ordinary), game.EDO_TENSEI_WAVE_MONSTERS, (level, number))
 
     def test_the_other_wave_copy_is_unchanged(self):
         waves = CATALOG.copy_wave_plan(3, 55)

@@ -69,7 +69,7 @@ PROJECT_SPECIAL_SKILLS = {
         "target": 3,
         "range": 1,
         "fire_local": 1,
-        "cooldown": 60,
+        "cooldown": 10,
         "zq_cost": 300,
         "attribute_per_upgrade_percent": 0.2,
         "cost_reduction_per_upgrade_percent": 0.1,
@@ -86,7 +86,7 @@ PROJECT_SPECIAL_SKILLS = {
         ),
         "effect_delay": 90,
         "effect_anchor": "feet",
-        "description": "召唤1个由系统控制的影分身，1级继承自身全部属性的10%，持续30秒；2级起每升1级，分身额外继承自身属性0.2个百分点，查克拉与精华消耗降低0.1%。1级基础冷却60秒，消耗最大查克拉20%和300点查克拉精华。",
+        "description": "召唤1个由系统控制的影分身，1级继承自身全部属性的10%，持续5分钟（没有怪物也不会消失，可用「解除分身之术」提前解除）；2级起每升1级，分身额外继承自身属性0.2个百分点，查克拉与精华消耗降低0.1%。1级基础冷却10秒，消耗最大查克拉20%和300点查克拉精华。",
     },
     "0009031": {
         "name": "多重影分身之术",

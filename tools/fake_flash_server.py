@@ -387,10 +387,10 @@ LUNHUI_SPIRIT_BOX_ID = 15_036_001  # 轮回精魄盒, the 轮回精魄 item
 # separate table so they cannot be mistaken for authoritative 2.1.1 balance.
 PROJECT_SPECIAL_SKILL_BALANCE: dict[int, dict[str, int]] = {
     SHADOW_CLONE_SKILL_ID: {
-        "cooldown_ms": 60_000,
+        "cooldown_ms": 10_000,
         "max_mp_percent": 20,
         "zq_cost": 300,
-        "duration_ms": 30_000,
+        "duration_ms": 300_000,
         "clone_count": 1,
         "attribute_ratio_bp": 1_000,
         "attribute_ratio_bp_per_upgrade": 20,
@@ -531,6 +531,7 @@ TEN_TAIL_BADGE_ID = 1_410_011
 TRUE_TAIL_BADGE_STAGES = 10
 TAIL_BADGE_STONE_IDS = tuple(range(13_200_000, 13_200_010))
 EDO_TENSEI_COPY_ID = 4
+EDO_TENSEI_WAVE_MONSTERS = 100        # ordinary monsters in every wave of the 秽土转生 copy (the bosses come on top)
 EDO_TENSEI_BOSS_WAVE_EVERY = 5        # every fifth wave of the 秽土转生 copy brings a boss
 EDO_TENSEI_BOSS_CARD_COUNT = 30        # every boss of the 秽土转生 copy drops this many different album cards
 EDO_TENSEI_CONTROL_SECONDS = 30.0
@@ -2111,6 +2112,9 @@ AN_QI_MAX_STAGE = 8            # 手里剑: the eighth is 仙法螺旋手里剑 
 SAGE_SHURIKEN_STAGE = 8        # ... which only a player with 仙人模式 active can break through to
 CLONE_ROAM_RADIUS = 700     # how far sideways a 多重影分身 clone goes from the spot its owner used the skill at ...
 CLONE_ROAM_HEIGHT = 400     # ... and how far up or down
+CLONE_POST_OFFSETS = (-240, -100, 100, 240)    # where the four clones stand at first: two to the left, two to the right
+CLONE_POST_SIDES = (-1, -1, 1, 1)
+CLONE_LANE_TOLERANCE = 60   # monsters this far below the post still count as level with it
 
 # Bosses were too strong: their authored HP, attack and defence are cut by a fifth.
 BOSS_STAT_PERCENT = 80
@@ -4916,6 +4920,8 @@ class ShadowCloneState:
     guards_post: bool = False   # a 多重影分身 clone holds the spot its owner used the skill at and fights only around it
     anchor_x: int = 0
     anchor_y: int = 0
+    post_side: int = 0          # which side of the post it holds: -1 left, +1 right
+    post_upper: bool = True     # and whether it takes the monsters level with or above the post, or those below it
     damage_share: int = 1   # the clone has 1/damage_share of the owner's attack; it deals 1/damage_share of the owner's hit
 
 
@@ -7959,7 +7965,8 @@ class GameDataCatalog:
             common_id = self._as_int(
                 closest_row(common_levels, character_level + add_level)
             )
-            ids = [common_id] * (base_count + (1 if index < remainder else 0))
+            wave_count = EDO_TENSEI_WAVE_MONSTERS if copy_id == EDO_TENSEI_COPY_ID else base_count + (1 if index < remainder else 0)
+            ids = [common_id] * wave_count
             is_last_wave = index == round_count - 1
             is_boss_wave = copy_id == EDO_TENSEI_COPY_ID and (index + 1) % EDO_TENSEI_BOSS_WAVE_EVERY == 0
             if is_last_wave or is_boss_wave:
@@ -45176,14 +45183,14 @@ class FakeFlashSession:
         # distinguishable. Keep edge-clamped offsets on the owner's actual floor;
         # generic ground projection can otherwise snap an overflow point onto a
         # lower stacked platform and make a clone appear to fall through the map.
-        offsets = (80,) if clone_count == 1 else (-120, 80, 160, -240)[:clone_count]
+        offsets = (80,) if clone_count == 1 else CLONE_POST_OFFSETS[:clone_count]
         owner_floor = self._shadow_clone_floor(
             self.x,
             self.y,
             self.character.foothold,
         )
         occupied_x: set[int] = set()
-        for offset in offsets[:clone_count]:
+        for index, offset in enumerate(offsets[:clone_count]):
             actor_id = (
                 self.hub.allocate_transient_player_id()
                 if self.hub is not None
@@ -45235,6 +45242,8 @@ class FakeFlashSession:
                 guards_post=skill_id == MULTI_SHADOW_CLONE_SKILL_ID,
                 anchor_x=self.x,
                 anchor_y=self.y,
+                post_side=CLONE_POST_SIDES[index % len(CLONE_POST_SIDES)],
+                post_upper=index % 2 == 0,
             )
             self.shadow_clones[actor_id] = clone
             self._send_visible(self._shadow_clone_spawn_payload(clone))
@@ -45266,14 +45275,17 @@ class FakeFlashSession:
         return True
 
     def _post_clone_target(self, clone: ShadowCloneState) -> MonsterState | None:
-        """A 多重影分身 clone fights the nearest monster around the spot its owner used the skill at, and stays where it
-        is when there is none: it never wanders off."""
+        """The four 多重影分身 clones hold the four directions around the spot the skill was used at: left and right, each
+        split into the monsters level with or above the post and those below it. A clone fights the nearest monster of its
+        own direction (those of its side if its own lane is empty) and stays where it is when its side has none."""
         around_post = [
             monster for monster in self.monsters.values()
             if monster.hp > 0 and not monster.respawn_at
             and abs(monster.x - clone.anchor_x) <= CLONE_ROAM_RADIUS and abs(monster.y - clone.anchor_y) <= CLONE_ROAM_HEIGHT
         ]
-        return min(around_post, key=lambda monster: (monster.x - clone.x) ** 2 + (monster.y - clone.y) ** 2, default=None)
+        on_side = [monster for monster in around_post if (monster.x - clone.anchor_x) * clone.post_side >= 0]
+        in_lane = [monster for monster in on_side if (monster.y <= clone.anchor_y + CLONE_LANE_TOLERANCE) == clone.post_upper]
+        return min(in_lane or on_side, key=lambda monster: (monster.x - clone.x) ** 2 + (monster.y - clone.y) ** 2, default=None)
 
     def _collect_clone_loot(self, known_drop_ids: set[int]) -> None:
         """The clones share the caster's bag: what their kill dropped goes straight into it, wherever the clone stands."""

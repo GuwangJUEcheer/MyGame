@@ -57,7 +57,7 @@ class SkillRecordTests(unittest.TestCase):
 
     def test_the_single_clone_skill_is_untouched(self):
         balance = game.PROJECT_SPECIAL_SKILL_BALANCE[game.SHADOW_CLONE_SKILL_ID]
-        self.assertEqual((balance['clone_count'], balance['duration_ms'], balance['max_mp_percent']), (1, 30_000, 20))
+        self.assertEqual((balance['clone_count'], balance['duration_ms'], balance['max_mp_percent'], balance['cooldown_ms']), (1, 300_000, 20, 10_000))
 
     def test_it_has_no_prerequisite_skill(self):
         self.assertEqual(game.FakeFlashSession._project_skill_prerequisite(SKILL), 0)
@@ -139,12 +139,21 @@ class CloneBehaviourTests(unittest.TestCase):
         for clone in self.spawn():
             self.assertEqual((clone.anchor_x, clone.anchor_y), (700, 300))
 
-    def test_each_clone_fights_the_nearest_monster_around_its_post_not_the_casters_target(self):
-        monsters = {zone: self.monster(zone) for zone in range(4)}
-        self.session.last_combat_target_monster_id = monsters[UPPER_LEFT].object_id
-        for clone in self.spawn():
-            nearest = min(monsters.values(), key=lambda m: (m.x - clone.x) ** 2 + (m.y - clone.y) ** 2)
-            self.assertIs(self.session._shadow_clone_target(clone)[0], nearest)
+    def test_the_four_clones_hold_the_four_directions_left_above_left_below_right_above_right_below(self):
+        monsters = {zone: self.monster(zone) for zone in range(4)}       # upper left, lower left, upper right, lower right
+        self.session.last_combat_target_monster_id = monsters[LOWER_RIGHT].object_id
+        clones = self.spawn()
+        self.assertEqual([(c.post_side, c.post_upper) for c in clones], [(-1, True), (-1, False), (1, True), (1, False)])
+        for zone, clone in enumerate(clones):
+            self.assertIs(self.session._shadow_clone_target(clone)[0], monsters[zone])
+
+    def test_a_clone_whose_lane_is_empty_helps_on_its_own_side_and_never_crosses_over(self):
+        lower_left = self.monster(LOWER_LEFT)
+        upper_left_clone, lower_left_clone, upper_right_clone, lower_right_clone = self.spawn()
+        self.assertIs(self.session._shadow_clone_target(upper_left_clone)[0], lower_left)
+        self.assertIs(self.session._shadow_clone_target(lower_left_clone)[0], lower_left)
+        self.assertIsNone(self.session._shadow_clone_target(upper_right_clone)[0])
+        self.assertIsNone(self.session._shadow_clone_target(lower_right_clone)[0])
 
     def test_a_clone_ignores_monsters_beyond_its_roaming_radius_and_stays_put_when_there_are_none(self):
         clone = self.spawn()[0]
