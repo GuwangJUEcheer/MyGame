@@ -14,12 +14,14 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from muye_battle_bot import MuyeBattleBrain
+
 
 VISIBLE_TICK_SECONDS = (0.18, 0.28)
 BACKGROUND_TICK_SECONDS = (9.0, 12.0)
 SAVE_SECONDS = 30.0
 MEDITATION_REPLAY_SECONDS = 1.5
-MAX_TEST_PLAYERS = 5
+MAX_TEST_PLAYERS = 16
 
 
 class NullSocket:
@@ -122,6 +124,7 @@ class SimulatedPlayerActor:
         self.last_tick_at = time.monotonic()
         self.motion_interval_seconds = max(VISIBLE_TICK_SECONDS)
         self.closed = False
+        self.muye_battle_brain = MuyeBattleBrain(self) if profile.behavior == "muye_battle" else None
         self.hub.enter_world(self.session)
         self._enter_behavior(profile.behavior, time.monotonic())
 
@@ -501,6 +504,8 @@ class SimulatedPlayerActor:
             self._tick_farm(now)
         elif behavior == "meditate":
             self._tick_meditate(now)
+        elif behavior == "muye_battle" and self.muye_battle_brain is not None:
+            self.muye_battle_brain.tick(now)
         elif behavior == "quest":
             self._tick_walk_behavior(now, speed=105.0)
             self._change_route_map(now)

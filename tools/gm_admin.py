@@ -3183,16 +3183,23 @@ def _write_simulated_players_config(path: Path, players: list[dict[str, Any]]) -
     )
 
 
-def add_simulated_player(payload: dict[str, Any]) -> dict[str, Any]:
-    """Copy one real character into a new random simulated-player account."""
+def create_simulated_players(payload: dict[str, Any]) -> tuple[list[dict[str, Any]], int, int]:
+    """Copy one real character into new random simulated-player accounts and add them to the config.
+
+    Returns (the entries created, how many are configured now, the maximum). The live manager is not touched: add_simulated_player
+    reloads it, and tools/create_muye_bots.py runs with the server stopped.
+    """
     server = _server()
-    from simulated_player_ai import MAX_TEST_PLAYERS, get_simulated_player_manager
+    from simulated_player_ai import MAX_TEST_PLAYERS
 
     source_character_id = int(payload.get("characterId", 0))
     behavior = str(payload.get("behavior") or "hunt").strip().lower()
-    if behavior not in {"hunt", "farm", "meditate", "quest", "travel"}:
+    if behavior not in {"hunt", "farm", "meditate", "quest", "travel", "muye_battle"}:
         behavior = "hunt"
     quantity = max(1, int(payload.get("quantity", 1)))
+    line = max(1, min(8, int(payload.get("line", 1))))
+    name_prefix = str(payload.get("namePrefix") or "")
+    map_id = int(payload.get("mapId", 0))
 
     store, summary, session = _store(source_character_id)
     with store.lock:
@@ -3224,8 +3231,11 @@ def add_simulated_player(payload: dict[str, Any]) -> dict[str, Any]:
         account = server.ACCOUNT_SERVICE.account_by_id(int(public["id"]))
         if account is None:
             continue
-        suffix = str(secrets.randbelow(900) + 100)
-        name = (source_name[:8] + suffix)[:12]
+        if name_prefix:
+            numbered_so_far = sum(1 for player in players if player.get("behavior") == behavior)
+            name = f"{name_prefix}{numbered_so_far + 1:02d}"
+        else:
+            name = (source_name[:8] + str(secrets.randbelow(900) + 100))[:12]
         character = server.ACCOUNT_SERVICE.create_character(
             account,
             name,
@@ -3238,6 +3248,8 @@ def add_simulated_player(payload: dict[str, Any]) -> dict[str, Any]:
         data = json.loads(source_document)
         data["character"]["character_id"] = new_id
         data["character"]["name"] = name
+        if map_id:
+            data["character"]["map_id"] = map_id
         # 新角色创建时间晚于复制存档的闭关/培养时间戳时，_bind_character 会把
         # 它判定为“孤儿存档碰撞”并重置成默认档。清空这类时间戳避免重置。
         progression = data.setdefault("progression", {})
@@ -3258,19 +3270,28 @@ def add_simulated_player(payload: dict[str, Any]) -> dict[str, Any]:
             "behavior": behavior,
             "route": [],
             "skillId": 0,
-            "line": 1,
+            "line": line,
             "enabled": True,
         }
         players.append(entry)
         created.append(entry)
 
     _write_simulated_players_config(config_path, players)
+    return created, len(players), MAX_TEST_PLAYERS
+
+
+def add_simulated_player(payload: dict[str, Any]) -> dict[str, Any]:
+    """Copy one real character into new random simulated-player accounts and start them."""
+    server = _server()
+    from simulated_player_ai import get_simulated_player_manager
+
+    created, configured, maximum = create_simulated_players(payload)
     manager = get_simulated_player_manager(server, server.DEFAULT_HUB)
     manager.reload()
     return {
         "created": created,
-        "configuredCount": len(players),
-        "max": MAX_TEST_PLAYERS,
+        "configuredCount": configured,
+        "max": maximum,
     }
 
 
