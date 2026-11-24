@@ -1,6 +1,7 @@
 """Pack model-painted PNGs into equipment SWFs; no image API calls or game-data writes.
 
-Run with a Pillow-enabled Python. Default prepares and checks all 54 files.
+Run with a Pillow-enabled Python. Default prepares and checks all 54 files of one batch (--art-dir, --steps: 1 2 is
+130/140, 3 4 is 150/160).
 Pass --apply to back up and replace the runtime SWFs after every file passes.
 """
 import argparse
@@ -52,7 +53,7 @@ def inventory_icon(path):
     return icon
 
 
-def prepare_item(item, packed_dir, icon_dir):
+def prepare_item(item, packed_dir, icon_dir, art):
     item_id = item["id"]
     target = ROOT / item["swf"]
     if target.parent.resolve() != SWF_DIR.resolve():
@@ -64,7 +65,7 @@ def prepare_item(item, packed_dir, icon_dir):
     character, previous = decode_bitmap(*bitmaps[0])
     if previous.size != (34, 34):
         raise ValueError(f"Unexpected runtime icon dimensions: {target.name}")
-    icon = inventory_icon(ART / "originals" / f"{item_id:08d}.png")
+    icon = inventory_icon(art / "originals" / f"{item_id:08d}.png")
     bitmap = encode_bitmap(LOSSLESS2, character, icon)
     rebuilt = [(LOSSLESS2, bitmap) if code in (JPEG3, LOSSLESS2) else (code, data)
                for code, data in tags]
@@ -90,10 +91,10 @@ def prepare_item(item, packed_dir, icon_dir):
             "after_sha256": hashlib.sha256(packed).hexdigest()}
 
 
-def contact_sheets(items, icon_dir):
+def contact_sheets(items, icon_dir, art):
     font = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", 17)
     small = ImageFont.truetype("C:/Windows/Fonts/msyh.ttc", 14)
-    for level in (130, 140):
+    for level in sorted({item["level"] for item in items}):
         selected = [item for item in items if item["level"] == level]
         sheet = Image.new("RGB", (1080, 920), "#20242d")
         draw = ImageDraw.Draw(sheet)
@@ -101,33 +102,36 @@ def contact_sheets(items, icon_dir):
         for index, item in enumerate(selected):
             x, y = (index % 6) * 180, 46 + (index // 6) * 172
             icon = Image.open(icon_dir / f"{item['id']:08d}.png").convert("RGBA")
-            big = Image.open(ART / "originals" / f"{item['id']:08d}.png").convert("RGBA")
+            big = Image.open(art / "originals" / f"{item['id']:08d}.png").convert("RGBA")
             box = big.getchannel("A").point(lambda value: 255 if value >= 16 else 0).getbbox()
             big = big.crop(box)
             big.thumbnail((120, 120), Image.Resampling.LANCZOS)
             sheet.paste(big, (x + 8 + (120 - big.width) // 2, y + (120 - big.height) // 2), big)
             sheet.paste(icon, (x + 140, y + 50), icon)
             draw.text((x + 8, y + 126), item["name"], font=small, fill="white")
-        sheet.save(ART / f"after-{level}.png")
+        sheet.save(art / f"after-{level}.png")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--art-dir", default=str(ART))
+    parser.add_argument("--steps", type=int, nargs=2, default=(1, 2))
     args = parser.parse_args()
-    items = json.loads((ART / "manifest.json").read_text(encoding="utf-8"))
-    expected = {base + step * 10 for base in SOURCE_IDS for step in (1, 2)}
+    art = Path(args.art_dir)
+    items = json.loads((art / "manifest.json").read_text(encoding="utf-8"))
+    expected = {base + step * 10 for base in SOURCE_IDS for step in args.steps}
     if len(items) != 54 or {item["id"] for item in items} != expected:
         raise ValueError("Manifest must cover exactly the 54 requested items")
     missing = [item["id"] for item in items
-               if not (ART / "originals" / f"{item['id']:08d}.png").exists()]
+               if not (art / "originals" / f"{item['id']:08d}.png").exists()]
     if missing:
         raise ValueError(f"Generated images are not complete: {missing}")
-    packed_dir, icon_dir = ART / "packed", ART / "icons-34"
+    packed_dir, icon_dir = art / "packed", art / "icons-34"
     packed_dir.mkdir(exist_ok=True)
     icon_dir.mkdir(exist_ok=True)
-    records = [prepare_item(item, packed_dir, icon_dir) for item in items]
-    contact_sheets(items, icon_dir)
+    records = [prepare_item(item, packed_dir, icon_dir, art) for item in items]
+    contact_sheets(items, icon_dir, art)
     report = {"model": "gpt-image-2.6-sunburst", "base_url": "https://api.openai.com/v1",
               "size": "1024x1024", "quality": "high", "background": "transparent",
               "runtime_size": "34x34", "bitmap_encoding": "DefineBitsLossless2",
@@ -151,9 +155,9 @@ def main():
             if hashlib.sha256(target.read_bytes()).hexdigest() != record["after_sha256"]:
                 raise ValueError(f"Installed file differs: {target.name}; backup is {backup}")
         report.update(applied=True, backup=str(backup))
-    (ART / "validation.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (art / "validation.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"checked": len(records), "applied": report["applied"],
-                      "backup": report.get("backup"), "preview": str(ART)}, ensure_ascii=True))
+                      "backup": report.get("backup"), "preview": str(art)}, ensure_ascii=True))
 
 
 if __name__ == "__main__":
