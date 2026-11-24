@@ -30,6 +30,12 @@ TIERS = {
     1: dict(palette=((0, 52, 70), (24, 196, 184), (232, 255, 248)), mix=0.58, rim=(205, 255, 245), badge=((225, 255, 250), (110, 222, 208))),   # 130 (仙): jade
     2: dict(palette=((74, 34, 0), (246, 168, 16), (255, 246, 206)), mix=0.58, rim=(255, 232, 150), badge=((255, 252, 230), (255, 196, 64))),    # 140 (神): gold
 }
+# The two tiers above 神 are recoloured from the same 120 originals (single gauntlet, single boot, a different shape per class):
+# 超影 (+30 on the id) deep crimson, 六道 (+40) white and pale gold. Dark outlines and the original shading stay, so they read like the originals.
+TOP_TIERS = {
+    3: dict(palette=((60, 8, 22), (200, 36, 52), (255, 214, 190)), mix=0.88, rim=(255, 196, 170), badge=((255, 236, 220), (255, 120, 96))),
+    4: dict(palette=((96, 92, 110), (238, 236, 226), (255, 252, 232)), mix=0.88, rim=(255, 246, 200), badge=((255, 255, 240), (255, 220, 120))),
+}
 JPEG3, LOSSLESS2 = 35, 36
 
 
@@ -173,8 +179,8 @@ def original_icon(source_id: int) -> Image.Image:
     return decode_bitmap(code, data)[1]
 
 
-def build_icon(source_id: int, tier_step: int):
-    style = TIERS[tier_step]
+def build_icon(source_id: int, tier_step: int, styles=TIERS):
+    style = styles[tier_step]
     new_id = source_id + 10 * tier_step
     source_name, target_name = f"{source_id:08d}", f"{new_id:08d}"
     raw = (SWF_DIR / f"ZhuangBei_{source_name}_info.swf").read_bytes()
