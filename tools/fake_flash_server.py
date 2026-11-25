@@ -369,7 +369,14 @@ BELL_EXCHANGE = (
 # The operator can open the 神器战场 (草薙剑争夺战) at once (GM event key below): the evening then runs from that moment as it does at 20:00.
 ARTIFACT_WAR_EVENT_KEY = "artifact-war"
 ARTIFACT_WAR_START_SECONDS = 20 * 3600
-ARTIFACT_WAR_KEY_MINUTES, ARTIFACT_WAR_INTERMISSION_MINUTES, ARTIFACT_WAR_ARTIFACT_MINUTES = 30, 10, 20
+ARTIFACT_WAR_MINUTES = 60
+ARTIFACT_OWNERSHIP_SECONDS = 7 * 24 * 60 * 60
+# Two swords, one of each on the whole server: each drops from its own boss, is lost when its holder dies, logs off or leaves the map,
+# and stays with whoever holds it when the war ends: the 草薙剑 for seven days, the 真•草薙剑 until the evening before the next war.
+TRUE_KUSANAGI_SWORD_ITEM_ID = 17_200_001
+ARTIFACT_SWORD_IDS = (KUSANAGI_SWORD_ITEM_ID, TRUE_KUSANAGI_SWORD_ITEM_ID)
+ARTIFACT_WAR_BOSS_SWORD = {2_200_006: KUSANAGI_SWORD_ITEM_ID, 2_200_012: TRUE_KUSANAGI_SWORD_ITEM_ID}
+ARTIFACT_WAR_MAP_BOSS_IDS = frozenset(range(2_200_006, 2_200_013))     # every boss of the map goes for the players on its own
 # 草薙剑争夺战 (map 501000000): its bosses drop this many kinds of the prize pool at once.
 ARTIFACT_WAR_BOSS_IDS = frozenset({2_200_006, 2_200_012})
 ARTIFACT_WAR_BOSS_PRIZE_KINDS = (15, 20)
@@ -10366,8 +10373,9 @@ class BountyEntry:
 
 @dataclass
 class ArtifactWarState:
-    """Globally unique key/artifact ownership for the Wednesday/Saturday warfield."""
+    """One sword's globally unique ownership for the Wednesday/Saturday warfield."""
 
+    item_id: int = 0
     season_key: str = ""
     phase: str = "closed"
     holder_id: int = 0
@@ -10570,7 +10578,7 @@ class MultiplayerHub:
         self.next_money_sell_sn = 1 + max(self.money_sell_listings, default=0)
         self.bounties: dict[int, BountyEntry] = self._load_bounties()
         self.next_bounty_id = 1 + max(self.bounties, default=0)
-        self.artifact_war = self._load_artifact_war()
+        self.artifact_wars = self._load_artifact_wars()
         self.war_relics = self._load_war_relics()
         self.chunin = self._load_chunin()
         self.boss_respawns = self._load_boss_respawns()
@@ -11383,28 +11391,30 @@ class MultiplayerHub:
                 {"version": 1, "bounties": {str(key): asdict(value) for key, value in self.bounties.items()}},
             )
 
-    def _load_artifact_war(self) -> ArtifactWarState:
+    def _load_artifact_wars(self) -> dict[int, ArtifactWarState]:
+        wars = {item_id: ArtifactWarState(item_id=item_id) for item_id in ARTIFACT_SWORD_IDS}
         try:
             payload = json.loads(self.artifact_war_path.read_text(encoding="utf-8"))
         except (OSError, ValueError, json.JSONDecodeError):
-            return ArtifactWarState()
-        raw = payload.get("state", payload) if isinstance(payload, dict) else {}
-        try:
-            return ArtifactWarState(
-                **{
-                    key: value
-                    for key, value in raw.items()
-                    if key in ArtifactWarState.__dataclass_fields__
-                }
-            )
-        except (TypeError, ValueError):
-            return ArtifactWarState()
+            return wars
+        rows = payload.get("swords", {}) if isinstance(payload, dict) else {}
+        for key, raw in rows.items():
+            item_id = self._safe_int(key, 0)
+            if item_id not in wars or not isinstance(raw, dict):
+                continue
+            try:
+                wars[item_id] = ArtifactWarState(
+                    **{name: value for name, value in raw.items() if name in ArtifactWarState.__dataclass_fields__}
+                )
+            except (TypeError, ValueError):
+                continue
+        return wars
 
     def persist_artifact_war(self) -> None:
         with self.lock:
             self._persist_shared_payload(
                 self.artifact_war_path,
-                {"version": 1, "state": asdict(self.artifact_war)},
+                {"version": 2, "swords": {str(item_id): asdict(state) for item_id, state in self.artifact_wars.items()}},
             )
 
     def _load_war_relics(self) -> dict[int, WarRelicState]:
@@ -18229,16 +18239,7 @@ class FakeFlashSession:
         self.pending_map_confirmation = None
         self._reset_boss_teleport_lock()
         previous_map_id = self.character.map_id
-        preserve_artifact_key = bool(
-            self.hub is not None
-            and self.hub.artifact_war.holder_id == self.character.character_id
-            and self.hub.artifact_war.phase == "intermission"
-        )
-        if (
-            map_id != previous_map_id
-            and map_id != 501_000_000
-            and not preserve_artifact_key
-        ):
+        if map_id != previous_map_id and map_id != 501_000_000:
             self._release_global_battle_items("map-change")
         if self.hub is not None and self.entered_game:
             self.hub.before_map_change(self)
@@ -39661,7 +39662,8 @@ class FakeFlashSession:
                      or self._is_wild_boss(monster, definition)
                      or monster.second_phase
                      or temple_boss
-                     or monster.template_id in TAILED_ARC_BOSS_IDS)
+                     or monster.template_id in TAILED_ARC_BOSS_IDS
+                     or monster.template_id in ARTIFACT_WAR_MAP_BOSS_IDS)
             )
             if copy1_trainer and not self._copy1_is_lower_floor(monster.foothold):
                 self._broadcast_server_monster_teleport(
@@ -47735,41 +47737,14 @@ class FakeFlashSession:
         """Apply activity score/rewards and create globally unique relic drops."""
         if self.hub is None:
             return
-        if self.character.map_id == 501_000_000:
+        sword = ARTIFACT_WAR_BOSS_SWORD.get(monster.template_id)
+        if self.character.map_id == 501_000_000 and sword is not None:
             phase, _, season_key = self._artifact_war_phase()
             with self.hub.lock:
                 self._prepare_artifact_war_season_locked(season_key, phase)
-                state = self.hub.artifact_war
-                if (
-                    phase == "key"
-                    and monster.template_id == 2_200_006
-                    and not state.holder_id
-                    and not state.ground_drop_id
-                ):
-                    drop = self._spawn_battle_item_drop(
-                        16_000_030,
-                        x=monster.x,
-                        y=monster.y,
-                        foothold=monster.foothold,
-                    )
-                    state.ground_drop_id = drop.object_id
-                    self.hub.persist_artifact_war()
-                elif (
-                    phase == "artifact"
-                    and monster.template_id == 2_200_012
-                    and state.holder_id == self.character.character_id
-                    and state.held_item_id == 16_000_030
-                ):
-                    self._remove_one_battle_item(16_000_030)
-                    drop = self._spawn_battle_item_drop(
-                        17_200_001,
-                        x=monster.x,
-                        y=monster.y,
-                        foothold=monster.foothold,
-                    )
-                    state.holder_id = 0
-                    state.holder_name = ""
-                    state.held_item_id = 0
+                state = self.hub.artifact_wars[sword]
+                if phase == "open" and not state.holder_id and not state.ground_drop_id:
+                    drop = self._spawn_battle_item_drop(sword, x=monster.x, y=monster.y, foothold=monster.foothold)
                     state.ground_drop_id = drop.object_id
                     self.hub.persist_artifact_war()
 
@@ -50188,17 +50163,12 @@ class FakeFlashSession:
         changed_artifact = False
         changed_war = False
         with self.hub.lock:
-            artifact = self.hub.artifact_war
-            if (
-                artifact.holder_id == character_id
-                and artifact.held_item_id > 0
-                and not artifact.settled
-            ):
+            for artifact in self.hub.artifact_wars.values():
+                if artifact.holder_id != character_id or artifact.held_item_id <= 0 or artifact.settled:
+                    continue
                 item_id = artifact.held_item_id
                 if self._remove_one_battle_item(item_id, notify=reason != "disconnect"):
-                    drop = self._spawn_battle_item_drop(
-                        item_id, include_self=reason != "disconnect"
-                    )
+                    drop = self._spawn_battle_item_drop(item_id, include_self=reason != "disconnect")
                     artifact.ground_drop_id = drop.object_id
                 artifact.holder_id = 0
                 artifact.holder_name = ""
@@ -50227,14 +50197,18 @@ class FakeFlashSession:
             return
         changed_artifact = False
         changed_war = False
+        claimed_sword = 0
         with self.hub.lock:
-            artifact = self.hub.artifact_war
-            if artifact.ground_drop_id == drop.object_id:
+            for artifact in self.hub.artifact_wars.values():
+                if artifact.ground_drop_id != drop.object_id:
+                    continue
                 artifact.holder_id = self.character.character_id
                 artifact.holder_name = self.character.name
                 artifact.held_item_id = drop.item_id
                 artifact.ground_drop_id = 0
                 changed_artifact = True
+                claimed_sword = drop.item_id
+                break
             for relic in self.hub.war_relics.values():
                 if relic.ground_drop_id != drop.object_id:
                     continue
@@ -50247,7 +50221,7 @@ class FakeFlashSession:
         if changed_artifact:
             self.hub.persist_artifact_war()
             self._broadcast_rare_event(
-                f"{self.character.name}\u83b7\u5f97\u4e86\u795e\u5668\u6218\u573a\u552f\u4e00\u4fe1\u7269\uff01",
+                f"{self.character.name}获得了{GAME_DATA_CATALOG.get_item_definition(claimed_sword).name}！",
                 highlights=(self.character.name,),
             )
         if changed_war:
@@ -55660,9 +55634,9 @@ class FakeFlashSession:
             )
             return False
         active, remaining = self._activity_window_state(config)
-        if section_name == "warfield" and GM_STATE.active_event(ARTIFACT_WAR_EVENT_KEY) is not None:
+        if section_name == "warfield":
             phase, remaining, _ = self._artifact_war_phase()
-            active = phase == "key"
+            active = phase == "open"
         if not active:
             self._send_native_server_message(
                 f"{label}尚未开放，距离下次开启还有{remaining}秒。", 16
@@ -55810,46 +55784,17 @@ class FakeFlashSession:
             self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:9:0:-:{remaining}")
 
     def _enter_artifact_warfield(self) -> None:
-        """Enter either the key contest or the key-holder-only artifact contest."""
-        phase, remaining, season_key = self._artifact_war_phase()
+        """Enter the 神器战场 while it is open; anyone of level may go in and the bosses drop the swords."""
+        phase, _, season_key = self._artifact_war_phase()
         if phase == "closed":
             self._send_native_server_message("神器战场尚未开放。", 16)
-            return
-        if phase == "intermission":
-            self._send_native_server_message(
-                f"密匙之争已结束，神器之争将在{remaining}秒后开启。", 16
-            )
             return
         if self.hub is None:
             return
         with self.hub.lock:
             self._prepare_artifact_war_season_locked(season_key, phase)
-            state = self.hub.artifact_war
-            if phase == "artifact" and state.holder_id != self.character.character_id:
-                self._send_native_server_message(
-                    "只有密匙持有者可进入神器之争。", 16
-                )
-                return
-        if phase == "key":
-            if not self._enter_scheduled_warfield("warfield", "神器战场"):
-                return
-        else:
-            raw = GAME_DATA_CATALOG.huodong_config("warfield")
-            config = raw.get("0") if isinstance(raw.get("0"), dict) else {}
-            required_level = max(1, self._safe_int(config.get("reqLevel"), 45))
-            required_channel = max(1, self._safe_int(config.get("channel"), 3))
-            map_id = self._safe_int(config.get("mapid"), 501_000_000)
-            if self.character.level < required_level or self.line_id != required_channel:
-                self._send_native_server_message("神器之争只对3线合格玩家开放。", 16)
-                return
-            self.scheduled_warfield_return_map_id = self.character.map_id
-            self.scheduled_warfield_return_position = (self.x, self.y)
-            self.scheduled_warfield_section = "warfield"
-            self.pvp_mode = 5
-            self._warp_to_map(map_id)
-            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
-        self._sync_artifact_war_drop()
-        self._sync_artifact_phase_monsters(phase)
+        if self._enter_scheduled_warfield("warfield", "神器战场"):
+            self._sync_artifact_war_drop()
 
     @staticmethod
     def _artifact_war_phase(now: datetime | None = None) -> tuple[str, int, str]:
@@ -55866,149 +55811,126 @@ class FakeFlashSession:
 
     @staticmethod
     def _artifact_phase_at(seconds: int) -> tuple[str, int]:
-        """The phase of the evening at this second of the day, and the seconds left in it."""
-        key_end = ARTIFACT_WAR_START_SECONDS + ARTIFACT_WAR_KEY_MINUTES * 60
-        intermission_end = key_end + ARTIFACT_WAR_INTERMISSION_MINUTES * 60
-        artifact_end = intermission_end + ARTIFACT_WAR_ARTIFACT_MINUTES * 60
-        if ARTIFACT_WAR_START_SECONDS <= seconds < key_end:
-            return "key", key_end - seconds
-        if key_end <= seconds < intermission_end:
-            return "intermission", intermission_end - seconds
-        if intermission_end <= seconds < artifact_end:
-            return "artifact", artifact_end - seconds
+        """Whether the war is open at this second of the day, and the seconds left of it."""
+        end = ARTIFACT_WAR_START_SECONDS + ARTIFACT_WAR_MINUTES * 60
+        if ARTIFACT_WAR_START_SECONDS <= seconds < end:
+            return "open", end - seconds
         return "closed", 0
 
     def _prepare_artifact_war_season_locked(self, season_key: str, phase: str) -> None:
+        """A new evening starts every sword afresh, except that the last winner keeps his until a new winner or the seven days end."""
         if self.hub is None:
             return
-        state = self.hub.artifact_war
-        if state.season_key != season_key:
-            self.hub.artifact_war = ArtifactWarState(season_key=season_key, phase=phase)
-            self.hub.persist_artifact_war()
-        elif state.phase != phase:
-            state.phase = phase
+        changed = False
+        for item_id, state in self.hub.artifact_wars.items():
+            if state.season_key != season_key:
+                self.hub.artifact_wars[item_id] = ArtifactWarState(
+                    item_id=item_id, season_key=season_key, phase=phase, winner_id=state.winner_id,
+                    winner_name=state.winner_name, ownership_expires_at=state.ownership_expires_at,
+                )
+                changed = True
+            elif state.phase != phase:
+                state.phase = phase
+                changed = True
+        if changed:
             self.hub.persist_artifact_war()
 
+
+
+    def _sync_artifact_war_drop(self) -> None:
+        """A sword whose drop is gone from the map (a restart) is put back where its holder let it fall."""
+        if self.hub is None or self.character.map_id != 501_000_000:
+            return
+        phase, _, season_key = self._artifact_war_phase()
+        with self.hub.lock:
+            self._prepare_artifact_war_season_locked(season_key, phase)
+            for item_id, state in self.hub.artifact_wars.items():
+                if state.ground_drop_id and state.ground_drop_id not in self.drops:
+                    state.ground_drop_id = self._spawn_battle_item_drop(item_id).object_id
+                    self.hub.persist_artifact_war()
+
+
+
     @staticmethod
-    def _next_artifact_expiry(now: datetime | None = None) -> int:
-        current = now or datetime.now()
+    def _artifact_ownership_expiry(item_id: int) -> int:
+        """When a winner loses his sword: seven days for the 草薙剑, the 19:00 before the next war for the 真•草薙剑."""
+        if item_id == KUSANAGI_SWORD_ITEM_ID:
+            return int(time.time()) + ARTIFACT_OWNERSHIP_SECONDS
+        current = datetime.now()
         for offset in range(1, 8):
             candidate = current + timedelta(days=offset)
             if candidate.isoweekday() in {3, 6}:
                 return int(candidate.replace(hour=19, minute=0, second=0, microsecond=0).timestamp())
         return int((current + timedelta(days=7)).timestamp())
 
-    def _sync_artifact_war_drop(self) -> None:
-        if self.hub is None or self.character.map_id != 501_000_000:
-            return
-        phase, _, season_key = self._artifact_war_phase()
-        with self.hub.lock:
-            self._prepare_artifact_war_season_locked(season_key, phase)
-            state = self.hub.artifact_war
-            if state.ground_drop_id and state.ground_drop_id not in self.drops:
-                item_id = 17_200_001 if phase == "artifact" else 16_000_030
-                drop = self._spawn_battle_item_drop(item_id)
-                state.ground_drop_id = drop.object_id
-                self.hub.persist_artifact_war()
-
-    def _sync_artifact_phase_monsters(self, phase: str) -> None:
-        if self.character.map_id != 501_000_000:
-            return
-        hidden_ids = (
-            self.world_state.scheduled_object_ids.setdefault(
-                "artifact-phase-hidden", set()
-            )
-            if self.world_state is not None
-            else set()
-        )
-        for monster in tuple(self.monsters.values()):
-            if monster.template_id != 2_200_012:
-                continue
-            if phase == "key" and monster.hp > 0:
-                monster.hp = 0
-                monster.respawn_at = float("inf")
-                hidden_ids.add(monster.object_id)
-                self._send_visible(
-                    f"{op(ServerOpcode.KILL_MONSTER)}:{monster.object_id}:"
-                    f"{op(MonsterRemovalAnimation.IMMEDIATE)}"
-                )
-            elif (
-                phase == "artifact"
-                and monster.object_id in hidden_ids
-                and monster.hp <= 0
-            ):
-                monster.hp = monster.max_hp
-                monster.respawn_at = 0.0
-                hidden_ids.discard(monster.object_id)
-                self._send_monster_spawn(monster)
-
     def _settle_artifact_war(self) -> None:
+        """When the war ends whoever holds a sword is its winner, for seven days."""
         if self.hub is None:
             return
-        winner: FakeFlashSession | None = None
+        winners: list[tuple[FakeFlashSession, int]] = []
         with self.hub.lock:
-            state = self.hub.artifact_war
-            if state.settled:
-                return
-            if state.held_item_id == 17_200_001 and state.holder_id:
-                state.winner_id = state.holder_id
-                state.winner_name = state.holder_name
-                state.ownership_expires_at = self._next_artifact_expiry()
-                winner = self.hub.sessions_by_character.get(state.holder_id)
-            state.settled = True
-            state.phase = "closed"
+            for item_id, state in self.hub.artifact_wars.items():
+                if state.settled:
+                    continue
+                if state.holder_id:
+                    state.winner_id = state.holder_id
+                    state.winner_name = state.holder_name
+                    state.ownership_expires_at = self._artifact_ownership_expiry(item_id)
+                    winner = self.hub.sessions_by_character.get(state.holder_id)
+                    if winner is not None:
+                        winners.append((winner, item_id))
+                state.settled = True
+                state.phase = "closed"
             self.hub.persist_artifact_war()
-        if winner is not None:
+        for winner, item_id in winners:
+            sword = GAME_DATA_CATALOG.get_item_definition(item_id).name
             with winner.store.lock:
                 winner.store.state.progression.artifact_war_wins += 1
                 winner.store.save()
             winner._broadcast_rare_event(
-                f"{winner.character.name}成为神器战场最终胜者，获得草薙剑使用权！",
-                highlights=(winner.character.name, "草薙剑"),
+                f"{winner.character.name}成为神器战场最终胜者，获得{sword}使用权！",
+                highlights=(winner.character.name, sword),
             )
 
     def _tick_artifact_war(self) -> None:
-        phase, remaining, season_key = self._artifact_war_phase()
+        phase, _, season_key = self._artifact_war_phase()
+        if phase != "open":
+            self._settle_artifact_war()                   # before the season changes under the holder
         if self.hub is not None:
             with self.hub.lock:
                 self._prepare_artifact_war_season_locked(season_key, phase)
-        if phase in {"key", "artifact"}:
+        if phase == "open":
             self._sync_artifact_war_drop()
-            self._sync_artifact_phase_monsters(phase)
             if time.monotonic() - self.artifact_war_last_exp_at >= 30:
                 self.artifact_war_last_exp_at = time.monotonic()
                 self._grant_experience(
                     max(100, self.character.level * 50), apply_item_effect=False
                 )
-            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
             return
-        if phase == "intermission":
-            if self.scheduled_warfield_section:
-                self._leave_scheduled_warfield("密匙之争")
-            return
-        self._settle_artifact_war()
         if self.scheduled_warfield_section:
             self._leave_scheduled_warfield("神器战场")
 
     def _expire_artifact_ownership(self) -> None:
+        """A sword stays only with its holder or, for seven days, its winner: any other copy in a bag is taken away."""
         if self.hub is None:
             return
+        me = self.character.character_id
+        taken: list[str] = []
         with self.hub.lock:
-            state = self.hub.artifact_war
-            should_expire = (
-                state.settled
-                and state.winner_id == self.character.character_id
-                and state.ownership_expires_at > 0
-                and int(time.time()) >= state.ownership_expires_at
-            )
-            if not should_expire:
-                return
-            self._remove_one_battle_item(17_200_001)
-            state.winner_id = 0
-            state.winner_name = ""
-            state.ownership_expires_at = 0
-            self.hub.persist_artifact_war()
-        self._send_native_server_message("草薙剑使用权已到期。", 16)
+            for item_id, state in self.hub.artifact_wars.items():
+                owns = (
+                    state.holder_id == me
+                    or (state.winner_id == me and int(time.time()) < state.ownership_expires_at)
+                    or any(relic.holder_id == me and relic.item_id == item_id for relic in self.hub.war_relics.values())
+                )
+                if owns or not self._remove_one_battle_item(item_id):
+                    continue
+                if state.winner_id == me:
+                    state.winner_id, state.winner_name, state.ownership_expires_at = 0, "", 0
+                    self.hub.persist_artifact_war()
+                taken.append(GAME_DATA_CATALOG.get_item_definition(item_id).name)
+        for sword in taken:
+            self._send_native_server_message(f"{sword}使用权已到期。", 16)
 
     def _upgrade_offline_progression(self) -> None:
         """Refresh the real character-tab systems instead of advancing a made-up guide track."""
