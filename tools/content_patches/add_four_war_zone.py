@@ -260,6 +260,11 @@ def obito_records(root) -> dict:
 
 def widest_platform(game_map) -> tuple[int, int, int, int]:
     """(foothold id, left, right, y) of the widest level platform of a map."""
+    return max(level_platforms(game_map), key=lambda platform: platform[2] - platform[1])
+
+
+def level_platforms(game_map) -> list[tuple[int, int, int, int]]:
+    """(foothold id, left, right, y) of every level platform of a map."""
     found = []
 
     def walk(node, path):
@@ -274,7 +279,7 @@ def widest_platform(game_map) -> tuple[int, int, int, int]:
                 walk(child, path + (key,))
 
     walk(fields(game_map)['foothold'], ())
-    return max(found, key=lambda platform: platform[2] - platform[1])
+    return found
 
 
 def stand_and_list(root) -> None:
