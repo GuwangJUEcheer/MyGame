@@ -117,7 +117,7 @@ def main():
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--allow-missing", action="store_true", help="install the icons that are painted, leave the others as they are")
     parser.add_argument("--art-dir", default=str(ART))
-    parser.add_argument("--steps", type=int, nargs=2, default=(1, 2))
+    parser.add_argument("--steps", type=int, nargs="+", default=(1, 2))
     args = parser.parse_args()
     art = Path(args.art_dir)
     items = json.loads((art / "manifest.json").read_text(encoding="utf-8"))
