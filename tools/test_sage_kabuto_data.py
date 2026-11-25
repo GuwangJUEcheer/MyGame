@@ -29,8 +29,8 @@ class SageKabutoDataTests(unittest.TestCase):
     def setUpClass(cls):
         cls.folder = tempfile.TemporaryDirectory(prefix='sage-kabuto-sheets-')
         sheets = Path(cls.folder.name)
-        for figure in patch_module.FIGURES:
-            synthetic_sheet(sheets / f'{figure.stem}.png')
+        for stem in [figure.stem for figure in patch_module.FIGURES] + [skill.stem for skill in patch_module.SKILLS]:
+            synthetic_sheet(sheets / f'{stem}.png')
         Image.new('RGB', (1536, 1024), (60, 40, 90)).save(sheets / f'{patch_module.PORTRAIT_STEM}.png')
         manifest = json.loads((LIVE / 'nya211-gamedata-authority.json').read_text(encoding='utf-8'))
         manifest['projectOverlays'] = [m for m in manifest['projectOverlays'] if m != patch_module.MARKER]
@@ -51,11 +51,16 @@ class SageKabutoDataTests(unittest.TestCase):
                  for f in patch_module.FIGURES}
         self.assertEqual(found, {f.template_id: (f.name, 180, True) for f in patch_module.FIGURES})
 
-    def test_each_raised_kage_has_the_skills_of_the_kage_he_is_made_from(self):
-        for figure in patch_module.EDO_KAGE:
-            source = {a.skill_id for a in self.definition(figure.source).attacks}
-            made = {a.skill_id for a in self.definition(figure.template_id).attacks}
-            self.assertTrue(source <= made, figure.name)
+    def test_each_figure_casts_its_kit_and_a_signature_skill_of_its_own(self):
+        own = {skill.skill_id for skill in patch_module.SKILLS}
+        for figure in patch_module.FIGURES:
+            cast = {a.skill_id for a in self.definition(figure.template_id).attacks}
+            self.assertEqual(cast, {8000} | {skill for skill, _, _ in figure.kit}, figure.name)
+            self.assertTrue(cast & own, figure.name)
+
+    def test_the_second_tsuchikage_cannot_kill_at_once(self):
+        cast = {a.skill_id for a in self.definition(patch_module.EDO_KAGE[3].template_id).attacks}
+        self.assertNotIn(game.DUST_RELEASE_SKILL_ID, cast)
 
     def test_he_is_the_last_world_boss_of_the_list_and_stands_in_the_tree_roots(self):
         entry = self.catalog.wang_boss_entries()[-1]

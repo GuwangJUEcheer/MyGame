@@ -207,7 +207,7 @@ FIVE_KAGE_BOSS_IDS = FIVE_KAGE_ARENA_IDS + FIVE_KAGE_WORLD_IDS
 # 宇智波带土 in three versions, each a world boss of the 四战: the orange mask (阿飞), the white mask and the Six Paths.
 OBITO_ORANGE_ID, OBITO_WHITE_ID, OBITO_SIX_PATHS_ID = 2_100_090, 2_100_091, 2_100_092
 OBITO_IDS = (OBITO_ORANGE_ID, OBITO_WHITE_ID, OBITO_SIX_PATHS_ID)
-# 仙人兜, a world boss who raises four Kage with the Edo Tensei: 三代雷影, 三代风影, 二代水影 and 三代土影 (see BOSS_SUMMONS).
+# 仙人兜, a world boss who raises four Kage with the Edo Tensei: 三代雷影, 四代风影, 二代水影 and 二代土影 (see BOSS_SUMMONS).
 SAGE_KABUTO_ID = 2_100_160
 EDO_KAGE_IDS = (2_100_161, 2_100_162, 2_100_163, 2_100_164)
 FOUR_WAR_BOSS_IDS = FIVE_KAGE_BOSS_IDS + OBITO_IDS + EDO_KAGE_IDS      # the bosses that keep shields and may turn into a second form
@@ -221,6 +221,7 @@ KAGE_SHIELD_SKILLS = {
     9_407: ("copy_add_atk", 50.0, 20.0),           # 雷遁铠
     9_411: ("copy_damage_reduce", 100.0, 3.0),     # 神威: nothing touches 宇智波带土 for 3 seconds
     9_415: ("copy_add_atk", 100.0, 30.0),          # 八门遁甲: 迈特凯's attack doubles for 30 seconds
+    9_461: ("copy_add_atk", 40.0, 20.0),           # 仙人模式: 仙人兜's attack rises by 40% for 20 seconds
 }
 DUST_RELEASE_SKILL_ID = 9_405
 
@@ -388,7 +389,7 @@ BOSS_SUMMONS = {
         (), KAKUZU_HEART_IDS, (-420, -210, 210, 420), "角都发觉了你们，放出了他的四颗心脏——火、水、风、雷四个分身一同扑来！",
         trigger="notice"),
     SAGE_KABUTO_ID: SummonRule(
-        (), EDO_KAGE_IDS, (-540, -270, 270, 540), "仙人兜结印——秽土转生！三代雷影、三代风影、二代水影、三代土影从棺木中复活了！",
+        (), EDO_KAGE_IDS, (-540, -270, 270, 540), "仙人兜结印——秽土转生！三代雷影、四代风影、二代水影、二代土影从棺木中复活了！",
         trigger="notice"),
 }
 # The Kage-level ninjas (雷影, 水影, 土影 and the Akatsuki pair 角都, 飞段) each drop 20 more album cards.

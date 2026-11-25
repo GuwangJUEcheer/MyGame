@@ -1,9 +1,11 @@
 """仙人兜 and the four Kage he raises with the Edo Tensei.
 
-  仙人兜 (2100160)       a level-180 world boss standing in 神树之根 (listing entry 23, picture Effect_Wang_23); the numbers and skills are
-                         those of 【BOSS】药师兜, the art is painted by the image model
-  the four Kage          【秽土转生】三代雷影, 三代风影, 二代水影, 三代土影 (2100161-2100164): level 180, the skills of the 四战 Kage they are
-                         made from; the server raises them beside him when he notices a player (fake_flash_server: BOSS_SUMMONS)
+  仙人兜 (2100160)       a level-180 world boss standing in 神树之根 (listing entry 23, picture Effect_Wang_23); the numbers are those of
+                         【BOSS】药师兜, the art is painted by the image model
+  the four Kage          【秽土转生】三代雷影, 四代风影, 二代水影, 二代土影 (2100161-2100164): level 180, their own kit of jutsu and
+                         one signature skill each; the server raises them beside him when he notices a player (fake_flash_server: BOSS_SUMMONS)
+  the skills             9460-9465, six new ones with effects painted as 4 x 4 effect sheets (SKILLS); 9461 仙人模式 is a buff the server applies
+                         (fake_flash_server: KAGE_SHIELD_SKILLS)
 
 The painted sheets (16 poses each) and the panel picture are read from output/imagegen/sage-kabuto/originals.
 Run with --apply to write the live files (a backup must already exist).
@@ -17,6 +19,7 @@ from dataclasses import dataclass
 
 from PIL import Image
 
+import add_five_kage_skills as kage_skills
 import add_four_war_zone as zone
 import build_fire_temple_gameplay as story
 import build_iwagakure_art as art
@@ -39,20 +42,51 @@ class Figure:
     template_id: int
     name: str
     stem: str                     # the painted sprite sheet
-    source: int                   # the record whose numbers, skills and animation layout are taken
+    source: int                   # the record whose numbers and animation layout are taken
     stats: dict
+    kit: tuple                    # his skill rows: (skill, stance, rate)
 
 
 KABUTO_STATS = dict(maxHP=700_000_000, atk=1_400_000, **{'def': 300_000})
 EDO_STATS = dict(maxHP=300_000_000, atk=700_000, **{'def': 150_000})
-SAGE_KABUTO = Figure(2100160, '【四战】仙人兜', 'sage-kabuto', 2100117, KABUTO_STATS)
+BASIC_ATTACK = obj(stance='attack1', skill=8000, skillRate=40, level=1, attackAfter=600)
+JUTSU_RATE = 12
+
+
+def jutsu_rows(trio: tuple) -> tuple:
+    return tuple((skill, 'attack2', JUTSU_RATE) for skill in trio)
+
+
+# 9460-9465 are his and the four Kage's own skills; 9402 砂之盾, 9404 尘盾, 9407 雷遁铠 and 9408 溶遁雾 are the 五影's, 9440 and 9448 药师兜's
+SNAKE_FLOOD, SAGE_MODE, LIGHTNING_SPEAR, GOLD_DUST_WAVE, BOILING_SURGE, VEIL_OF_DUST = range(9460, 9466)
+SAGE_KABUTO = Figure(2100160, '【四战】仙人兜', 'sage-kabuto', 2100117, KABUTO_STATS,
+                     (*jutsu_rows(zone.WATER), *jutsu_rows(zone.WIND), (9448, 'attack2', 14), (9440, 'attack2', 10),
+                      (SNAKE_FLOOD, 'attack2', 20), (SAGE_MODE, 'attack2', 8)))
 EDO_KAGE = (
-    Figure(2100161, '【秽土转生】三代雷影', 'edo-third-raikage', 2100083, EDO_STATS),
-    Figure(2100162, '【秽土转生】三代风影', 'edo-third-kazekage', 2100081, EDO_STATS),
-    Figure(2100163, '【秽土转生】二代水影', 'edo-second-mizukage', 2100084, EDO_STATS),
-    Figure(2100164, '【秽土转生】三代土影', 'edo-third-tsuchikage', 2100085, EDO_STATS),
+    Figure(2100161, '【秽土转生】三代雷影', 'edo-third-raikage', 2100083, EDO_STATS,
+           (*jutsu_rows(zone.THUNDER), (9407, 'attack2', 10), (LIGHTNING_SPEAR, 'attack2', 22))),
+    Figure(2100162, '【秽土转生】四代风影', 'edo-fourth-kazekage', 2100081, EDO_STATS,
+           (*jutsu_rows(zone.WIND), (9402, 'attack2', 10), (GOLD_DUST_WAVE, 'attack2', 22))),
+    Figure(2100163, '【秽土转生】二代水影', 'edo-second-mizukage', 2100084, EDO_STATS,
+           (*jutsu_rows(zone.WATER), (9408, 'attack2', 12), (BOILING_SURGE, 'attack2', 22))),
+    Figure(2100164, '【秽土转生】二代土影', 'edo-second-tsuchikage', 2100085, EDO_STATS,
+           ((9404, 'attack2', 10), (3120, 'attack2', 15), (VEIL_OF_DUST, 'attack2', 22))),
 )
 FIGURES = (SAGE_KABUTO, *EDO_KAGE)
+SKILLS = (
+    kage_skills.KageSkill(SNAKE_FLOOD, 'sage-snake-flood', '仙人·白蛇群', 'attack', 'feet',
+                          '仙人模式的兜从地下放出无数白蛇，缠住对手，使其中蛇毒，10秒内每秒损失5%的生命。', debuff=('poison', 5, 10000)),
+    kage_skills.KageSkill(SAGE_MODE, 'sage-mode', '仙人模式', 'shield', 'body', '汲取自然能量，20秒内攻击力提高40%。',
+                          buff=('add_atk', 40, 20)),
+    kage_skills.KageSkill(LIGHTNING_SPEAR, 'lightning-spear', '雷遁·贯手', 'attack', 'body',
+                          '裹着雷遁查克拉的贯手刺出，对手被电麻，攻击速度降低30%，持续10秒。', debuff=('reduce_atk_speed', 30, 10000)),
+    kage_skills.KageSkill(GOLD_DUST_WAVE, 'gold-dust-wave', '砂金大浪', 'attack', 'body',
+                          '金色的砂金化作大浪涌向对手，渗入装备的缝隙，使其防御降低25%，持续10秒。', debuff=('lose_eq_def', 25, 10000)),
+    kage_skills.KageSkill(BOILING_SURGE, 'boiling-surge', '沸遁·巨浪', 'attack', 'body',
+                          '滚沸的水浪裹着蒸汽扑来，对手被烫得行动迟缓，移动速度降低50%，持续5秒。', debuff=('slow', 50, 5000)),
+    kage_skills.KageSkill(VEIL_OF_DUST, 'veil-of-dust', '无影之尘', 'attack', 'feet',
+                          '一层细尘覆盖地面，在其中的人查克拉被吞没，10秒内无法使用忍术。', debuff=('lose_mp', 30, 10000)),
+)
 
 
 def figure_record(root, figure: Figure, sheets):
@@ -60,9 +94,14 @@ def figure_record(root, figure: Figure, sheets):
     info = fields(record)['info']
     for key, value in {**figure.stats, 'level': LEVEL, 'boss': 1, 'firstAttack': 0}.items():
         put(info, key, value)
+    put(info, 'skill', obj(**{str(index): row for index, row in enumerate((BASIC_ATTACK, *skill_rows(figure)))}))
     swfs = zone.sheet_art(record, figure, sheets)
     put(root['Mob'], str(figure.template_id), story.pack(record))
     return swfs
+
+
+def skill_rows(figure: Figure) -> list:
+    return [obj(stance=stance, skill=skill, skillRate=rate, level=LEVEL, attackAfter=800) for skill, stance, rate in figure.kit]
 
 
 def stand_and_list(root) -> None:
@@ -115,7 +154,7 @@ def patch(raw: bytes, manifest: dict, sheets=SHEETS):
     root = fields(node)
     if any(str(figure.template_id) in fields(root['Mob']) for figure in FIGURES):
         raise ValueError('Template ids are already used')
-    swfs = {}
+    swfs = zone.add_skills(root, SKILLS, sheets)
     for figure in FIGURES:
         swfs.update(figure_record(root, figure, sheets))
     story.add_names(root, 'Mob', {figure.template_id: dict(name=figure.name) for figure in FIGURES})
