@@ -1,4 +1,4 @@
-"""六道 gear: huge base values, ten extra attributes, 20 stars of strengthening and refining with 精炼锤 up to 25."""
+"""准六道 and 六道 gear: huge base values, ten extra attributes, 20 stars of strengthening and refining with 精炼锤 up to 25."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -11,6 +11,7 @@ import fake_flash_server as game
 WWW = Path(__file__).resolve().parents[1] / 'www/act_web_nya_208_isolated'
 CATALOG = game.GameDataCatalog(WWW / 'dat/GameData.dat')
 WEAPON_GOD, WEAPON_SHADOW, WEAPON_SIX = 1_010_091, 1_010_101, 1_010_111
+WEAPON_FINAL = 1_010_121
 CLOAK_SHADOW, CLOAK_SIX = 1_120_100, 1_120_110
 BEADS, STAGE_BEADS, HAMMER = 16_000_016, 16_000_019, 15_028_002
 STONE = 16_000_122
@@ -47,6 +48,13 @@ class SixPathsStatsDataTests(unittest.TestCase):
         self.assertEqual((weapon.stage, weapon.required_level, weapon.base_attr_type, weapon.base_attr_value),
                          (11, 160, int(game.EquipmentAttribute.ATTACK), self.definition(WEAPON_GOD).base_attr_value * 54))
         self.assertGreater(weapon.base_attr_value, 90_000)
+
+    def test_a_final_six_paths_weapon_has_a_hundred_times_the_god_base_attack_and_its_25_stars_fit_a_32_bit_value(self):
+        final = self.definition(WEAPON_FINAL)
+        self.assertEqual((final.stage, final.required_level, final.base_attr_value),
+                         (12, 180, self.definition(WEAPON_GOD).base_attr_value * 100))
+        item = game.InventoryItem(item_id=WEAPON_FINAL, slot=1, strength_level=25, base_attr_value=final.base_attr_value)
+        self.assertLess(game.FakeFlashSession._equipment_strength_value(item, final), 2 ** 31)
 
     def test_twenty_stars_add_millions_of_attack_to_a_weapon(self):
         item = game.InventoryItem(item_id=WEAPON_SIX, slot=1, strength_level=20,

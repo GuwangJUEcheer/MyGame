@@ -1,4 +1,4 @@
-"""六道 (level 160) equipment, made from 超影 (level 150) by 六道仙人 for 15 升阶灵石 and 20 升阶灵珠."""
+"""准六道 (level 160) and 六道 (level 180) equipment, made one tier at a time by 六道仙人 from 神 and 超影 pieces."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -14,8 +14,10 @@ GOD_IDS = (*range(1_010_091, 1_010_095), 1_020_090, *range(1_030_091, 1_030_095)
            *range(1_050_091, 1_050_095), *range(1_060_091, 1_060_095), 1_070_090, 1_080_090, 1_090_090, 1_100_090,
            1_110_090, 1_120_090)
 SUPER_SHADOW = tuple(i + 10 for i in GOD_IDS)
-SIX_PATHS = tuple(i + 20 for i in GOD_IDS)
+QUASI_SIX_PATHS = tuple(i + 20 for i in GOD_IDS)
+SIX_PATHS = tuple(i + 30 for i in GOD_IDS)
 STONE, BEAD = 16_000_122, 16_000_019
+FINAL_STONES, FINAL_BEADS = 40, 50
 NPC = SimpleNamespace(template_id=game.SIX_PATHS_NPC_ID)
 
 
@@ -25,31 +27,49 @@ def stats(item_id):
 
 
 class SixPathsTierDataTests(unittest.TestCase):
-    def test_the_level_150_set_is_called_super_shadow_and_the_new_set_six_paths(self):
-        for god, shadow, six in zip(GOD_IDS, SUPER_SHADOW, SIX_PATHS):
+    def test_the_sets_are_called_super_shadow_quasi_six_paths_and_six_paths(self):
+        for god, shadow, quasi, six in zip(GOD_IDS, SUPER_SHADOW, QUASI_SIX_PATHS, SIX_PATHS):
             god_name = CATALOG.get_item_definition(god).name
             self.assertEqual(CATALOG.get_item_definition(shadow).name, god_name.replace('(神)', '(超影)'), shadow)
+            self.assertEqual(CATALOG.get_item_definition(quasi).name, god_name.replace('(神)', '(准六道)'), quasi)
             self.assertEqual(CATALOG.get_item_definition(six).name, god_name.replace('(神)', '(六道)'), six)
 
     def test_the_new_set_is_level_160_in_the_same_slots_and_classes(self):
-        for shadow, six in zip(SUPER_SHADOW, SIX_PATHS):
+        for shadow, six in zip(SUPER_SHADOW, QUASI_SIX_PATHS):
             before, after = CATALOG.get_equipment_definition(shadow), CATALOG.get_equipment_definition(six)
             self.assertEqual((after.required_level, after.position, after.required_job), (160, before.position, before.required_job), six)
             self.assertGreater(CATALOG.get_item_definition(six).price, CATALOG.get_item_definition(shadow).price)
 
     def test_every_fixed_stat_is_ten_times_the_super_shadow_piece_and_ignore_def_is_30(self):
-        for shadow, six in zip(SUPER_SHADOW, SIX_PATHS):
+        for shadow, six in zip(SUPER_SHADOW, QUASI_SIX_PATHS):
             before, after = stats(shadow), stats(six)
             self.assertEqual(after, {name: 30 if name == 'ignore_def' else value * 10 for name, value in before.items()}, six)
 
+    def test_the_final_set_is_level_180_stage_12_with_stats_twice_the_quasi_pieces_and_ignore_def_40(self):
+        for quasi, six in zip(QUASI_SIX_PATHS, SIX_PATHS):
+            before, after = CATALOG.get_equipment_definition(quasi), CATALOG.get_equipment_definition(six)
+            self.assertEqual((after.required_level, after.stage, after.position, after.required_job),
+                             (180, 12, before.position, before.required_job), six)
+            self.assertEqual(stats(six), {name: 40 if name == 'ignore_def' else value * 2 for name, value in stats(quasi).items()}, six)
+            self.assertGreater(CATALOG.get_item_definition(six).price, CATALOG.get_item_definition(quasi).price)
+
+    def test_stage_12_has_a_base_value_a_hundred_times_the_god_pieces_and_extras_twice_the_quasi_ranges(self):
+        basic = CATALOG.get_equipment_system_config('basic')['EquipA']
+        self.assertEqual(basic['stage12']['attribute'], basic['stage9']['attribute'] * 100)
+        plus = CATALOG.get_equipment_system_config('plus')
+        eleven, twelve = plus['stage11']['EquipA'], plus['stage12']['EquipA']
+        self.assertEqual({key: (2 * value['valueFrom'], 2 * value['valueTo']) for key, value in eleven.items()},
+                         {key: (value['valueFrom'], value['valueTo']) for key, value in twelve.items()})
+
     def test_the_icons_exist_and_the_description_says_where_they_come_from(self):
-        self.assertEqual([i for i in SIX_PATHS if not (WWW / f'swf/ZhuangBei/ZhuangBei_0{i}_info.swf').exists()], [])
-        self.assertIn('六道仙人', CATALOG.get_item_definition(SIX_PATHS[0]).description)
+        self.assertEqual([i for i in QUASI_SIX_PATHS + SIX_PATHS if not (WWW / f'swf/ZhuangBei/ZhuangBei_0{i}_info.swf').exists()], [])
+        self.assertIn('六道仙人', CATALOG.get_item_definition(QUASI_SIX_PATHS[0]).description)
+        self.assertIn('准六道装备', CATALOG.get_item_definition(SIX_PATHS[0]).description)
 
     def test_monsters_and_bosses_never_drop_the_new_set_however_strong(self):
         for level, boss in ((150, False), (160, True), (200, True), (300, True)):
             pool = set(CATALOG.drop_candidates_by_kind(level, boss)['equipment'])
-            self.assertEqual(pool & set(SIX_PATHS), set(), (level, boss))
+            self.assertEqual(pool & set(QUASI_SIX_PATHS + SIX_PATHS), set(), (level, boss))
         self.assertEqual(set(CATALOG.drop_candidates_by_kind(200, True)['equipment']), set(SUPER_SHADOW))
 
     def test_the_sage_stands_in_konoha_and_is_named(self):
@@ -101,7 +121,7 @@ class SixPathsUpgradeTests(unittest.TestCase):
     def menu_rows(self):
         return self.session._send_npc_dialog.call_args.args[2].split('@')
 
-    def test_the_menu_lists_god_and_super_shadow_pieces_worn_ones_first_and_never_a_six_paths_piece(self):
+    def test_the_menu_lists_god_super_shadow_and_quasi_pieces_worn_ones_first_and_never_a_six_paths_piece(self):
         bag = self.give(SUPER_SHADOW[0])
         god = self.give(GOD_IDS[1])
         self.give(SIX_PATHS[2])
@@ -117,13 +137,13 @@ class SixPathsUpgradeTests(unittest.TestCase):
         self.session._upgrade_to_six_paths(NPC, 0)
         self.assertEqual((piece.item_id, self.left(STONE), self.left(BEAD)), (SUPER_SHADOW[0], 2, 1))
 
-    def test_the_whole_way_from_god_to_six_paths_takes_two_sets(self):
+    def test_the_way_from_god_to_quasi_six_paths_takes_two_sets(self):
         piece = self.give(GOD_IDS[0])
         self.materials(pieces=2)
         for _ in range(2):
             self.session._send_six_paths_menu(NPC)
             self.session._upgrade_to_six_paths(NPC, 0)
-        self.assertEqual((piece.item_id, self.left(STONE), self.left(BEAD)), (SIX_PATHS[0], 0, 0))
+        self.assertEqual((piece.item_id, self.left(STONE), self.left(BEAD)), (QUASI_SIX_PATHS[0], 0, 0))
 
     def test_the_speech_and_the_stones_descriptions_say_where_to_go(self):
         speech = next(value[1] for key, value in CATALOG.npc_strings.items() if str(key) in ('82', '00000082'))
@@ -131,19 +151,19 @@ class SixPathsUpgradeTests(unittest.TestCase):
         self.assertIn('快速进阶', CATALOG.item_strings['FuZhuWuPin'][str(STONE)]['desc'])
         self.assertIn('六道仙人', CATALOG.item_strings['FuZhuWuPin'][str(BEAD)]['desc'])
 
-    def test_one_piece_costs_fifteen_stones_and_twenty_beads_and_becomes_the_six_paths_piece(self):
+    def test_one_piece_costs_fifteen_stones_and_twenty_beads_and_becomes_the_quasi_six_paths_piece(self):
         piece = self.give(SUPER_SHADOW[0])
         self.materials(extra_stones=3, extra_beads=4)
         self.session._send_six_paths_menu(NPC)
         self.session._upgrade_to_six_paths(NPC, 0)
-        self.assertEqual((piece.item_id, self.left(STONE), self.left(BEAD)), (SIX_PATHS[0], 3, 4))
+        self.assertEqual((piece.item_id, self.left(STONE), self.left(BEAD)), (QUASI_SIX_PATHS[0], 3, 4))
 
     def test_a_worn_piece_is_upgraded_in_place(self):
         worn = self.give(SUPER_SHADOW[5], slot=-3)
         self.materials()
         self.session._send_six_paths_menu(NPC)
         self.session._upgrade_to_six_paths(NPC, 0)
-        self.assertEqual((worn.item_id, worn.slot, self.left(STONE), self.left(BEAD)), (SIX_PATHS[5], -3, 0, 0))
+        self.assertEqual((worn.item_id, worn.slot, self.left(STONE), self.left(BEAD)), (QUASI_SIX_PATHS[5], -3, 0, 0))
 
     def test_it_keeps_the_pieces_star_level_and_gives_the_new_base_values(self):
         piece = self.give(SUPER_SHADOW[0])
@@ -151,7 +171,7 @@ class SixPathsUpgradeTests(unittest.TestCase):
         self.materials()
         self.session._send_six_paths_menu(NPC)
         self.session._upgrade_to_six_paths(NPC, 0)
-        target = CATALOG.get_equipment_definition(SIX_PATHS[0])
+        target = CATALOG.get_equipment_definition(QUASI_SIX_PATHS[0])
         self.assertEqual((piece.strength_level, piece.base_attr_value, piece.max_endure), (7, target.base_attr_value, target.max_endure))
 
     def test_without_enough_of_either_material_nothing_is_taken(self):
@@ -169,15 +189,33 @@ class SixPathsUpgradeTests(unittest.TestCase):
         self.session._send_six_paths_menu(NPC)
         self.session._upgrade_to_six_paths(NPC, 0)
         self.session._upgrade_to_six_paths(NPC, 1)
-        self.assertEqual(sorted([first.item_id, second.item_id]), sorted([SIX_PATHS[0], SUPER_SHADOW[1]]))
+        self.assertEqual(sorted([first.item_id, second.item_id]), sorted([QUASI_SIX_PATHS[0], SUPER_SHADOW[1]]))
 
-    def test_a_six_paths_piece_cannot_be_upgraded_again_and_a_stale_row_is_refused(self):
-        piece = self.give(SUPER_SHADOW[0])
-        self.materials(pieces=2)
+    def test_a_quasi_piece_becomes_the_six_paths_piece_for_forty_stones_and_fifty_beads(self):
+        piece = self.give(QUASI_SIX_PATHS[0])
+        self.give(STONE, FINAL_STONES + 3)
+        self.give(BEAD, FINAL_BEADS + 4)
+        self.session._send_six_paths_menu(NPC)
+        self.session._upgrade_to_six_paths(NPC, 0)
+        self.assertEqual((piece.item_id, len(piece.plus_attributes), self.left(STONE), self.left(BEAD)),
+                         (SIX_PATHS[0], game.SIX_PATHS_EXTRA_ATTRIBUTE_COUNT, 3, 4))
+
+    def test_the_small_set_of_materials_is_not_enough_for_the_last_step(self):
+        piece = self.give(QUASI_SIX_PATHS[0])
+        self.materials()
+        self.session._send_six_paths_menu(NPC)
+        self.session._upgrade_to_six_paths(NPC, 0)
+        self.assertEqual((piece.item_id, self.left(STONE), self.left(BEAD)), (QUASI_SIX_PATHS[0], 15, 20))
+        self.assertIn(f'升阶灵石×{FINAL_STONES - 15}', self.session._send_npc_dialog.call_args.args[0])
+
+    def test_a_six_paths_piece_cannot_be_upgraded_and_a_stale_row_is_refused(self):
+        piece = self.give(QUASI_SIX_PATHS[0])
+        self.give(STONE, FINAL_STONES * 2)
+        self.give(BEAD, FINAL_BEADS * 2)
         self.session._send_six_paths_menu(NPC)
         self.session._upgrade_to_six_paths(NPC, 0)
         self.session._upgrade_to_six_paths(NPC, 0)
-        self.assertEqual((piece.item_id, self.left(STONE)), (SIX_PATHS[0], 15))
+        self.assertEqual((piece.item_id, self.left(STONE)), (SIX_PATHS[0], FINAL_STONES))
 
     def test_the_menu_row_ids_do_not_collide_with_the_other_menus(self):
         base = game.FakeFlashSession.SIX_PATHS_MENU_BASE

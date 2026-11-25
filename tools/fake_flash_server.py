@@ -532,13 +532,19 @@ TAIL_BEAST_BOMB_FIRST_DELAY_SECONDS = (8.0, 14.0)
 TAIL_BEAST_BOMB_INTERVAL_SECONDS = (28.0, 42.0)
 TAIL_BEAST_BOMB_ENRAGED_INTERVAL_SECONDS = (16.0, 24.0)   # once the beast is below half of its life
 TAIL_BEAST_BOMB_BASE_PERCENT, TAIL_BEAST_BOMB_PERCENT_PER_TAIL = 30, 5   # of a player's maximum life: 一尾 35% .. 九尾 75%
-# 六道仙人 (NPC 82, in Konoha) lifts a piece one tier up (id + 10) for these: a 神 piece (level 140) becomes the 超影 piece (150), a 超影
-# piece the 六道 piece (160). Monsters never drop level-160 equipment: it is only made this way.
+# 六道仙人 (NPC 82, in Konoha) lifts a piece one tier up (id + 10): a 神 piece (level 140) becomes the 超影 piece (150), that the 准六道
+# piece (160), that the 六道 piece (180). Monsters never drop equipment of level 160 and up: it is only made this way.
 SIX_PATHS_NPC_ID = 82
 SIX_PATHS_UPGRADE_COST = ((16_000_122, 15), (16_000_019, 20))      # 升阶灵石 x15, 升阶灵珠 x20
-GOD_LEVEL, SUPER_SHADOW_LEVEL, SIX_PATHS_LEVEL, SIX_PATHS_ID_STEP = 140, 150, 160, 10
-UPGRADE_ONLY_EQUIPMENT_LEVEL = SIX_PATHS_LEVEL
-SIX_PATHS_EXTRA_ATTRIBUTE_COUNT = 10         # a 六道 piece carries ten extra attributes
+FINAL_UPGRADE_COST = ((16_000_122, 40), (16_000_019, 50))          # 准六道 -> 六道
+GOD_LEVEL, SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL, SIX_PATHS_LEVEL, SIX_PATHS_ID_STEP = 140, 150, 160, 180, 10
+TIER_UPGRADES = {                              # level of the piece -> (level it becomes, what it costs)
+    GOD_LEVEL: (SUPER_SHADOW_LEVEL, SIX_PATHS_UPGRADE_COST),
+    SUPER_SHADOW_LEVEL: (QUASI_SIX_PATHS_LEVEL, SIX_PATHS_UPGRADE_COST),
+    QUASI_SIX_PATHS_LEVEL: (SIX_PATHS_LEVEL, FINAL_UPGRADE_COST),
+}
+UPGRADE_ONLY_EQUIPMENT_LEVEL = QUASI_SIX_PATHS_LEVEL
+SIX_PATHS_EXTRA_ATTRIBUTE_COUNT = 10         # a 准六道 or 六道 piece carries ten extra attributes
 # Stars 12-20 (strengthening) and 21 and up (refining with 精炼锤) are rows of EquipSystem.strength; each row names the lowest
 # equipment level that may use it (minEquipLevel: 160 in the game's data, 120 in the staged equipment-high-stars candidate).
 STRENGTH_STAR_LIMIT = 20
@@ -1056,7 +1062,7 @@ EXP_BY_LEVEL = (
     55991424789, 58231081780, 60560325051, 62982738054, 65502047576,
 )
 
-EXTENDED_LEVEL_CAP = 160
+EXTENDED_LEVEL_CAP = 180
 EXP_GROWTH_PER_EXTENDED_LEVEL = 1.04
 
 
@@ -50707,7 +50713,7 @@ class FakeFlashSession:
                 definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
                 if (
                     definition is None
-                    or definition.required_level not in (SUPER_SHADOW_LEVEL, SIX_PATHS_LEVEL)
+                    or definition.required_level not in (SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL, SIX_PATHS_LEVEL)
                     or item.base_attr_value >= definition.base_attr_value
                 ):
                     continue
@@ -59160,8 +59166,8 @@ class FakeFlashSession:
                 item.endure = next_definition.max_endure
                 item.stageup120_percent = 0
                 item.strength_value = self._equipment_strength_value(item, next_definition)
-                if next_definition.required_level in (SUPER_SHADOW_LEVEL, SIX_PATHS_LEVEL):
-                    extra = SIX_PATHS_EXTRA_ATTRIBUTE_COUNT if next_definition.required_level == SIX_PATHS_LEVEL else max(7, len(item.plus_attributes))
+                if next_definition.required_level in (SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL):
+                    extra = self._tier_extra_attribute_count(item, next_definition)
                     item.plus_attributes = self._generate_plus_attributes(item, next_definition, extra)
                 promoted = True
             self.store.save()
@@ -60341,22 +60347,31 @@ class FakeFlashSession:
 
     @staticmethod
     def _six_paths_target(item_id: int) -> int:
-        """The piece one tier up that a 神 or 超影 piece is changed into (0 when this is neither)."""
+        """The piece one tier up that a 神, 超影 or 准六道 piece is changed into (0 when it is none of these)."""
         source = GAME_DATA_CATALOG.get_equipment_definition(item_id)
         target = GAME_DATA_CATALOG.get_equipment_definition(item_id + SIX_PATHS_ID_STEP)
-        if (
-            source is None or target is None
-            or source.required_level not in (GOD_LEVEL, SUPER_SHADOW_LEVEL)
-            or target.required_level != source.required_level + SIX_PATHS_ID_STEP
-        ):
+        upgrade = TIER_UPGRADES.get(source.required_level) if source is not None else None
+        if upgrade is None or target is None or target.required_level != upgrade[0]:
             return 0
         return target.item_id
 
-    def _six_paths_cost_text(self) -> str:
-        return "、".join(f"{self._item_display_name(item_id, '材料')}×{count}" for item_id, count in SIX_PATHS_UPGRADE_COST)
+    @staticmethod
+    def _six_paths_cost(item_id: int) -> tuple[tuple[int, int], ...]:
+        """The materials that lift this piece one tier."""
+        return TIER_UPGRADES[GAME_DATA_CATALOG.get_equipment_definition(item_id).required_level][1]
+
+    def _materials_text(self, cost: tuple[tuple[int, int], ...]) -> str:
+        return "、".join(f"{self._item_display_name(item_id, '材料')}×{count}" for item_id, count in cost)
+
+    @staticmethod
+    def _tier_extra_attribute_count(item: InventoryItem, target: EquipmentDefinition) -> int:
+        """准六道 and 六道 pieces carry ten extra attributes; the tiers below keep at least seven."""
+        if target.required_level >= QUASI_SIX_PATHS_LEVEL:
+            return SIX_PATHS_EXTRA_ATTRIBUTE_COUNT
+        return max(7, len(item.plus_attributes))
 
     def _send_six_paths_menu(self, npc: NpcState, note: str = "") -> None:
-        """六道仙人 lists every 神 and 超影 piece the player wears or carries; choosing one lifts it a tier."""
+        """六道仙人 lists every 神, 超影 and 准六道 piece the player wears or carries; choosing one lifts it a tier."""
         slots = sorted(
             (slot for slot, item in self.store.state.inventory.items() if self._six_paths_target(item.item_id)),
             key=lambda slot: (slot >= 0, abs(slot)),
@@ -60367,7 +60382,7 @@ class FakeFlashSession:
             for item_id, _ in SIX_PATHS_UPGRADE_COST
         )
         if not slots:
-            text = f"{note}你身上和背包里没有可以升阶的神装或超影装备。".lstrip()
+            text = f"{note}你身上和背包里没有可以升阶的神装、超影或准六道装备。".lstrip()
             self._send_npc_dialog(text, npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
             return
         rows = [
@@ -60377,7 +60392,8 @@ class FakeFlashSession:
         ]
         rows.append(f"离开&{op(NpcMenuAction.LEAVE)}")
         self._send_npc_dialog(
-            f"{note}选一件装备升一阶（神装升为超影，超影升为六道），每件需要{self._six_paths_cost_text()}。你现在有：{owned}。",
+            f"{note}选一件装备升一阶。神装升超影、超影升准六道，每件需要{self._materials_text(SIX_PATHS_UPGRADE_COST)}；"
+            f"准六道升六道，每件需要{self._materials_text(FINAL_UPGRADE_COST)}。你现在有：{owned}。",
             npc.template_id,
             "@".join(rows),
         )
@@ -60390,8 +60406,9 @@ class FakeFlashSession:
         if item is None or target is None:
             self._send_six_paths_menu(npc, "这件装备已经不能升阶了。")
             return
+        cost = self._six_paths_cost(item.item_id)
         short = [
-            (item_id, count - self._inventory_item_quantity(item_id)) for item_id, count in SIX_PATHS_UPGRADE_COST
+            (item_id, count - self._inventory_item_quantity(item_id)) for item_id, count in cost
             if self._inventory_item_quantity(item_id) < count
         ]
         if short:
@@ -60401,7 +60418,7 @@ class FakeFlashSession:
         old_name = self._item_display_name(item.item_id, "装备")
         with self.store.lock:
             changes = [
-                change for item_id, count in SIX_PATHS_UPGRADE_COST for change in self._consume_inventory_quantity(item_id, count)
+                change for item_id, count in cost for change in self._consume_inventory_quantity(item_id, count)
             ]
             item.item_id = target.item_id
             item.base_attr_type = target.base_attr_type
@@ -60409,8 +60426,7 @@ class FakeFlashSession:
             item.max_endure = target.max_endure
             item.endure = target.max_endure
             item.strength_value = self._equipment_strength_value(item, target)
-            extra_count = SIX_PATHS_EXTRA_ATTRIBUTE_COUNT if target.required_level == SIX_PATHS_LEVEL else max(7, len(item.plus_attributes))
-            item.plus_attributes = self._generate_plus_attributes(item, target, extra_count)
+            item.plus_attributes = self._generate_plus_attributes(item, target, self._tier_extra_attribute_count(item, target))
         self._finish_forge(item, changes, True)
         self._refresh_inventory_item(item)
         self._send_all_stats()

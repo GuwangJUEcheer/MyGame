@@ -122,8 +122,8 @@ def main():
     art = Path(args.art_dir)
     items = json.loads((art / "manifest.json").read_text(encoding="utf-8"))
     expected = {base + step * 10 for base in SOURCE_IDS for step in args.steps}
-    if len(items) != 54 or {item["id"] for item in items} != expected:
-        raise ValueError("Manifest must cover exactly the 54 requested items")
+    if len(items) != 27 * len(args.steps) or {item["id"] for item in items} != expected:
+        raise ValueError("Manifest must cover exactly the 27 items of each requested step")
     missing = [item["id"] for item in items
                if not (art / "originals" / f"{item['id']:08d}.png").exists()]
     if missing and not args.allow_missing:

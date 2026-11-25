@@ -3,6 +3,7 @@
 Each of the 27 base pieces gets one reference board: its level-100 and level-120 icons side by side, the style to keep. The look asked
 for: simple and beautiful like those two, one single piece (one gauntlet, one boot), a ninja feel, nothing greasy or over-decorated.
 """
+import argparse
 import json
 
 from PIL import Image
@@ -12,9 +13,11 @@ from gen_gear_icons import SOURCE_IDS, SWF_DIR, original_icon
 from prepare_four_war_zone_art import MODEL, ROOT
 
 ART = ROOT / "output/imagegen/top-tier-gear"
+FINAL_ART = ROOT / "output/imagegen/top-tier-gear-180"
 TIERS = {
     3: dict(level=150, label="超影", look="deep crimson and near-black cloth or lacquer with thin silver trim; a single small restrained ember-red accent"),
-    4: dict(level=160, label="六道", look="clean white and pale gold with a faint cool grey shade; one calm soft glow, a faint ring pattern at most"),
+    4: dict(level=160, label="准六道", look="clean white and pale gold with a faint cool grey shade; one calm soft glow, a faint ring pattern at most"),
+    5: dict(level=180, label="六道", look="warm white with soft egg-yolk yellow, and fine gold edge lines along every rim and seam; calm, final and quietly supreme. Only white, egg-yolk yellow and gold: NO black, NO dark grey, NO dark red, NO dark body colours; the yellow is a gentle yolk yellow, never harsh or neon"),
 }
 SINGLE_PIECE = {"1020": "ONE single gauntlet (a single hand piece, never a pair)", "1060": "ONE single boot (never a pair)"}
 BOARD_SCALE = 8
@@ -48,29 +51,31 @@ def board(base_id):
     return sheet.convert("RGB")
 
 
-def main():
+def main(steps=(3, 4), art=ART):
     for folder in ("prompts", "references", "originals"):
-        (ART / folder).mkdir(parents=True, exist_ok=True)
+        (art / folder).mkdir(parents=True, exist_ok=True)
     catalog = server.GameDataCatalog(ROOT / "www/act_web_nya_208_isolated/dat/GameData.dat")
     manifest, jobs = [], []
     for base_id in SOURCE_IDS:
-        reference = ART / "references" / f"{base_id:08d}.png"
+        reference = art / "references" / f"{base_id:08d}.png"
         board(base_id).save(reference)
-        for step, tier in TIERS.items():
+        for step, tier in ((step, TIERS[step]) for step in steps):
             item_id = base_id + 10 * step
             name = catalog.get_item_definition(item_id).name
             prompt = PROMPT.format(name=name, label=tier["label"], level=tier["level"], look=tier["look"],
                                    single=SINGLE_PIECE.get(str(base_id)[:4], "one single piece of equipment"))
-            (ART / "prompts" / f"{item_id:08d}.txt").write_text(prompt, encoding="utf-8")
+            (art / "prompts" / f"{item_id:08d}.txt").write_text(prompt, encoding="utf-8")
             manifest.append(dict(id=item_id, name=name, base_id=base_id, level=tier["level"],
                                  reference=str(reference.relative_to(ROOT)),
                                  swf=f"www/act_web_nya_208_isolated/swf/ZhuangBei/ZhuangBei_{item_id:08d}_info.swf"))
             jobs.append(dict(id=item_id, model=MODEL, size="1024x1024", quality="high", output_format="png",
                              background="transparent", reference=str(reference), prompt=prompt))
-    (ART / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (ART / "jobs.jsonl").write_text("\n".join(json.dumps(job, ensure_ascii=False) for job in jobs) + "\n", encoding="utf-8")
-    print(f"Prepared {len(jobs)} briefs under {ART}")
+    (art / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (art / "jobs.jsonl").write_text("\n".join(json.dumps(job, ensure_ascii=False) for job in jobs) + "\n", encoding="utf-8")
+    print(f"Prepared {len(jobs)} briefs under {art}")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--final", action="store_true", help="the level-180 六道 set, into its own folder")
+    main(*((5,), FINAL_ART) if parser.parse_args().final else ())

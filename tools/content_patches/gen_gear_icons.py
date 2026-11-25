@@ -31,10 +31,11 @@ TIERS = {
     2: dict(palette=((74, 34, 0), (246, 168, 16), (255, 246, 206)), mix=0.58, rim=(255, 232, 150), badge=((255, 252, 230), (255, 196, 64))),    # 140 (神): gold
 }
 # The two tiers above 神 are recoloured from the same 120 originals (single gauntlet, single boot, a different shape per class):
-# 超影 (+30 on the id) deep crimson, 六道 (+40) white and pale gold. Dark outlines and the original shading stay, so they read like the originals.
+# 超影 (+30 on the id) deep crimson, 准六道 (+40) white and pale gold, 六道 (+50) white, egg-yolk yellow and gold edges. Dark outlines and the original shading stay, so they read like the originals.
 TOP_TIERS = {
     3: dict(palette=((60, 8, 22), (200, 36, 52), (255, 214, 190)), mix=0.88, rim=(255, 196, 170), badge=((255, 236, 220), (255, 120, 96))),
     4: dict(palette=((96, 92, 110), (238, 236, 226), (255, 252, 232)), mix=0.88, rim=(255, 246, 200), badge=((255, 255, 240), (255, 220, 120))),
+    5: dict(palette=((176, 140, 64), (252, 228, 142), (255, 252, 238)), mix=0.88, rim=(255, 226, 120), badge=((255, 252, 236), (244, 200, 80))),
 }
 JPEG3, LOSSLESS2 = 35, 36
 
