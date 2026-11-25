@@ -1,9 +1,9 @@
-"""Tooltips keep their size and scroll with the mouse wheel when they are taller than the screen.
+"""Tooltips keep their size and scroll with the mouse wheel when they are taller than three quarters of the screen.
 
 MToolTip.setLocation shrank a tall tooltip until it fitted the screen, so a 六道 piece with all its attributes was too small to read.
 TipScroll (tools/client_src/scripts/.../tips/TipScroll.as, compiled with the Flex SDK) is added to MainLib.swf as one more DoABC tag
-and setLocation now only calls TipScroll.place(this, _container, STAGE_WIDTH, STAGE_HEIGHT): the tooltip is clipped to the screen
-height, a slim bar on its right edge shows where in the text you are, and the mouse wheel moves it while the mouse is over the item.
+and setLocation now only calls TipScroll.place(this, _container, STAGE_WIDTH, STAGE_HEIGHT): the tooltip is clipped to 75% of the
+screen height, a slim bar on its right edge shows where in the text you are, and the mouse wheel moves it while the mouse is over the item.
 The state before this patch is kept once as MainLib.before-tip-scroll.swf.bak and every run starts from it.
 
 Run with --apply to write.

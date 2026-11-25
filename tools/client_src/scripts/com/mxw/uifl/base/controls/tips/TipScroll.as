@@ -6,11 +6,11 @@ package com.mxw.uifl.base.controls.tips
    import flash.geom.Rectangle;
    import flash.utils.Dictionary;
 
-   /** Places a tooltip next to the mouse; one taller than the screen keeps its size and scrolls with the mouse wheel. */
+   /** Places a tooltip next to the mouse; one taller than three quarters of the screen keeps its size, is cut to that height and scrolls with the mouse wheel. */
    public class TipScroll
    {
 
-      private static const SCREEN_MARGIN:int = 8;
+      private static const MAX_HEIGHT_SHARE:Number = 0.75;
 
       private static const MOUSE_OFFSET_X:int = 10;
 
@@ -51,7 +51,7 @@ package com.mxw.uifl.base.controls.tips
             tip.removeChild(state.bar);
          }
          var full:Rectangle = tip.getBounds(tip);
-         var visibleHeight:Number = Math.min(full.height,screenHeight - SCREEN_MARGIN);
+         var visibleHeight:Number = Math.min(full.height,screenHeight * MAX_HEIGHT_SHARE);
          state.maxOffset = full.height - visibleHeight;
          state.offset = Math.max(0,Math.min(state.offset,state.maxOffset));
          if(state.maxOffset > 0)
