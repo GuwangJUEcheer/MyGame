@@ -1104,6 +1104,7 @@ def _extend_exp_table(table: tuple[int, ...], level_cap: int) -> tuple[int, ...]
 
 
 EXP_BY_LEVEL = _extend_exp_table(EXP_BY_LEVEL, EXTENDED_LEVEL_CAP)
+MAX_CHARACTER_LEVEL = len(EXP_BY_LEVEL) - 1
 
 ROSE_ITEM_ID = 16_000_143
 BLUE_ROSE_ITEM_ID = 16_000_149
@@ -2742,6 +2743,7 @@ LIANZHAN_MAX_STAGE = 9
 LIANZHAN_MAX_COUNT = 1_000
 # The native wire format packs Boss HP as a signed 32-bit integer.
 INT32_MAX = 2_147_483_647
+PET_MAX_LEVEL = 120
 QUICK_STAGE_UP_STAGES = (6, 7, 8, 9, 10)  # 升阶灵石 fill one stage's bar for these stages (eight stones each): 100 .. 神 .. 超影 pieces
 # Spendable attribute points per stat; the 5-point groups turn into at most 40 HP each, so 10M stays far below int32.
 ATTRIBUTE_POINT_LIMIT = 10_000_000
@@ -11399,7 +11401,7 @@ class MultiplayerHub:
             return wars
         rows = payload.get("swords", {}) if isinstance(payload, dict) else {}
         for key, raw in rows.items():
-            item_id = self._safe_int(key, 0)
+            item_id = int(key) if str(key).isdigit() else 0
             if item_id not in wars or not isinstance(raw, dict):
                 continue
             try:
@@ -41908,9 +41910,11 @@ class FakeFlashSession:
         defer_save: bool = False,
     ) -> None:
         """Persist pet experience and emit the original level-up/update packets."""
+        if pet.level >= PET_MAX_LEVEL:
+            return                                                  # a full pet gathers nothing more
         leveled = False
-        pet.experience += max(0, amount)
-        while pet.experience >= pet.level * 100 and pet.level < 120:
+        pet.experience = min(INT32_MAX, pet.experience + max(0, amount))
+        while pet.experience >= pet.level * 100 and pet.level < PET_MAX_LEVEL:
             pet.experience -= pet.level * 100
             pet.level += 1
             leveled = True
@@ -49916,8 +49920,8 @@ class FakeFlashSession:
         defer_save: bool = False,
     ) -> None:
         """Add experience, perform every crossed level-up, grow stats, and persist the result."""
-        if amount <= 0:
-            return
+        if amount <= 0 or self.character.level >= MAX_CHARACTER_LEVEL:
+            return                                                  # a full character gathers nothing and is told nothing
         experience_rate = 100 + (
             self._active_gain_item_rate("exp") if apply_item_effect else 0
         )
@@ -49927,7 +49931,7 @@ class FakeFlashSession:
             starting_level = character.level
             character.exp += amount
             leveled_up = False
-            while character.level < len(EXP_BY_LEVEL) - 1:
+            while character.level < MAX_CHARACTER_LEVEL:
                 required = self._experience_required_for_level(character.level)
                 if required <= 0 or character.exp < required:
                     break
