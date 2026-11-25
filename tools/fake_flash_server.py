@@ -9824,6 +9824,8 @@ class GameDataCatalog:
                 )
             elif raw_life.get("type") == "m":
                 monster_definition = self.get_monster_definition(template_id)
+                if monster_definition.boss and foothold not in footholds:
+                    foothold = self._foothold_under(footholds, x, y)       # an authored 0 is no platform: it made the boss teleport for ever
                 floor = footholds.get(foothold)
                 # Boss positions are authored client-facing coordinates.  The
                 # original life entry may intentionally place the sprite a few
@@ -9892,6 +9894,14 @@ class GameDataCatalog:
             monsters=tuple(monsters),
             items=map_items,
         )
+
+    FOOT_TOLERANCE = 40
+
+    @classmethod
+    def _foothold_under(cls, footholds: dict[int, Any], x: int, y: int) -> int:
+        """The id of the platform a sprite at (x, y) stands on (its feet may sit a few pixels off); 0 when none lies under it."""
+        below = [f for f in footholds.values() if f.left <= x <= f.right and f.y_at(x) >= y - cls.FOOT_TOLERANCE]
+        return min(below, key=lambda f: f.y_at(x)).foothold_id if below else 0
 
     def _load_names(self, root: dict[str, Any], kind: str) -> dict[int, str]:
         """Read one compressed String subsection into an ID-to-name dictionary."""
