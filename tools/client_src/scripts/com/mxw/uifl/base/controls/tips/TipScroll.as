@@ -50,7 +50,7 @@ package com.mxw.uifl.base.controls.tips
          {
             tip.removeChild(state.bar);
          }
-         var full:Rectangle = tip.getBounds(tip);
+         var full:Rectangle = tip.getChildAt(0).getBounds(tip);
          var visibleHeight:Number = Math.min(full.height,screenHeight * MAX_HEIGHT_SHARE);
          state.maxOffset = full.height - visibleHeight;
          state.offset = Math.max(0,Math.min(state.offset,state.maxOffset));
