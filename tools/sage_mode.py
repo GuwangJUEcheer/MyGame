@@ -32,6 +32,14 @@ REFINES_PER_LAYER = 10
 REFINE_GAIN = {"atk": 100, "def": 100, "avd": 100, "bsk": 1}    # per 精进
 ATTRIBUTE_CEILING = 1_000_000_000        # one attribute's bonus never goes past this (the wire format is a 32-bit integer)
 
+# --- what the mode does to the player's own stats and to the seals ---------------------------------------------
+STAT_MULTIPLIER = 4
+BOOSTED_STAT_RATE_PERCENT = (STAT_MULTIPLIER - 1) * 100   # attack, defence, critical and evasion are four times what they were
+CURSE_SEAL_SKILL_IDS = (3002, 3003)                       # 天之咒印 and 地之咒印: the mode is their upper replacement, they cannot run together
+BUFF_SKILL_ID = 9461                                      # the skill whose icon shows in the Buff bar while the mode is on
+BUFF_ICON_TYPE = 28                                       # CombatBuffType.LIGHT_SIGHT: the client draws the skill's icon and applies nothing
+BUFF_MILLISECONDS = 24 * 60 * 60 * 1000                   # shown until the mode ends (the server takes it away itself)
+
 # --- the energy ------------------------------------------------------------------------------------------------
 ENERGY_BASE_CAP, ENERGY_CAP_PER_LEVEL = 100, 10
 ABSORB_COST, ABSORB_GAIN = 100_000, 20   # essence for energy, any time

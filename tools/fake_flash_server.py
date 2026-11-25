@@ -44216,6 +44216,9 @@ class FakeFlashSession:
         definition: SkillDefinition,
     ) -> bool:
         """Apply one original self or friendly-area Buff to validated recipients."""
+        if definition.skill_id in sage_mode.CURSE_SEAL_SKILL_IDS and self._sage_active():
+            self._send_system_chat("仙人模式是咒印的上位替代，开着仙人模式时不能使用天之咒印和地之咒印。")
+            return False
         buff_type = COMBAT_BUFF_TYPE_BY_EFFECT.get(definition.effect_type)
         if buff_type is None or not self._consume_skill_cast(skill_state, definition):
             return False
@@ -51587,6 +51590,7 @@ class FakeFlashSession:
             self._active_item_parameter("atk_rate"),
             self._family_flag_attr_rates().get("atk_rate", 0),
             skill_rate,
+            self._sage_stat_rate(),
         ) + self._editor_buff_bonus("攻击")
 
     def _current_attack(self) -> int:
@@ -51614,6 +51618,7 @@ class FakeFlashSession:
             self._active_item_parameter("def_rate"),
             self._family_flag_attr_rates().get("def_rate", 0),
             skill_rate,
+            self._sage_stat_rate(),
         ) + self._editor_buff_bonus("防御")
 
     def _current_defence(self) -> int:
@@ -51635,6 +51640,7 @@ class FakeFlashSession:
             self._equipped_myth_attribute_rate(EquipmentAttribute.CRITICAL),
             self._active_item_parameter("bsk_rate"),
             skill_rate,
+            self._sage_stat_rate(),
         ) + self._editor_buff_bonus("暴击")
 
     def _current_critical(self) -> int:
@@ -51659,6 +51665,7 @@ class FakeFlashSession:
             self._equipped_myth_attribute_rate(EquipmentAttribute.EVASION),
             self._active_item_parameter("avd_rate"),
             skill_rate,
+            self._sage_stat_rate(),
         ) + self._editor_buff_bonus("闪避")
 
     def _current_evasion(self) -> int:
@@ -56620,6 +56627,10 @@ class FakeFlashSession:
     def _sage_active(self) -> bool:
         return bool(self.store.state.progression.stage_progress.get(sage_mode.ACTIVE_KEY, 0))
 
+    def _sage_stat_rate(self) -> float:
+        """Percent added to attack, defence, critical and evasion while the mode is on (so they are four times as much)."""
+        return float(sage_mode.BOOSTED_STAT_RATE_PERCENT) if self._sage_active() else 0.0
+
     def _sage_benchmark(self) -> dict[str, int]:
         """What 万花筒写轮眼-须佐之男二阶段 gives: the bonus of level ten."""
         return dict(sage_mode.BENCHMARK)
@@ -56754,7 +56765,46 @@ class FakeFlashSession:
             self.store.save()
         now = time.monotonic()
         self.sage_next_energy_at = now + (sage_mode.DRAIN_SECONDS if active else sage_mode.REGEN_SECONDS)
+        if active:
+            self._end_curse_seals()
+            self._show_sage_buff()
+        else:
+            self._hide_sage_buff()
         self._send_all_stats()
+
+    def _show_sage_buff(self) -> None:
+        """The mode's icon in the Buff bar, as the curse seals have theirs."""
+        self._apply_timed_skill_buff(
+            buff_type=CombatBuffType.LIGHT_SIGHT, skill_id=sage_mode.BUFF_SKILL_ID, skill_level=1,
+            value_percent=0, duration_ms=sage_mode.BUFF_MILLISECONDS,
+        )
+
+    def _forget_sage_buff(self) -> bool:
+        """Drop the mode's saved icon; whether there was one."""
+        buffs = self.store.state.active_skill_buffs
+        icon = buffs.get(sage_mode.BUFF_ICON_TYPE)
+        if not icon or icon.get("skill_id") != sage_mode.BUFF_SKILL_ID:
+            return False
+        with self.store.lock:
+            buffs.pop(sage_mode.BUFF_ICON_TYPE)
+            self.store.save()
+        return True
+
+    def _hide_sage_buff(self) -> None:
+        if self._forget_sage_buff():
+            self.send_text(f"{op(ServerOpcode.CANCEL_BUFF)}:{sage_mode.BUFF_ICON_TYPE}")
+
+    def _end_curse_seals(self) -> None:
+        """The mode replaces 天之咒印 and 地之咒印: whichever is on stops."""
+        buffs = self.store.state.active_skill_buffs
+        sealed = [buff_type for buff_type, payload in buffs.items() if payload.get("skill_id") in sage_mode.CURSE_SEAL_SKILL_IDS]
+        if not sealed:
+            return
+        with self.store.lock:
+            for buff_type in sealed:
+                buffs.pop(buff_type)
+            self.store.save()
+        self.send_text(f"{op(ServerOpcode.CANCEL_BUFF)}:{'@'.join(str(buff_type) for buff_type in sealed)}")
 
     def _sage_upgrade_art(self, skill_id: int) -> None:
         """Raise one class ninjutsu to its 仙术 for 查克拉精华."""
@@ -56810,6 +56860,7 @@ class FakeFlashSession:
         self.sage_next_energy_at = time.monotonic() + sage_mode.REGEN_SECONDS
         self.sage_art_announced_at = 0.0
         progression = self.store.state.progression
+        self._forget_sage_buff()
         if progression.stage_progress.get(sage_mode.ACTIVE_KEY, 0):
             with self.store.lock:
                 progression.stage_progress[sage_mode.ACTIVE_KEY] = 0

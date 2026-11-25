@@ -161,6 +161,45 @@ class SageSessionTests(unittest.TestCase):
         self.request(game.SageRequest.TOGGLE)
         self.assertFalse(self.session._sage_active())
 
+    def stats(self):
+        session = self.session
+        return [session._unscaled_current_attack(), session._unscaled_current_defence(),
+                session._unscaled_current_critical(), session._unscaled_current_evasion()]
+
+    def test_the_mode_makes_attack_defence_critical_and_evasion_four_times_what_they_were(self):
+        base = {attribute: 1_000 for attribute in game.CultivationAttribute}
+        self.session._base_attribute_bonuses = Mock(return_value=base)
+        self.reach(1, refines=0, active=False)
+        self.assertEqual(self.stats(), [1_000] * 4)
+        self.reach(1, refines=0, active=True)
+        flat = [BENCHMARK['atk'], BENCHMARK['def'], 0, 0]
+        self.assertEqual(self.stats(), [4 * (1_000 + extra) for extra in flat])
+
+    def test_turning_the_mode_on_shows_its_icon_and_turning_it_off_takes_it_away(self):
+        self.reach(3, energy=50)
+        self.request(game.SageRequest.TOGGLE)
+        gave = [p for p in self.session.sent if p.startswith(f'{game.op(game.ServerOpcode.GIVE_BUFF)}:')]
+        self.assertEqual((len(gave), gave[0].split(':')[1].split('&')[:3:2]), (1, ['28', str(sage_mode.BUFF_SKILL_ID)]))
+        self.request(game.SageRequest.TOGGLE)
+        self.assertIn(f'{game.op(game.ServerOpcode.CANCEL_BUFF)}:28', self.session.sent)
+        self.assertNotIn(28, self.store.state.active_skill_buffs)
+
+    def test_turning_the_mode_on_ends_the_curse_seals_and_they_cannot_be_cast_meanwhile(self):
+        self.reach(3, energy=50)
+        for index, seal in enumerate(sage_mode.CURSE_SEAL_SKILL_IDS):
+            self.store.state.active_skill_buffs[14 + index] = {'skill_id': seal, 'expires_at': 10 ** 15}
+        self.request(game.SageRequest.TOGGLE)
+        self.assertEqual(self.store.state.active_skill_buffs.keys() & {14, 15}, set())
+        for seal in sage_mode.CURSE_SEAL_SKILL_IDS:
+            cast = self.session._cast_self_skill_buff('', Mock(), CATALOG.get_skill_definition(seal))
+            self.assertFalse(cast, seal)
+
+    def test_a_new_session_forgets_the_icon_of_a_mode_that_is_no_longer_on(self):
+        self.reach(3, energy=50)
+        self.request(game.SageRequest.TOGGLE)
+        self.session._sage_reset_on_login()
+        self.assertEqual((self.session._sage_active(), 28 in self.store.state.active_skill_buffs), (False, False))
+
     def test_the_bonus_applies_only_while_the_mode_is_on_and_when_opened_equals_the_susanoo_second_stage(self):
         self.reach(1, refines=0, active=False)
         self.assertEqual(self.session._sage_attributes(), {})
