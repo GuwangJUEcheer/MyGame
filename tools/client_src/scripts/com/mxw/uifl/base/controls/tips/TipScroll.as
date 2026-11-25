@@ -6,11 +6,11 @@ package com.mxw.uifl.base.controls.tips
    import flash.geom.Rectangle;
    import flash.utils.Dictionary;
 
-   /** Places a tooltip next to the mouse; one taller than three quarters of the screen keeps its size, is cut to that height and scrolls with the mouse wheel. */
+   /** Places a tooltip next to the mouse; one taller than 95% of the screen keeps its size, is cut to that height and scrolls with the mouse wheel. */
    public class TipScroll
    {
 
-      private static const MAX_HEIGHT_SHARE:Number = 0.75;
+      private static const MAX_HEIGHT_SHARE:Number = 0.95;
 
       private static const MOUSE_OFFSET_X:int = 10;
 
