@@ -89,13 +89,19 @@ SKILLS = (
 )
 
 
-def figure_record(root, figure: Figure, sheets):
+def stat_record(root, figure: Figure, boss: int = 1):
+    """A copy of the record the figure is made from, with its stats and its skills; the art is not touched."""
     record = story.clone(unpack(fields(root['Mob'])[str(figure.source)]))
     info = fields(record)['info']
-    for key, value in {**figure.stats, 'level': LEVEL, 'boss': 1, 'firstAttack': 0}.items():
+    for key, value in {**figure.stats, 'level': LEVEL, 'boss': boss, 'firstAttack': 0}.items():
         put(info, key, value)
     put(info, 'skill', obj(**{str(index): row for index, row in enumerate((BASIC_ATTACK, *skill_rows(figure)))}))
-    swfs = zone.sheet_art(record, figure, sheets)
+    return record
+
+
+def figure_record(root, figure: Figure, sheets, boss: int = 1, body_height=None):
+    record = stat_record(root, figure, boss)
+    swfs = zone.sheet_art(record, figure, sheets, body_height)
     put(root['Mob'], str(figure.template_id), story.pack(record))
     return swfs
 

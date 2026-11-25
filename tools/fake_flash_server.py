@@ -210,7 +210,10 @@ OBITO_IDS = (OBITO_ORANGE_ID, OBITO_WHITE_ID, OBITO_SIX_PATHS_ID)
 # 仙人兜, a world boss who raises four Kage with the Edo Tensei: 三代雷影, 四代风影, 二代水影 and 二代土影 (see BOSS_SUMMONS).
 SAGE_KABUTO_ID = 2_100_160
 EDO_KAGE_IDS = (2_100_161, 2_100_162, 2_100_163, 2_100_164)
-FOUR_WAR_BOSS_IDS = FIVE_KAGE_BOSS_IDS + OBITO_IDS + EDO_KAGE_IDS      # the bosses that keep shields and may turn into a second form
+# 九尾之乱: the event's boss is the masked man, who keeps five shields and calls a 大佛 as his life falls (see BOSS_SUMMONS).
+MASKED_MAN_ID, GREAT_BUDDHA_ID = 2_100_165, 2_100_166
+WATER_WALL_SKILL_ID = 9_466
+FOUR_WAR_BOSS_IDS = FIVE_KAGE_BOSS_IDS + OBITO_IDS + EDO_KAGE_IDS + (MASKED_MAN_ID,)   # the bosses that keep shields and may turn into a second form
 GAARA_BOSS_ID, SHUKAKU_BOSS_ID = 2_100_073, 2_100_074
 WORLD_GAARA_ID, WORLD_SHUKAKU_ID = 2_100_081, 2_100_082
 # The Kage's own skills: the three shields are self buffs (skill id -> status, percent, seconds) the monster
@@ -221,6 +224,7 @@ KAGE_SHIELD_SKILLS = {
     9_407: ("copy_add_atk", 50.0, 20.0),           # 雷遁铠
     9_411: ("copy_damage_reduce", 100.0, 3.0),     # 神威: nothing touches 宇智波带土 for 3 seconds
     9_415: ("copy_add_atk", 100.0, 30.0),          # 八门遁甲: 迈特凯's attack doubles for 30 seconds
+    WATER_WALL_SKILL_ID: ("copy_damage_reduce", 80.0, 8.0),   # 水陣壁: the masked man takes 80% less for 8 seconds
     9_461: ("copy_add_atk", 40.0, 20.0),           # 仙人模式: 仙人兜's attack rises by 40% for 20 seconds
 }
 DUST_RELEASE_SKILL_ID = 9_405
@@ -270,6 +274,8 @@ TAILED_BOSS_LEVELS = {
     2_100_138: 200, 2_100_139: 196, 2_100_140: 197, 2_100_141: 198, 2_100_142: 197, 2_100_143: 197, 2_100_144: 198,
     2_100_145: 205, 2_100_146: 210, 2_100_147: 195,
 }
+# These Tailed Beasts arc bosses stand in the open and go for any player who comes near, as the public world bosses do.
+TAILED_ARC_BOSS_IDS = frozenset((2_100_138, 2_100_139, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_147))
 # The five 晓 members of the 晓组织出没 event (2100148-2100152) pay like the story bosses of their level.
 AKATSUKI_BOSS_LEVELS = {2_100_148: 188, 2_100_149: 187, 2_100_150: 186, 2_100_151: 189, 2_100_152: 192}
 for _boss_id, _level in AKATSUKI_BOSS_LEVELS.items():
@@ -391,6 +397,7 @@ BOSS_SUMMONS = {
     SAGE_KABUTO_ID: SummonRule(
         (), EDO_KAGE_IDS, (-540, -270, 270, 540), "仙人兜结印——秽土转生！三代雷影、四代风影、二代水影、二代土影从棺木中复活了！",
         trigger="notice"),
+    MASKED_MAN_ID: SummonRule((0.7, 0.35), (GREAT_BUDDHA_ID,), (320,), "面具男结印——一尊大佛从地下升了起来！"),
 }
 # The Kage-level ninjas (雷影, 水影, 土影 and the Akatsuki pair 角都, 飞段) each drop 20 more album cards.
 KAGE_LEVEL_BOSS_IDS = (2_100_022, 2_100_023, 2_100_024, KAKUZU_BOSS_ID, 2_100_026)
@@ -831,8 +838,7 @@ HIGH_LEVEL_WORLD_BOSS_BOOK_GROUPS = (
     ((6_000_059, 6_000_060, 6_000_061, 6_000_062, 6_000_063), 100),  # 轮回技能书: 1%
 )
 # The 尾兽来袭 bosses (the 一尾 of the 挑战尾兽 copy and of the 尾兽来袭 map) always pay out these.
-NINE_TAILS_BOSS_ID, NINE_TAILS_CLONE_ID = 2_100_060, 2_100_061   # 九尾之乱: 九喇嘛 and his four clones
-TAIL_BEAST_BOSS_TEMPLATES = (6_000_000, 5_200_047, NINE_TAILS_BOSS_ID)
+TAIL_BEAST_BOSS_TEMPLATES = (6_000_000, 5_200_047, MASKED_MAN_ID)
 TAIL_BEAST_BOSS_EXTRA_DROPS = (
     *((MONEY_BAG, 100_000),) * 20,                      # 20 money bags of 10万 gold
     (15_023_001, 10),                                   # 通灵潜力符
@@ -842,7 +848,7 @@ TAIL_BEAST_BOSS_EXTRA_DROPS = (
     (16_000_049, 20),                                   # 副本残卷
     (11_010_044, 5), (11_010_045, 5),                   # 残卷随机礼包, 奥义残卷随机礼包
 )
-# 九喇嘛 pays a big pool: 50 money bags of 10万, 融魂 and 融魂宝箱, every tail's soul, potential
+# The 九尾之乱 boss pays a big pool: 50 money bags of 10万, 融魂 and 融魂宝箱, every tail's soul, potential
 # talismans, rare stones and scrolls (more than 30 different prizes; the last ones are chancy).
 NINE_TAILS_MONEY_BAGS = 50
 NINE_TAILS_EXTRA_DROPS = (
@@ -869,7 +875,7 @@ NINE_TAILS_EXTRA_DROPS = (
     (11_020_014, 1, 3_000),                                      # 轮回技能可选礼包: 30%
     (8_000_034, 1, 3_000), (8_000_035, 1, 3_000), (8_000_036, 1, 3_000),  # 月读 / 天照 / 神罗天征残卷: 30% each
 )
-TAIL_BEAST_EXTRA_DROPS_BY_TEMPLATE = {NINE_TAILS_BOSS_ID: NINE_TAILS_EXTRA_DROPS}
+TAIL_BEAST_EXTRA_DROPS_BY_TEMPLATE = {MASKED_MAN_ID: NINE_TAILS_EXTRA_DROPS}
 # The 尾兽来袭 bosses (the copy's and the Sunday event's 一尾) keep their 20 money bags and add
 # 25 different prizes drawn at random from the sure prizes of the big pool.
 TAIL_BEAST_RANDOM_KIND_COUNT = 25
@@ -39646,7 +39652,8 @@ class FakeFlashSession:
                 and (self._is_primary_world_boss_instance(monster)
                      or self._is_wild_boss(monster, definition)
                      or monster.second_phase
-                     or temple_boss)
+                     or temple_boss
+                     or monster.template_id in TAILED_ARC_BOSS_IDS)
             )
             if copy1_trainer and not self._copy1_is_lower_floor(monster.foothold):
                 self._broadcast_server_monster_teleport(

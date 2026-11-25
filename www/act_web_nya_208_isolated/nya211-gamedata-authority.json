@@ -6,7 +6,7 @@
   "authoritativeAmfSha256": "3957118bfc9b433ba05120fc0b5b6130891063877817ea4c348b0b5f7f553983",
   "legacyFieldSource": "F:/NarutoSingleplayer/analysis/gamedata/back_GameData_decoded.dat",
   "legacyFieldSourceSha256": "2177687b4921cebfb723f38f845a4e4951151e4c647a4fa2f5c50813cbc0b136",
-  "runtimeGameDataSha256": "907948823250a66160553ecc9ad193dbfa2fd8079790be2498e5a41845f90fac",
+  "runtimeGameDataSha256": "74352567e6ad63e06dfe5054bea76fc4f51763a757e02f107c8101ab90dd0491",
   "topLevelSections": 56,
   "addedFields": [
     "LiBao/11010063/spec/params/items/0/3/bind",
@@ -126,7 +126,9 @@
     "final-six-paths-tier-v1",
     "late-world-bosses-level-180-v1",
     "sage-kabuto-and-four-edo-kage-v1",
-    "super-shadow-attribute-rows-v1"
+    "super-shadow-attribute-rows-v1",
+    "tailed-arc-without-nine-tails-and-sage-v1",
+    "masked-man-nine-tails-event-v1"
   ],
   "missingFromSuppliedNya211ArtPackage": [
     "swf/ZhuangBei/ZhuangBei_01210316_info.swf",

@@ -16,6 +16,7 @@ import test_monster_rewards as rewards
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'content_patches'))
 import add_player_jutsu as jutsu_plan  # noqa: E402
 import add_tailed_arc as plan  # noqa: E402
+import remove_arc_nine_tails_and_sage as removal  # noqa: E402
 
 WWW = Path(__file__).resolve().parents[1] / 'www/act_web_nya_208_isolated'
 CAMP = 115_010_000
@@ -71,8 +72,10 @@ class TailedArcTests(unittest.TestCase):
             definition = self.definition(row[0])
             self.assertEqual((definition.name, definition.level, definition.boss), (row[1], row[5], True), row[0])
 
-    def test_each_boss_stands_in_his_maps_and_comes_back_and_no_two_share_a_spot(self):
+    def test_each_boss_but_the_removed_two_stands_in_his_maps_and_comes_back_and_no_two_share_a_spot(self):
         for boss_id, indexes in plan.BOSS_MAPS.items():
+            if str(boss_id) in removal.REMOVED_BOSSES:
+                continue
             for index in indexes:
                 standing = [m for m in self.catalog.get_map(plan.map_id(index)).monsters if m.template_id == boss_id]
                 self.assertEqual((len(standing), standing[0].respawn_seconds > 0), (1, True), (boss_id, index))
