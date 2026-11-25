@@ -122,7 +122,8 @@ def skip_methods_and_metadata(reader: Reader) -> None:
         reader.many_u30(2 * item_count)
 
 
-def class_method_bodies(abc: bytes, class_name: str) -> dict[str, int]:
+def class_method_bodies(abc: bytes, class_name: str, static: bool = False) -> dict[str, int]:
+    """Method name -> body index of a class's instance methods, or of its static methods with static=True."""
     reader = Reader(abc)
     reader.u16()
     reader.u16()
@@ -130,6 +131,7 @@ def class_method_bodies(abc: bytes, class_name: str) -> dict[str, int]:
     skip_methods_and_metadata(reader)
     class_count = reader.u30()
     instance_traits: dict[str, list[tuple[int, int, int]]] = {}
+    class_names: list[str] = []
     for _ in range(class_count):
         name = multinames[reader.u30()]
         reader.u30()
@@ -139,9 +141,11 @@ def class_method_bodies(abc: bytes, class_name: str) -> dict[str, int]:
         reader.many_u30(reader.u30())
         reader.u30()
         instance_traits[name] = read_traits(reader)
-    for _ in range(class_count):
+        class_names.append(name)
+    static_traits: dict[str, list[tuple[int, int, int]]] = {}
+    for name in class_names:
         reader.u30()
-        read_traits(reader)
+        static_traits[name] = read_traits(reader)
     for _ in range(reader.u30()):
         reader.u30()
         read_traits(reader)
@@ -155,7 +159,7 @@ def class_method_bodies(abc: bytes, class_name: str) -> dict[str, int]:
         read_traits(reader)
     return {
         multinames[name]: body_of_method[method]
-        for name, trait_type, method in instance_traits.get(class_name, [])
+        for name, trait_type, method in (static_traits if static else instance_traits).get(class_name, [])
         if method in body_of_method
     }
 
