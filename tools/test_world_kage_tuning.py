@@ -39,10 +39,10 @@ class KageTests(unittest.TestCase):
     def test_the_three_do_not_jump(self):
         self.assertEqual([CATALOG.get_monster_definition(t).can_jump for t in (TSUNADE, GAARA, RAIKAGE)], [False] * 3)
 
-    def test_they_swing_every_1_2_seconds_and_other_bosses_every_2_5(self):
+    def test_they_swing_every_0_6_seconds_and_other_bosses_every_1_25(self):
         for template in (TSUNADE, GAARA, RAIKAGE):
-            self.assertEqual(self.session._monster_attack_interval(self.monster(template)), 1.2)
-        self.assertEqual(self.session._monster_attack_interval(self.monster(2_100_085)), 2.5)
+            self.assertEqual(self.session._monster_attack_interval(self.monster(template)), 0.6)
+        self.assertEqual(self.session._monster_attack_interval(self.monster(2_100_085)), 1.25)
 
     def test_tsunade_knows_creation_rebirth_and_palm_sage(self):
         skills = {attack.skill_id for attack in CATALOG.get_monster_definition(TSUNADE).attacks}

@@ -2157,7 +2157,7 @@ class PetSpeedField(str, Enum):
 # 写轮眼 and 轮回眼 gave too much when full: what they add is a tenth of their authored stage values.
 # The world bosses 纲手 / 我爱罗 / 雷影: they swing every 1.2 seconds (other Bosses every 2.5); 纲手's critical hits do four times the
 # damage (others twice); her 创造再生 and 掌仙术 heal her by this share of her maximum HP.
-FAST_WORLD_KAGE_ATTACK_SECONDS = 1.2
+FAST_WORLD_KAGE_ATTACK_SECONDS = 0.6
 FAST_WORLD_KAGE_IDS = frozenset({2_100_080, 2_100_081, 2_100_083})
 WORLD_KAGE_CRITICAL_MULTIPLIER = {2_100_080: 4}
 MONSTER_HEAL_PERCENT = {3_001: 8, 3_000: 3}
@@ -12076,7 +12076,7 @@ class FakeFlashSession:
     COPY1_FOREST_ATTACK_WEIGHT = 100
     COPY1_DARK_SENBON_ATTACK_WEIGHT = 60
     COPY1_SKILLED_ATTACK_INTERVAL_SECONDS = 1.2
-    BOSS_ATTACK_INTERVAL_SECONDS = 2.5
+    BOSS_ATTACK_INTERVAL_SECONDS = 1.25                 # every boss swings twice as fast as it once did (2.5 s)
     MONSTER_CHASE_DISTANCE = 320
     BOSS_CHASE_DISTANCE = 1_600
     WORLD_BOSS_CHASE_MULTIPLIER = 2
@@ -38758,7 +38758,7 @@ class FakeFlashSession:
         return tuple(extra)
 
     def _monster_attack_interval(self, monster: MonsterState) -> float:
-        """Seconds between a monster's attacks: Bosses swing twice as often, frenzied ones faster."""
+        """Seconds between a monster's attacks: bosses swing faster than ordinary monsters, the fast world Kage and frenzied ones faster still."""
         definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
         base = (
             self.BOSS_ATTACK_INTERVAL_SECONDS
