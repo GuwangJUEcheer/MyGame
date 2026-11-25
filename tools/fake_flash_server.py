@@ -302,6 +302,10 @@ COPY_REWARD_MULTIPLIER = 40
 ZONE_ELITE_IDS = (*range(1_000_070, 1_000_078), *range(1_000_082, 1_000_086), *range(1_000_092, 1_000_098),
                   *range(1_000_100, 1_000_102))
 ZONE_ELITE_REWARD = dict(money_bags=3, cards=2, prizes=6, yuanbao_bag_chance=3_000)
+# The ordinary monsters of the 四战 zone, the story arcs and the Tailed Beasts arc, and their elites, drop equipment of level 130 at most.
+FIELD_MONSTER_IDS = (*range(1_000_062, 1_000_070), *range(1_000_078, 1_000_082), *range(1_000_086, 1_000_092), *range(1_000_098, 1_000_100))
+LOW_DROP_LEVEL_IDS = frozenset(FIELD_MONSTER_IDS + ZONE_ELITE_IDS)
+LOW_DROP_LEVEL = 130
 FIVE_KAGE_CARD_KINDS = 25
 # template -> (item, count, chance per 10000) every kill rolls; the permanent transform cards are 5%
 FIVE_KAGE_THEMED_PRIZES = {
@@ -48146,12 +48150,12 @@ class FakeFlashSession:
         )
         if boss_reward_source and override_drop_rows is None:
             restoration_drops = self._roll_world_boss_rewards(
-                monster.template_id, definition.level, restoration_drops,
+                monster.template_id, self._drop_level(monster, definition), restoration_drops,
                 reserved_slots=int(monster.frenzied and monster.template_id in FRENZY_TRANSFORM_CARD_DROPS),
             )
             for _ in range(reward_rounds - 1):
                 restoration_drops += self._roll_world_boss_rewards(
-                    monster.template_id, definition.level,
+                    monster.template_id, self._drop_level(monster, definition),
                     self._roll_restoration_monster_drops(monster.template_id, monster=monster),
                 )
         elif fake_world_template is not None:
@@ -48206,7 +48210,7 @@ class FakeFlashSession:
         for _ in range(item_drop_attempts):
             item_roll = self._roll_monster_item_drop(
                 monster.template_id,
-                definition.level,
+                self._drop_level(monster, definition),
                 boss_reward_source,
                 elite=elite_reward_source,
             )
@@ -48500,6 +48504,11 @@ class FakeFlashSession:
             if self._safe_int(GAME_DATA_CATALOG.get_item_definition(item_id).parameters.get("aptitude"), 0) == 4
         ]
         return self.random.choice(rare_cards or [WORLD_BOSS_PET_CARD_BY_APTITUDE[4]])
+
+    @staticmethod
+    def _drop_level(monster: MonsterState, definition: MonsterDefinition) -> int:
+        """The level the equipment a monster drops is chosen by."""
+        return min(definition.level, LOW_DROP_LEVEL) if monster.template_id in LOW_DROP_LEVEL_IDS else definition.level
 
     def _roll_world_boss_rewards(
         self,
