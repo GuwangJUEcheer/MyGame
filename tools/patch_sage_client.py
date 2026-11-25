@@ -139,22 +139,26 @@ def remove_placeholder_tab(block: list[str]) -> list[str]:
 
 
 def show_panel(block: list[str]) -> list[str]:
-    """Add a `sage` case after `byakugan`'s in the string-test chain, as one more slot of the lookupswitch."""
-    anchor = single_index(block, f'pushstring "{PREVIOUS_KEY}"')
+    return add_panel_case(block, PREVIOUS_KEY, KEY, NEW_SLOT, PANEL_LABEL, MISS_LABEL)
+
+
+def add_panel_case(block: list[str], previous_key: str, key: str, slot: int, panel_label: str, miss_label_name: str) -> list[str]:
+    """Add a `key` case after `previous_key`'s in the string-test chain, as one more slot of the lookupswitch (SageManager's panel)."""
+    anchor = single_index(block, f'pushstring "{previous_key}"')
     test, hit_value, jump, miss_label, miss_value, done_label, kill, switch = block[anchor + 2:anchor + 10]
-    if not (test.startswith('ifstrictne ') and hit_value == f'pushbyte {NEW_SLOT - 1}' and jump.startswith('jump ')
+    if not (test.startswith('ifstrictne ') and hit_value == f'pushbyte {slot - 1}' and jump.startswith('jump ')
             and miss_label.endswith(':') and miss_value == 'pushbyte -1' and done_label.endswith(':') and kill == 'kill 2'
             and re.fullmatch(r'lookupswitch ofs\w+, \[(ofs\w+(, )?)+\]', switch)):
-        raise ValueError('createBingQiPanel: the switch is not where expected')
+        raise ValueError('the string-test switch is not where expected')
     done = jump.split()[1]
-    dispatch = [miss_label, f'pushstring "{KEY}"', 'getlocal2', f'ifstrictne {MISS_LABEL}', f'pushbyte {NEW_SLOT}',
-                f'jump {done}', f'{MISS_LABEL}:', miss_value]
+    dispatch = [miss_label, f'pushstring "{key}"', 'getlocal2', f'ifstrictne {miss_label_name}', f'pushbyte {slot}',
+                f'jump {done}', f'{miss_label_name}:', miss_value]
     end = block[len(block) - 1 - block[::-1].index('returnvoid') - 1].rstrip(':')
-    case = [f'{PANEL_LABEL}:', 'label', f'getlex {MANAGER}', 'callproperty QName(PackageNamespace(""),"getInstance"), 0',
+    case = [f'{panel_label}:', 'label', f'getlex {MANAGER}', 'callproperty QName(PackageNamespace(""),"getInstance"), 0',
             'getproperty QName(PackageNamespace(""),"panel")', 'callpropvoid QName(PackageNamespace(""),"refresh"), 0',
             f'findproperty {CURRENT_PANEL}', f'getlex {MANAGER}', 'callproperty QName(PackageNamespace(""),"getInstance"), 0',
             'getproperty QName(PackageNamespace(""),"panel")', f'setproperty {CURRENT_PANEL}', f'jump {end}']
-    edited = block[:anchor + 5] + dispatch + [done_label, kill, switch[:-1] + f', {PANEL_LABEL}]'] + block[anchor + 10:]
+    edited = block[:anchor + 5] + dispatch + [done_label, kill, switch[:-1] + f', {panel_label}]'] + block[anchor + 10:]
     dispatch_start = next(n for n in range(len(edited) - 1) if edited[n] == 'getlocal1' and edited[n + 1] == 'setlocal2')
     return edited[:dispatch_start - 1] + case + edited[dispatch_start - 1:]
 
