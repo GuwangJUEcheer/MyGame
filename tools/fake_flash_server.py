@@ -207,7 +207,10 @@ FIVE_KAGE_BOSS_IDS = FIVE_KAGE_ARENA_IDS + FIVE_KAGE_WORLD_IDS
 # 宇智波带土 in three versions, each a world boss of the 四战: the orange mask (阿飞), the white mask and the Six Paths.
 OBITO_ORANGE_ID, OBITO_WHITE_ID, OBITO_SIX_PATHS_ID = 2_100_090, 2_100_091, 2_100_092
 OBITO_IDS = (OBITO_ORANGE_ID, OBITO_WHITE_ID, OBITO_SIX_PATHS_ID)
-FOUR_WAR_BOSS_IDS = FIVE_KAGE_BOSS_IDS + OBITO_IDS      # the bosses that keep shields and may turn into a second form
+# 仙人兜, a world boss who raises four Kage with the Edo Tensei: 三代雷影, 三代风影, 二代水影 and 三代土影 (see BOSS_SUMMONS).
+SAGE_KABUTO_ID = 2_100_160
+EDO_KAGE_IDS = (2_100_161, 2_100_162, 2_100_163, 2_100_164)
+FOUR_WAR_BOSS_IDS = FIVE_KAGE_BOSS_IDS + OBITO_IDS + EDO_KAGE_IDS      # the bosses that keep shields and may turn into a second form
 GAARA_BOSS_ID, SHUKAKU_BOSS_ID = 2_100_073, 2_100_074
 WORLD_GAARA_ID, WORLD_SHUKAKU_ID = 2_100_081, 2_100_082
 # The Kage's own skills: the three shields are self buffs (skill id -> status, percent, seconds) the monster
@@ -226,7 +229,7 @@ YUANBAO_BAG_ID, YUANBAO_BAG_USE_TYPE = 15_050_001, "yuanbao_bag"
 # The Kage of the arenas pay on their death (风影 on that of the 一尾 he turns into): 10 money bags, 10 元宝袋 and
 # 70-80 different prizes: the cards, 点券 cards, gift packs, spirits, beads, charms, stones and souls below.
 FIVE_KAGE_REWARD_TEMPLATES = (2_100_070, 2_100_071, 2_100_072, 2_100_074, 2_100_075,
-                              2_100_080, 2_100_082, 2_100_083, 2_100_084, 2_100_085, *OBITO_IDS)
+                              2_100_080, 2_100_082, 2_100_083, 2_100_084, 2_100_085, *OBITO_IDS, SAGE_KABUTO_ID)
 # a world version has the prizes of its arena version
 FIVE_KAGE_THEME_OF = {2_100_080: 2_100_072, 2_100_082: 2_100_074, 2_100_083: 2_100_071, 2_100_084: 2_100_070, 2_100_085: 2_100_075}
 FIVE_KAGE_MONEY_BAGS, FIVE_KAGE_MONEY_BAG_GOLD, FIVE_KAGE_YUANBAO_BAGS = 10, 500_000, 10
@@ -247,6 +250,7 @@ FIELD_BOSS_REWARDS = {
     2_100_105: (15, 4, 60),     # 奇拉比 (龟岛篇)
     2_100_106: (25, 8, 80),     # 八尾·牛鬼 (龟岛篇)
     2_100_107: (12, 3, 55),     # 大和 (龟岛篇)
+    **{edo_kage_id: (15, 4, 60) for edo_kage_id in EDO_KAGE_IDS},     # the Kage 仙人兜 raises
 }
 # The story-arc bosses (2100108-2100137): the stronger the boss, the more he pays; the level-198+ finales pay the most.
 STORY_BOSS_REWARD_BY_TIER = ((198, (30, 10, 80)), (190, (18, 5, 65)), (0, (15, 4, 60)))
@@ -382,6 +386,9 @@ BOSS_SUMMONS = {
         (0.7, 0.4), (BULLET_SHARK_ID,) * 2, (-240, 240), "干柿鬼鲛施展水遁·鲛弹之术，鲨鱼群扑来了！"),
     KAKUZU_BOSS_ID: SummonRule(
         (), KAKUZU_HEART_IDS, (-420, -210, 210, 420), "角都发觉了你们，放出了他的四颗心脏——火、水、风、雷四个分身一同扑来！",
+        trigger="notice"),
+    SAGE_KABUTO_ID: SummonRule(
+        (), EDO_KAGE_IDS, (-540, -270, 270, 540), "仙人兜结印——秽土转生！三代雷影、三代风影、二代水影、三代土影从棺木中复活了！",
         trigger="notice"),
 }
 # The Kage-level ninjas (雷影, 水影, 土影 and the Akatsuki pair 角都, 飞段) each drop 20 more album cards.
