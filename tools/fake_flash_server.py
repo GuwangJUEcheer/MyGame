@@ -2635,16 +2635,29 @@ def migrate_level_attribute_rules(
     return True
 
 
+PURPLE_APTITUDE, ORANGE_APTITUDE = 4, 5
+PLUS_ATTRIBUTES_OF_TOP_QUALITY = {PURPLE_APTITUDE: 5, ORANGE_APTITUDE: 6}
+TOP_QUALITY_MIN_STAGE = 10          # 超影 and above have the six candidate rows (add_super_shadow_attribute_rows.py)
+
+
 def equipment_plus_attribute_count(aptitude: int, rng: Any) -> int:
     """Roll the immutable additional-attribute count for a dropped equipment tier."""
-    tier = max(1, min(5, int(aptitude)))
+    tier = max(1, min(ORANGE_APTITUDE, int(aptitude)))
     if tier == 1:
         return rng.randint(0, 1)
     if tier == 2:
         return rng.randint(2, 3)
     if tier == 3:
         return rng.randint(4, 5)
-    return 6
+    return PLUS_ATTRIBUTES_OF_TOP_QUALITY[tier]
+
+
+def missing_plus_attributes(aptitude: int, stage: int, current_count: int) -> int:
+    """How many extra attributes a purple or orange piece of 超影 or above still lacks (0 for anything else)."""
+    wanted = PLUS_ATTRIBUTES_OF_TOP_QUALITY.get(int(aptitude), 0)
+    if stage < TOP_QUALITY_MIN_STAGE:
+        return 0
+    return max(0, wanted - current_count)
 
 
 @dataclass
@@ -12254,6 +12267,7 @@ class FakeFlashSession:
         self._normalize_item_binding()
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
+        self._normalize_top_quality_plus_attributes()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
         self._grant_best_wills_once()
@@ -15547,6 +15561,7 @@ class FakeFlashSession:
         self._normalize_item_binding()
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
+        self._normalize_top_quality_plus_attributes()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
         self._grant_best_wills_once()
@@ -58965,6 +58980,8 @@ class FakeFlashSession:
         item_changed: bool,
     ) -> None:
         """Persist one forge transaction and refresh materials, equipment, gold, and live stats."""
+        if item_changed:
+            self._top_up_plus_attributes(item)
         self.store.save()
         for changed_item, removed in inventory_changes:
             if removed:
@@ -59364,6 +59381,30 @@ class FakeFlashSession:
             self._finish_forge(item, changes, succeeded)
         if not succeeded:
             self._send_system_chat("秘印刻印失败，原秘印保留。")
+
+    def _top_up_plus_attributes(self, item: InventoryItem) -> bool:
+        """Give a purple (5) or orange (6) piece of 超影 or above the extra attributes it lacks, keeping the ones it has."""
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+        if definition is None:
+            return False
+        missing = missing_plus_attributes(item.aptitude, definition.stage, len(item.plus_attributes))
+        if not missing:
+            return False
+        rolled = self._generate_plus_attributes(item, definition, len(item.plus_attributes) + missing)
+        added = rolled[len(item.plus_attributes):]
+        item.plus_attributes.extend(added)
+        return bool(added)
+
+    def _normalize_top_quality_plus_attributes(self) -> None:
+        """Top up the 超影 and higher pieces upgraded before purple had 5 and orange 6 extra attributes."""
+        changed = False
+        with self.store.lock:
+            for container in (self.store.state.inventory, self.store.state.storage):
+                for item in container.values():
+                    if isinstance(item, InventoryItem):
+                        changed = self._top_up_plus_attributes(item) or changed
+            if changed:
+                self.store.save()
 
     def _generate_plus_attributes(
         self,
