@@ -15,10 +15,14 @@ from prepare_four_war_zone_art import MODEL, ROOT
 ART = ROOT / "output/imagegen/top-tier-gear"
 FINAL_ART = ROOT / "output/imagegen/top-tier-gear-180"
 TIERS = {
-    3: dict(level=150, label="超影", look="deep crimson and near-black cloth or lacquer with thin silver trim; a single small restrained ember-red accent"),
-    4: dict(level=160, label="准六道", look="clean white and pale gold with a faint cool grey shade; one calm soft glow, a faint ring pattern at most"),
-    5: dict(level=180, label="六道", look="warm white with soft egg-yolk yellow, and fine gold edge lines along every rim and seam; calm, final and quietly supreme. Only white, egg-yolk yellow and gold: NO black, NO dark grey, NO dark red, NO dark body colours; the yellow is a gentle yolk yellow, never harsh or neon"),
+    3: dict(level=150, label="超影", metal="polished silver-steel", look="deep crimson and near-black cloth or lacquer with thin silver trim; a single small restrained ember-red accent"),
+    4: dict(level=160, label="准六道", metal="bright white-gold and silver", look="clean white and pale gold with a faint cool grey shade; one calm soft glow, a faint ring pattern at most"),
+    5: dict(level=180, label="六道", metal="polished gold and white-gold", look="warm white with soft egg-yolk yellow, and fine gold edge lines along every rim and seam; calm, final and quietly supreme. Only white, egg-yolk yellow and gold: NO black, NO dark grey, NO dark red, NO dark body colours; the yellow is a gentle yolk yellow, never harsh or neon"),
 }
+METAL_PARTS = frozenset({"1080", "1090", "1100"})      # necklace and the two rings: the references show them as solid metal
+METAL_RULE = ("Material: real {metal} metal. The chain links, the ring band, the clasp and the settings must look like solid, weighty metal "
+              "with crisp specular highlights, a bright rim light and darker reflected shade, exactly like the metal parts of the references; "
+              "never flat paint, cloth, ribbon or paper. Keep it simple: smooth clean metal forms.\n")
 SINGLE_PIECE = {"1020": "ONE single gauntlet (a single hand piece, never a pair)", "1060": "ONE single boot (never a pair)"}
 BOARD_SCALE = 8
 
@@ -29,7 +33,7 @@ Input images: Image 1 is a style and item-lineage reference board only: the olde
 Subject: the same object type and construction as the level 120 icon on the right, {single}. It must be one object only.
 Tier colours: {look}.
 Line work: thin and delicate like the references, where chains, cords, straps, rims and trims are drawn as fine slim lines. No thick outlines, no chunky bands, no heavy rims, no bulky plates, no clutter of small parts; few clean lines and calm shapes.
-Feel: a ninja's gear: sleek, light, practical, quietly powerful. Simple and elegant; at most one small tasteful fitting more than the references. NOT ornate, NOT greasy or glossy, no heavy gold filigree, no jewels everywhere, no busy patterns, no sparkles, no glow clouds.
+{material}Feel: a ninja's gear: sleek, light, practical, quietly powerful. Simple and elegant; at most one small tasteful fitting more than the references. NOT ornate, NOT greasy or glossy, no heavy gold filigree, no jewels everywhere, no busy patterns, no sparkles, no glow clouds.
 Composition/framing: exactly ONE isolated object, centered, entirely visible with a narrow transparent margin, occupying 86 to 92 percent of the square canvas. It must read clearly when reduced to 34 by 34 pixels.
 Scene/backdrop: fully transparent alpha background; no floor, shadow, checkerboard or colored tile.
 Constraints: no text, no captions, no numbers, no hands or characters, no watermark, no second item, no contact sheet.
@@ -63,7 +67,8 @@ def main(steps=(3, 4), art=ART):
             item_id = base_id + 10 * step
             name = catalog.get_item_definition(item_id).name
             prompt = PROMPT.format(name=name, label=tier["label"], level=tier["level"], look=tier["look"],
-                                   single=SINGLE_PIECE.get(str(base_id)[:4], "one single piece of equipment"))
+                                   single=SINGLE_PIECE.get(str(base_id)[:4], "one single piece of equipment"),
+                                   material=METAL_RULE.format(metal=tier["metal"]) if str(base_id)[:4] in METAL_PARTS else "")
             (art / "prompts" / f"{item_id:08d}.txt").write_text(prompt, encoding="utf-8")
             manifest.append(dict(id=item_id, name=name, base_id=base_id, level=tier["level"],
                                  reference=str(reference.relative_to(ROOT)),
