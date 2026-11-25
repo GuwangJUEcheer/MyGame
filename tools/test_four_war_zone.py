@@ -63,7 +63,7 @@ class FourWarZoneTests(unittest.TestCase):
     def test_the_zone_maps_hold_only_zone_monsters_and_the_boss_in_his_map(self):
         for map_id in ZONES:
             templates = {m.template_id for m in self.catalog.get_map(map_id).monsters if not 1_000_070 <= m.template_id <= 1_000_077}
-            allowed = set(ZONE_MONSTERS) | {t for t, m in HOMES.items() if m == map_id} | set(range(2_100_095, 2_100_103))
+            allowed = set(ZONE_MONSTERS) | {t for t, m in HOMES.items() if m == map_id} | set(range(2_100_095, 2_100_103)) | {2_100_160}   # 仙人兜 stands in 神树之根
             self.assertTrue(templates <= allowed and templates, (map_id, templates))
 
     def test_every_zone_map_has_plenty_of_monsters(self):

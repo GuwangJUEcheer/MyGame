@@ -6,7 +6,7 @@
   "authoritativeAmfSha256": "3957118bfc9b433ba05120fc0b5b6130891063877817ea4c348b0b5f7f553983",
   "legacyFieldSource": "F:/NarutoSingleplayer/analysis/gamedata/back_GameData_decoded.dat",
   "legacyFieldSourceSha256": "2177687b4921cebfb723f38f845a4e4951151e4c647a4fa2f5c50813cbc0b136",
-  "runtimeGameDataSha256": "76936dfdc5af1b0b53f2790eea89fdb01c16e24e85e26b452e4136ce8a445fc8",
+  "runtimeGameDataSha256": "2fbeb628f837811d28c7ab1fca69904cfb94ab2475b40e26507c48adf4c13d2e",
   "topLevelSections": 56,
   "addedFields": [
     "LiBao/11010063/spec/params/items/0/3/bind",
@@ -124,7 +124,8 @@
     "god-and-super-shadow-next-tier-v1",
     "tier-upgrade-descriptions-v2",
     "final-six-paths-tier-v1",
-    "late-world-bosses-level-180-v1"
+    "late-world-bosses-level-180-v1",
+    "sage-kabuto-and-four-edo-kage-v1"
   ],
   "missingFromSuppliedNya211ArtPackage": [
     "swf/ZhuangBei/ZhuangBei_01210316_info.swf",

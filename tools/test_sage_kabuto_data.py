@@ -1,47 +1,20 @@
-"""The 仙人兜 patch, run on the live GameData with synthetic painted sheets: five level-180 bosses and a world-boss listing entry."""
+"""The 仙人兜 patch as applied to the live GameData: five level-180 bosses with their own kits, six skills, a world-boss listing entry."""
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
-
-from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'content_patches'))
 import add_sage_kabuto as patch_module  # noqa: E402
 import fake_flash_server as game  # noqa: E402
 
-CELL, GRID = 256, 4
 LIVE = patch_module.LIVE
-
-
-def synthetic_sheet(path: Path) -> None:
-    sheet = Image.new('RGBA', (CELL * GRID, CELL * GRID))
-    draw = ImageDraw.Draw(sheet)
-    for index in range(GRID * GRID):
-        left, top = (index % GRID) * CELL, (index // GRID) * CELL
-        draw.rectangle((left + 90, top + 40, left + 170, top + 230), fill=(200, 60 + index * 8, 80, 255))
-    sheet.save(path)
 
 
 class SageKabutoDataTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.folder = tempfile.TemporaryDirectory(prefix='sage-kabuto-sheets-')
-        sheets = Path(cls.folder.name)
-        for stem in [figure.stem for figure in patch_module.FIGURES] + [skill.stem for skill in patch_module.SKILLS]:
-            synthetic_sheet(sheets / f'{stem}.png')
-        Image.new('RGB', (1536, 1024), (60, 40, 90)).save(sheets / f'{patch_module.PORTRAIT_STEM}.png')
-        manifest = json.loads((LIVE / 'nya211-gamedata-authority.json').read_text(encoding='utf-8'))
-        manifest['projectOverlays'] = [m for m in manifest['projectOverlays'] if m != patch_module.MARKER]
-        cls.data, cls.manifest, cls.swfs = patch_module.patch((LIVE / 'dat/GameData.dat').read_bytes(), manifest, sheets)
-        path = sheets / 'GameData.dat'
-        path.write_bytes(cls.data)
-        cls.catalog = game.GameDataCatalog(path)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.folder.cleanup()
+        cls.catalog = game.GameDataCatalog(LIVE / 'dat/GameData.dat')
 
     def definition(self, template_id):
         return self.catalog.get_monster_definition(template_id)
@@ -71,12 +44,15 @@ class SageKabutoDataTests(unittest.TestCase):
         levels = [(self.definition(e['mobId']).level, self.definition(e['mobId']).max_hp) for e in self.catalog.wang_boss_entries()]
         self.assertEqual(levels, sorted(levels))
 
-    def test_the_art_and_the_panel_picture_are_written(self):
-        self.assertTrue({'swf/Effect/Effect_Wang_23.swf', f'swf/Mob/Mob_{patch_module.SAGE_KABUTO.template_id}.swf'} <= set(self.swfs))
+    def test_the_art_the_effects_and_the_panel_picture_are_written(self):
+        written = [f'swf/Mob/Mob_{figure.template_id}.swf' for figure in patch_module.FIGURES] + ['swf/Effect/Effect_Wang_23.swf']
+        written += [f'swf/Skill/Skill_000_skill_{skill.skill_id:07d}.swf' for skill in patch_module.SKILLS]
+        self.assertEqual([name for name in written if not (LIVE / name).exists()], [])
 
     def test_running_it_twice_is_refused(self):
+        manifest = json.loads((LIVE / 'nya211-gamedata-authority.json').read_text(encoding='utf-8'))
         with self.assertRaises(ValueError):
-            patch_module.patch(self.data, self.manifest, Path(self.folder.name))
+            patch_module.patch((LIVE / 'dat/GameData.dat').read_bytes(), manifest)
 
 
 if __name__ == '__main__':
