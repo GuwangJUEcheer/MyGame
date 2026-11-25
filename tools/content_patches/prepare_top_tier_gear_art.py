@@ -22,9 +22,10 @@ BOARD_SCALE = 8
 PROMPT = """Use case: stylized-concept
 Asset type: a single inventory equipment icon for a classic Chinese ninja fantasy RPG.
 Primary request: draw {name} ({label} tier, level {level}) as a new icon of the same kind of object as the references.
-Input images: Image 1 is a style and item-lineage reference board only: the older level 100 icon on the left and the level 120 icon on the right. Keep exactly their drawing style: simple, compact, bold clean silhouette, crisp dark contour, a few broad readable colour planes, gentle highlights, the same proportions and level of detail. Do not copy the board, its background or its low resolution.
+Input images: Image 1 is a style and item-lineage reference board only: the older level 100 icon on the left and the level 120 icon on the right. Keep exactly their drawing style: simple, compact, bold clean silhouette, a thin crisp dark contour, a few broad readable colour planes, gentle highlights, the same proportions and level of detail. Do not copy the board, its background or its low resolution.
 Subject: the same object type and construction as the level 120 icon on the right, {single}. It must be one object only.
 Tier colours: {look}.
+Line work: thin and delicate like the references, where chains, cords, straps, rims and trims are drawn as fine slim lines. No thick outlines, no chunky bands, no heavy rims, no bulky plates, no clutter of small parts; few clean lines and calm shapes.
 Feel: a ninja's gear: sleek, light, practical, quietly powerful. Simple and elegant; at most one small tasteful fitting more than the references. NOT ornate, NOT greasy or glossy, no heavy gold filigree, no jewels everywhere, no busy patterns, no sparkles, no glow clouds.
 Composition/framing: exactly ONE isolated object, centered, entirely visible with a narrow transparent margin, occupying 86 to 92 percent of the square canvas. It must read clearly when reduced to 34 by 34 pixels.
 Scene/backdrop: fully transparent alpha background; no floor, shadow, checkerboard or colored tile.
