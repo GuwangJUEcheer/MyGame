@@ -115,6 +115,7 @@ def contact_sheets(items, icon_dir, art):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--allow-missing", action="store_true", help="install the icons that are painted, leave the others as they are")
     parser.add_argument("--art-dir", default=str(ART))
     parser.add_argument("--steps", type=int, nargs=2, default=(1, 2))
     args = parser.parse_args()
@@ -125,8 +126,9 @@ def main():
         raise ValueError("Manifest must cover exactly the 54 requested items")
     missing = [item["id"] for item in items
                if not (art / "originals" / f"{item['id']:08d}.png").exists()]
-    if missing:
+    if missing and not args.allow_missing:
         raise ValueError(f"Generated images are not complete: {missing}")
+    items = [item for item in items if item["id"] not in missing]
     packed_dir, icon_dir = art / "packed", art / "icons-34"
     packed_dir.mkdir(exist_ok=True)
     icon_dir.mkdir(exist_ok=True)

@@ -1,16 +1,20 @@
 """Paint the 超影 / 六道 icons: one image-edit call per job of prepare_top_tier_gear_art.py, the reference board attached.
 
 The API key is read from the OPENAI_IMAGE_API_KEY environment variable and is never written to disk. Finished icons are skipped,
-so an interrupted run continues where it stopped.
+so an interrupted run continues where it stopped. Item ids given as arguments limit the run to those items.
 """
 import base64
 import json
 import os
+import sys
+import time
 import uuid
+import urllib.error
 import urllib.request
 
 from prepare_top_tier_gear_art import ART
 
+RETRY_WAIT_SECONDS = (30, 60, 120, 240)       # waits after a 429 (rate limit) before the next try
 ENDPOINT = "https://api.openai.com/v1/images/edits"
 FIELDS = ("prompt", "model", "size", "quality", "output_format", "background")
 
@@ -32,14 +36,27 @@ def paint(job: dict, api_key: str) -> bytes:
         return base64.b64decode(json.load(response)["data"][0]["b64_json"])
 
 
+def paint_with_retries(job: dict, api_key: str) -> bytes:
+    for wait in RETRY_WAIT_SECONDS:
+        try:
+            return paint(job, api_key)
+        except urllib.error.HTTPError as error:
+            if error.code != 429:
+                raise
+            print(f"Rate limited on {job['id']}, waiting {wait}s", flush=True)
+            time.sleep(wait)
+    return paint(job, api_key)
+
+
 def main() -> None:
     api_key = os.environ["OPENAI_IMAGE_API_KEY"]
     jobs = [json.loads(line) for line in (ART / "jobs.jsonl").read_text(encoding="utf-8").splitlines()]
-    for job in jobs:
+    only = {int(argument) for argument in sys.argv[1:]}
+    for job in (job for job in jobs if not only or job["id"] in only):
         target = ART / "originals" / f"{job['id']:08d}.png"
         if target.exists():
             continue
-        target.write_bytes(paint(job, api_key))
+        target.write_bytes(paint_with_retries(job, api_key))
         print("Painted", target.name, flush=True)
 
 
