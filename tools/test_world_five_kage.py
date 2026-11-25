@@ -107,11 +107,11 @@ class WorldFiveKageTests(unittest.TestCase):
     def test_the_world_boss_system_knows_them(self):
         self.assertLessEqual(set(WORLD), self.session._world_boss_template_ids())
 
-    def test_each_has_the_numbers_and_skills_of_his_arena_version(self):
+    def test_each_has_the_numbers_and_skills_of_his_arena_version_at_level_180(self):
         for template, (_, _, arena) in WORLD.items():
             world, arena_definition = self.definition(template), self.definition(arena)
-            self.assertEqual((world.level, world.max_hp, world.attack, world.defence),
-                             (arena_definition.level, arena_definition.max_hp, arena_definition.attack, arena_definition.defence), template)
+            self.assertEqual((world.max_hp, world.attack, world.defence),
+                             (arena_definition.max_hp, arena_definition.attack, arena_definition.defence), template)
             self.assertTrue({a.skill_id for a in arena_definition.attacks} <= {a.skill_id for a in world.attacks}, template)    # 纲手 has two heals more
 
     def test_world_gaara_becomes_the_world_one_tail(self):

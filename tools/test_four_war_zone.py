@@ -90,7 +90,7 @@ class FourWarZoneTests(unittest.TestCase):
 
     def test_each_obito_has_his_name_level_and_home_map(self):
         found = [(self.definition(t).name, self.definition(t).level, self.catalog.get_map(m).name) for t, m in HOMES.items()]
-        self.assertEqual(found, [('【四战】橙面具带土', 172, '联军前线'), ('【四战】白面具带土', 175, '神树之根'), ('【四战】六道带土', 185, '神威空间')])
+        self.assertEqual(found, [('【四战】橙面具带土', 180, '联军前线'), ('【四战】白面具带土', 180, '神树之根'), ('【四战】六道带土', 180, '神威空间')])
 
     def test_each_later_obito_is_stronger(self):
         stats = [(self.definition(t).max_hp, self.definition(t).attack, self.definition(t).defence) for t in HOMES]
