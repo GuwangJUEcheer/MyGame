@@ -366,6 +366,10 @@ BELL_EXCHANGE = (
     (20, 15_027_001, 5),       # 能量灵符
     (50, 11_010_091, 1),       # 尾兽残魂宝箱
 )
+# The operator can open the 神器战场 (草薙剑争夺战) at once (GM event key below): the evening then runs from that moment as it does at 20:00.
+ARTIFACT_WAR_EVENT_KEY = "artifact-war"
+ARTIFACT_WAR_START_SECONDS = 20 * 3600
+ARTIFACT_WAR_KEY_MINUTES, ARTIFACT_WAR_INTERMISSION_MINUTES, ARTIFACT_WAR_ARTIFACT_MINUTES = 30, 10, 20
 # 草薙剑争夺战 (map 501000000): its bosses drop this many kinds of the prize pool at once.
 ARTIFACT_WAR_BOSS_IDS = frozenset({2_200_006, 2_200_012})
 ARTIFACT_WAR_BOSS_PRIZE_KINDS = (15, 20)
@@ -55656,6 +55660,9 @@ class FakeFlashSession:
             )
             return False
         active, remaining = self._activity_window_state(config)
+        if section_name == "warfield" and GM_STATE.active_event(ARTIFACT_WAR_EVENT_KEY) is not None:
+            phase, remaining, _ = self._artifact_war_phase()
+            active = phase == "key"
         if not active:
             self._send_native_server_message(
                 f"{label}尚未开放，距离下次开启还有{remaining}秒。", 16
@@ -55846,18 +55853,30 @@ class FakeFlashSession:
 
     @staticmethod
     def _artifact_war_phase(now: datetime | None = None) -> tuple[str, int, str]:
+        forced = GM_STATE.active_event(ARTIFACT_WAR_EVENT_KEY) if now is None else None
+        if forced is not None:
+            elapsed = int(time.time()) - forced["startedAt"]
+            return FakeFlashSession._artifact_phase_at(ARTIFACT_WAR_START_SECONDS + elapsed) + (f"gm:{forced['startedAt']}",)
         current = now or datetime.now()
         season_key = current.strftime("%Y-%m-%d")
         if current.isoweekday() not in {3, 6}:
             return "closed", 0, season_key
         seconds = current.hour * 3600 + current.minute * 60 + current.second
-        if 20 * 3600 <= seconds < 20 * 3600 + 30 * 60:
-            return "key", 20 * 3600 + 30 * 60 - seconds, season_key
-        if 20 * 3600 + 30 * 60 <= seconds < 20 * 3600 + 40 * 60:
-            return "intermission", 20 * 3600 + 40 * 60 - seconds, season_key
-        if 20 * 3600 + 40 * 60 <= seconds < 21 * 3600:
-            return "artifact", 21 * 3600 - seconds, season_key
-        return "closed", 0, season_key
+        return FakeFlashSession._artifact_phase_at(seconds) + (season_key,)
+
+    @staticmethod
+    def _artifact_phase_at(seconds: int) -> tuple[str, int]:
+        """The phase of the evening at this second of the day, and the seconds left in it."""
+        key_end = ARTIFACT_WAR_START_SECONDS + ARTIFACT_WAR_KEY_MINUTES * 60
+        intermission_end = key_end + ARTIFACT_WAR_INTERMISSION_MINUTES * 60
+        artifact_end = intermission_end + ARTIFACT_WAR_ARTIFACT_MINUTES * 60
+        if ARTIFACT_WAR_START_SECONDS <= seconds < key_end:
+            return "key", key_end - seconds
+        if key_end <= seconds < intermission_end:
+            return "intermission", intermission_end - seconds
+        if intermission_end <= seconds < artifact_end:
+            return "artifact", artifact_end - seconds
+        return "closed", 0
 
     def _prepare_artifact_war_season_locked(self, season_key: str, phase: str) -> None:
         if self.hub is None:
