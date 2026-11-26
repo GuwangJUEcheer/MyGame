@@ -6,7 +6,7 @@
   "authoritativeAmfSha256": "3957118bfc9b433ba05120fc0b5b6130891063877817ea4c348b0b5f7f553983",
   "legacyFieldSource": "F:/NarutoSingleplayer/analysis/gamedata/back_GameData_decoded.dat",
   "legacyFieldSourceSha256": "2177687b4921cebfb723f38f845a4e4951151e4c647a4fa2f5c50813cbc0b136",
-  "runtimeGameDataSha256": "67a969314e9d9e8ac768d8ae8044682dfd97aa8ed469e7d910a40cbbb39dbcb2",
+  "runtimeGameDataSha256": "a626ff8060b99958a1f0cb1a84be1a69fb96925b864f1e8c5ea25ce148c53e48",
   "topLevelSections": 56,
   "addedFields": [
     "LiBao/11010063/spec/params/items/0/3/bind",
@@ -131,7 +131,8 @@
     "masked-man-nine-tails-event-v1",
     "field-monster-hp-a-tenth-v1",
     "new-maps-thickened-v1",
-    "artifact-war-bosses-strengthened-v1"
+    "artifact-war-bosses-strengthened-v1",
+    "talisman-use-all-and-spirit-stack-v1"
   ],
   "missingFromSuppliedNya211ArtPackage": [
     "swf/ZhuangBei/ZhuangBei_01210316_info.swf",
