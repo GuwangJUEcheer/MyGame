@@ -12043,8 +12043,9 @@ class FakeFlashSession:
     PLAYER_KNOCKBACK_INPUT_GUARD_SECONDS = 0.75
     ITEM_PUBLIC_COOLDOWN_SECONDS = 0.5
     ITEM_SERVER_COOLDOWN_SECONDS = 1.0
-    NORMAL_MONSTER_RESPAWN_SECONDS = 1.5
-    ELITE_MONSTER_RESPAWN_SECONDS = 1.5
+    MONSTER_CORPSE_SECONDS = 2.0            # how long a dead monster is left on the client before it is cleared
+    NORMAL_MONSTER_RESPAWN_SECONDS = 2.0    # two seconds after death, when the corpse is gone
+    ELITE_MONSTER_RESPAWN_SECONDS = 2.0
     ELITE_CHANCE_MULTIPLIER = 5
     BOSS_MONSTER_RESPAWN_SECONDS = 60.0
     WEALTH_MOUSE_RESPAWN_SECONDS = 30 * 60.0
@@ -47899,7 +47900,7 @@ class FakeFlashSession:
         respawn_delay = self._monster_respawn_delay(monster, definition)
         monster.hp = 0
         monster.respawn_at = time.monotonic() + respawn_delay
-        monster.remove_at = 0.0 if copy1_common else time.monotonic() + 2.0
+        monster.remove_at = 0.0 if copy1_common else time.monotonic() + self.MONSTER_CORPSE_SECONDS
         if (self.hub is not None and not tower_enemy
                 and not monster.world_boss_mutant and not monster.second_phase):
             self.hub.persist_boss_respawn(
@@ -50091,6 +50092,13 @@ class FakeFlashSession:
                 monster.remove_at = 0.0
             if monster.hp > 0 or not monster.respawn_at or now < monster.respawn_at:
                 continue
+            if monster.remove_at:
+                # The client ignores a spawn while it still holds the corpse of the same object, so the corpse goes first.
+                self._send_visible(
+                    f"{op(ServerOpcode.KILL_MONSTER)}:{monster.object_id}:"
+                    f"{op(MonsterRemovalAnimation.IMMEDIATE)}"
+                )
+                monster.remove_at = 0.0
             definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
             monster.x = monster.spawn_x
             monster.y = monster.spawn_y
