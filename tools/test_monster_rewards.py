@@ -9,7 +9,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import fake_flash_server as game
 import patch_money_drop_icons as icons
@@ -541,11 +541,12 @@ class RewardTests(unittest.TestCase):
         self.assertIn(sum(not drop.is_money for drop in drops), range(15 * rounds, 20 * rounds + madara_bonus + 1))
 
     def test_frenzy_card_is_reserved_inside_the_total_item_budget(self):
-        for mid, card_id in game.FRENZY_TRANSFORM_CARD_DROPS.items():
-            for seed in range(10):
-                drops = kill(session(seed), mid, frenzied=True)
-                self.assertEqual(sum(drop.item_id == card_id for drop in drops), 1)
-                self.assertIn(sum(not drop.is_money for drop in drops), range(15, 21))
+        with patch.object(game, 'FRENZY_TRANSFORM_CARD_PER_10K', 10_000):          # the chance is one in five; here it is certain
+            for mid, card_id in game.FRENZY_TRANSFORM_CARD_DROPS.items():
+                for seed in range(10):
+                    drops = kill(session(seed), mid, frenzied=True)
+                    self.assertEqual(sum(drop.item_id == card_id for drop in drops), 1)
+                    self.assertIn(sum(not drop.is_money for drop in drops), range(15, 21))
 
     def test_all_twenty_mouse_variants_drop_five_money_piles_only(self):
         for mid in range(4100000, 4100020):

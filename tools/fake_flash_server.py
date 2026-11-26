@@ -307,29 +307,30 @@ FIELD_MONSTER_IDS = (*range(1_000_062, 1_000_070), *range(1_000_078, 1_000_082),
 LOW_DROP_LEVEL_IDS = frozenset(FIELD_MONSTER_IDS + ZONE_ELITE_IDS)
 LOW_DROP_LEVEL = 130
 FIVE_KAGE_CARD_KINDS = 25
-# template -> (item, count, chance per 10000) every kill rolls; the permanent transform cards are 5%
+# template -> (item, count, chance per 10000) every kill rolls; a 四战 boss drops each transform card 1% of the time
+FOUR_WAR_TRANSFORM_CARD_PER_10K = 100
 FIVE_KAGE_THEMED_PRIZES = {
-    2_100_070: ((11_010_101, 1, 10_000), (16_000_156, 1, 10_000), (1_210_354, 1, 10_000), (11_010_099, 1, 10_000), (1_210_353, 1, 500)),
-    2_100_071: ((1_210_465, 1, 10_000), (1_210_464, 1, 10_000), (15_029_001, 5, 10_000), (1_210_439, 1, 500)),
-    2_100_072: ((12_100_037, 1, 10_000), (12_100_004, 1, 10_000), (11_010_014, 1, 10_000), (1_210_209, 1, 500)),
+    2_100_070: ((11_010_101, 1, 10_000), (16_000_156, 1, 10_000), (1_210_354, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (11_010_099, 1, 10_000), (1_210_353, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
+    2_100_071: ((1_210_465, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_464, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (15_029_001, 5, 10_000), (1_210_439, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
+    2_100_072: ((12_100_037, 1, 10_000), (12_100_004, 1, 10_000), (11_010_014, 1, 10_000), (1_210_209, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
     2_100_074: (
         (12_100_040, 1, 10_000), (12_100_044, 1, 10_000), (12_100_167, 1, 10_000), (12_100_168, 1, 10_000),
         (12_100_165, 1, 10_000), (12_100_166, 1, 10_000), (12_100_169, 1, 10_000), (11_010_002, 1, 10_000),
-        (11_010_023, 1, 10_000), (11_000_351, 1, 10_000), (15_038_001, 1, 10_000), (1_210_321, 1, 10_000),
-        (65_000_011, 1, 500), (1_210_207, 1, 500),
+        (11_010_023, 1, 10_000), (11_000_351, 1, 10_000), (15_038_001, 1, 10_000), (1_210_321, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
+        (65_000_011, 1, 500), (1_210_207, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
-    2_100_075: ((11_000_292, 1, 10_000), (1_210_517, 1, 10_000), (1_210_516, 1, 10_000), (16_000_184, 3, 10_000)),
+    2_100_075: ((11_000_292, 1, 10_000), (1_210_517, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_516, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (16_000_184, 3, 10_000)),
     OBITO_ORANGE_ID: (
-        (12_100_023, 1, 10_000), (1_210_253, 1, 10_000), (1_210_306, 1, 10_000), (8_000_129, 1, 10_000), (11_000_423, 1, 10_000),
-        (16_000_184, 3, 10_000), (1_210_305, 1, 500),
+        (12_100_023, 1, 10_000), (1_210_253, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_306, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (8_000_129, 1, 10_000), (11_000_423, 1, 10_000),
+        (16_000_184, 3, 10_000), (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
     OBITO_WHITE_ID: (
-        (12_100_023, 1, 10_000), (1_210_540, 1, 10_000), (1_210_520, 1, 10_000), (1_210_521, 1, 10_000), (8_000_129, 1, 10_000),
-        (12_100_053, 1, 10_000), (16_000_184, 4, 10_000), (1_210_641, 1, 500),
+        (12_100_023, 1, 10_000), (1_210_540, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_520, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_521, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (8_000_129, 1, 10_000),
+        (12_100_053, 1, 10_000), (16_000_184, 4, 10_000), (1_210_641, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
     OBITO_SIX_PATHS_ID: (
         (12_100_023, 1, 10_000), (12_100_074, 1, 10_000), (12_100_054, 1, 10_000), (1_410_011, 1, 10_000), (13_200_009, 5, 10_000),
-        (8_000_129, 1, 10_000), (16_000_184, 5, 10_000), (1_210_697, 1, 500), (1_210_305, 1, 500),
+        (8_000_129, 1, 10_000), (16_000_184, 5, 10_000), (1_210_697, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
 }
 # the shared pool the rest of the 70-80 kinds is drawn from: (item, count)
@@ -767,6 +768,7 @@ MICE_BOSS_COPY_ID = 20_001
 MICE_BOSS_PORTAL_ID = 32_000
 # A frenzied public world Boss also drops one time-limited transform card of itself.
 # Shuimu has no 1-day card; the shortest one authored for him lasts 3 days.
+FRENZY_TRANSFORM_CARD_PER_10K = 2_000          # and it is dropped one time in five
 FRENZY_TRANSFORM_CARD_DROPS = {
     2_100_001: 1_210_289,  # 水木 (1 day)
     2_100_002: 1_210_216,  # 桃地再不斩 (1 day)
@@ -3171,15 +3173,14 @@ NORMAL_RARE_DROP_RATE_LIMITS_PPM = {
     "rouquan": (0, 500),
     "fragment": (0, 500),
     "spirit": (10_000, 200_000),
-    "card": (1_000, 5_000),
     "food": (0, 1_000_000),
 }
+NORMAL_CARD_DROP_PPM = 250_000         # an ordinary monster drops an album card one time in four, on top of any 精魄
 NORMAL_RARE_DROP_RATE_FIELDS = {
     "skill": "skillBookRatePerMillion",
     "rouquan": "rouquanBookRatePerMillion",
     "fragment": "fragmentRatePerMillion",
     "spirit": "spiritRatePerMillion",
-    "card": "cardRatePerMillion",
     "food": "foodMaterialRatePerMillion",
 }
 
@@ -48203,13 +48204,14 @@ class FakeFlashSession:
             item_drop_attempts = 0
         # Non-Boss sources retain one optional ordinary roll. Public Bosses
         # already have their complete category budget in restoration_drops.
-        for _ in range(item_drop_attempts):
-            item_roll = self._roll_monster_item_drop(
-                monster.template_id,
-                self._drop_level(monster, definition),
-                boss_reward_source,
-                elite=elite_reward_source,
-            )
+        drop_level = self._drop_level(monster, definition)
+        item_rolls = [
+            self._roll_monster_item_drop(monster.template_id, drop_level, boss_reward_source, elite=elite_reward_source)
+            for _ in range(item_drop_attempts)
+        ]
+        if not boss_reward_source:
+            item_rolls += self._roll_card_and_spirit_drops(monster.template_id, drop_level, elite=elite_reward_source)
+        for item_roll in item_rolls:
             if item_roll is None:
                 continue
             item_id, aptitude, quantity = item_roll
@@ -48322,7 +48324,7 @@ class FakeFlashSession:
         if monster.frenzied and frenzy_card_id is not None:
             self._spawn_monster_drop_overrides(
                 monster,
-                ({"itemId": frenzy_card_id, "count": 1, "prob10000": 10_000, "bind": False},),
+                ({"itemId": frenzy_card_id, "count": 1, "prob10000": FRENZY_TRANSFORM_CARD_PER_10K, "bind": False},),
                 drop_batch_positions,
             )
 
@@ -48581,6 +48583,38 @@ class FakeFlashSession:
             rewards.append((self.random.choice(material_pool), 2, 1, True))
         return tuple(rewards)
 
+    def _roll_card_and_spirit_drops(
+        self,
+        monster_template_id: int,
+        monster_level: int,
+        *,
+        elite: bool = False,
+    ) -> list[tuple[int, int, int]]:
+        """An ordinary monster's 精魄 and album card are rolled apart, so one kill can drop both."""
+        if self._is_wealth_mouse_family(monster_template_id):
+            return []
+        drop_config = GAME_DATA_CATALOG._balance_monster_drops()
+        minimum, maximum = NORMAL_RARE_DROP_RATE_LIMITS_PPM["spirit"]
+        configured_spirit = self._safe_int(
+            drop_config.get(NORMAL_RARE_DROP_RATE_FIELDS["spirit"]),
+            self._safe_int(BALANCE_DEFAULTS["monster_drops"].get(NORMAL_RARE_DROP_RATE_FIELDS["spirit"]), minimum),
+        )
+        spirit_rate = min(1_000_000, round(
+            max(minimum, min(maximum, configured_spirit)) * self._monster_drop_rate_multiplier(drop_config)))
+        monster_name = GAME_DATA_CATALOG.get_monster_definition(monster_template_id).name
+        rolls: list[tuple[int, int, int]] = []
+        for kind, rate in (("spirit", spirit_rate), ("card", NORMAL_CARD_DROP_PPM)):
+            if self.random.randrange(1_000_000) >= rate:
+                continue
+            candidates = GAME_DATA_CATALOG.normal_rare_drop_candidates(
+                kind, monster_name, monster_level, monster_template_id=monster_template_id)
+            if elite:
+                candidates = tuple(item_id for item_id in candidates if GAME_DATA_CATALOG.is_elite_drop_eligible(item_id))
+            if candidates:
+                count = self.random.randint(*SPIRIT_DROP_COUNT_RANGE) if kind == "spirit" else 1
+                rolls.append((self.random.choice(candidates), 2, count))
+        return rolls
+
     def _roll_monster_item_drop(
         self,
         monster_template_id: int,
@@ -48598,7 +48632,7 @@ class FakeFlashSession:
             rare_roll = self.random.randrange(1_000_000)
             rare_kind = ""
             cumulative_rate = 0
-            for candidate_kind in ("spirit", "rouquan", "card", "skill", "fragment", "food"):
+            for candidate_kind in ("rouquan", "skill", "fragment", "food"):
                 minimum, maximum = NORMAL_RARE_DROP_RATE_LIMITS_PPM[candidate_kind]
                 configured_value = drop_config.get(
                     NORMAL_RARE_DROP_RATE_FIELDS[candidate_kind]
@@ -48637,8 +48671,7 @@ class FakeFlashSession:
                     )
                 if rare_candidates:
                     offset = self.random.randrange(len(rare_candidates))
-                    spirit_count = self.random.randint(*SPIRIT_DROP_COUNT_RANGE) if rare_kind == "spirit" else 1
-                    return rare_candidates[offset], 2, spirit_count
+                    return rare_candidates[offset], 2, 1
         pools = GAME_DATA_CATALOG.drop_candidates_by_kind(monster_level, boss)
         if not boss:
             base_normal_rate = max(
@@ -48976,11 +49009,12 @@ class FakeFlashSession:
 
     # After a world Boss dies there is a 5% chance of a mutant with every attribute x5.
     PRIMARY_WORLD_BOSS_REWARD_ROUNDS = 2
-    # 宇智波斑 also drops, once and outside the doubling: 20 album cards and 20 each of
-    # 叛忍精魄 .. 狂蛇精魄 (the first eight 写轮眼 spirits).
+    # 宇智波斑 also drops, once and outside the doubling: 20 album cards, 20 each of
+    # 叛忍精魄 .. 狂蛇精魄 (the first eight 写轮眼 spirits) and his will.
     MADARA_BONUS_CARD_COUNT = 20
     MADARA_BONUS_SPIRIT_IDS = tuple(range(15_022_001, 15_022_009))
     MADARA_BONUS_SPIRIT_COUNT = 20
+    MADARA_WILL_ITEM_ID, MADARA_WILL_COUNT = 16_000_106, 10        # 斑的意念: 70 of them (and two cards) buy the 终极宇智波斑 card
 
     def _five_kage_reward_rows(self, template_id: int) -> tuple[dict[str, Any], ...]:
         """What a Kage of the arenas pays: 10 money bags, 10 元宝袋 and 70-80 different prizes (the Kage's own,
@@ -49088,6 +49122,7 @@ class FakeFlashSession:
                 {"itemId": item_id, "count": self.MADARA_BONUS_SPIRIT_COUNT, "prob10000": 10_000, "bind": False}
                 for item_id in self.MADARA_BONUS_SPIRIT_IDS
             ),
+            {"itemId": self.MADARA_WILL_ITEM_ID, "count": self.MADARA_WILL_COUNT, "prob10000": 10_000, "bind": False},
             *(
                 {"itemId": self.random.choice(cards), "count": 1, "prob10000": 10_000, "bind": False}
                 for _ in range(self.MADARA_BONUS_CARD_COUNT) if cards

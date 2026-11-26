@@ -43,7 +43,9 @@ class RareDropTests(unittest.TestCase):
         if spirit_forced:
             config['spiritRatePerMillion'] = 200_000          # the highest rate allowed: one roll in five
         with patch.object(game.GAME_DATA_CATALOG, '_balance_monster_drops', return_value=config):
-            return [session._roll_monster_item_drop(template, level, False) for _ in range(count)]
+            ladder = [session._roll_monster_item_drop(template, level, False) for _ in range(count)]
+            apart = [roll for _ in range(count) for roll in session._roll_card_and_spirit_drops(template, level)]
+            return ladder + apart
 
     def test_the_ordinary_rare_spirit_drop_gives_one_to_five(self):
         spirits = [roll for roll in self.rolls(ROCK_MONSTER, 100) if roll is not None and roll[0] in game.SPIRIT_DROP_ITEM_IDS]

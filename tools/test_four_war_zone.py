@@ -154,7 +154,10 @@ class FourWarZoneTests(unittest.TestCase):
         for template, card in zip(OBITOS, (1_210_253, 1_210_540, 1_410_011)):
             drops = rewards.kill(rewards.session(1), template, extras=True)
             items = [d.item_id for d in drops if not d.is_money]
-            self.assertEqual((items.count(BAG), card in items), (10, True), template)
+            rows = rewards.session(1)._five_kage_reward_rows(template)
+            chance = next(row['prob10000'] for row in rows if row.get('itemId') == card)
+            transform = card in range(1_210_000, 1_220_000)
+            self.assertEqual((items.count(BAG), chance), (10, game.FOUR_WAR_TRANSFORM_CARD_PER_10K if transform else 10_000), template)
 
 
 if __name__ == '__main__':
