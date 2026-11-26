@@ -28442,6 +28442,13 @@ class FakeFlashSession:
         """Fill the 活动奖励 tab with every authored gift the player has not claimed."""
         claimed = set(self.store.state.new_server_claimed_ids)
         meso_by_gift = load_activity_gift_meso()
+        full_gear = load_activity_gift_full_gear()
+
+        def previewed_quality(gift_id: int, item_id: int, aptitude: int, star: int) -> tuple[int, int]:
+            """A 满配 gift shows its equipment as orange with its stars, the way it will arrive."""
+            if gift_id in full_gear and GAME_DATA_CATALOG.get_equipment_definition(item_id) is not None:
+                return max_equipment.ORANGE, max_equipment.STARS
+            return aptitude, star
 
         def gift_rows(gift_id: int, items: tuple[tuple[int, int, int, int, int], ...]) -> list[dict[str, Any]]:
             rows = [
@@ -28449,8 +28456,8 @@ class FakeFlashSession:
                     "itemId": item_id,
                     "itemNum": count,
                     "canTrade": not bind,
-                    "aptitude": aptitude,
-                    "star": star,
+                    "aptitude": previewed_quality(gift_id, item_id, aptitude, star)[0],
+                    "star": previewed_quality(gift_id, item_id, aptitude, star)[1],
                     "cash": 0,
                     "cashBind": 0,
                     "meso": 0,

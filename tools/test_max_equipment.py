@@ -76,6 +76,14 @@ class GiftTests(unittest.TestCase):
         self.assertEqual((kinds[GEAR[0]], kinds[GEAR[2]], kinds[GEAR[10]], {len(item.inlays) for item in pieces.values()}),
                          ({RED}, {YELLOW}, {BLUE}, {6}))
 
+    def test_the_gift_list_shows_the_equipment_as_orange_with_its_stars(self):
+        self.session.wire_mode = "text"
+        self.session._send_activity_gifts()
+        payload = json.loads(self.session.send_text.call_args.args[0].split(":", 2)[2])
+        shown = {(row["aptitude"], row["star"]) for row in payload["activities"]["1"]}
+        plain = payload["activities"]["2"][0]
+        self.assertEqual((shown, (plain["aptitude"], plain["star"])), ({(5, 11)}, (0, 0)))
+
     def test_a_gift_without_the_key_leaves_its_equipment_as_it_is(self):
         piece = self.claimed(2)[GEAR[0]]
         self.assertEqual((piece.inlays, piece.strength_level), ([], 0))
