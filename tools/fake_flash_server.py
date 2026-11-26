@@ -53508,6 +53508,9 @@ class FakeFlashSession:
         if kind == "tan_xian":
             return self._use_hidden_treasure_scroll(slot, definition)
         if kind == "zhenqi" and self._safe_int(params.get("full"), 0):
+            if self.character.zq >= MAX_ZQ:
+                self._send_system_chat("查克拉精华已经满了，没有使用。")
+                return True
             amount = max(0, self._safe_int(params.get("capacity"), 0))
             with self.store.lock:
                 consumed, _ = self._consume_parameter_item(slot, definition)
