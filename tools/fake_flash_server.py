@@ -33,6 +33,7 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+import eye_mastery
 import sage_mode
 
 from multiplayer_backend import (
@@ -1593,6 +1594,7 @@ class ServerOpcode(IntEnum):
     ROU_QUAN = 2307
     BYAKUGAN_ACTION = 2350
     SAGE_ACTION = 2351
+    EYE_MASTERY_ACTION = 2352
     PK_ACTION = 2306
     WAR_WORLDCUP = 2312
     LUN_HUI_YAN = 2313
@@ -28587,11 +28589,12 @@ class FakeFlashSession:
             realm += 1
         return realm
 
+    EYE_LOOK_MAX_STAGE = 14        # the client's eye looks end at 净眼; 三大瞳术掌握 keeps wearing it
+
     def _display_xielunyan_stage(self) -> int:
         progression = self.store.state.progression
-        return progression.effect_xielunyan_stage or max(
-            1, progression.stages.get("写轮眼", 1)
-        )
+        shown = progression.effect_xielunyan_stage or max(1, progression.stages.get("写轮眼", 1))
+        return min(shown, self.EYE_LOOK_MAX_STAGE)
 
     def _display_realm(self) -> int:
         selected = self.store.state.progression.effect_skill_jingjie
@@ -56150,6 +56153,8 @@ class FakeFlashSession:
         self.send_text(
             f"{op(opcode)}:{op(CultivationResponseAction.STATUS)}:{stage}:{count}"
         )
+        if config_name == "XieLunYan":
+            self._send_eye_mastery_state()
 
     def handle_an_qi(self, read_str: str) -> None:
         """Toggle, speed up, or advance the original shuriken cultivation panel."""
@@ -56905,7 +56910,7 @@ class FakeFlashSession:
         )
         stage_data = GAME_DATA_CATALOG.get_cultivation_stage("XieLunYan", stage)
         level_up = stage_data.get("levelUp") if isinstance(stage_data.get("levelUp"), dict) else {}
-        if stage == self.JING_YAN_STAGE and item_id in self.ANY_STAGE_SPIRIT_ITEM_IDS:
+        if stage in self.ANY_SPIRIT_STAGES and item_id in self.ANY_STAGE_SPIRIT_ITEM_IDS:
             return True
         return item_id == self._safe_int(level_up.get("itemId"), 0)
 
@@ -56984,6 +56989,38 @@ class FakeFlashSession:
             "RouQuan",
         )
 
+    def _eat_spirits_beyond_the_mastery_bar(self, slot: int, item_id: int, consume_count: int) -> None:
+        """With the 三大瞳术掌握 bar full, every 精魄 eaten still adds its grade's attack, defence and life."""
+        with self.store.lock:
+            item = self.store.state.inventory.get(slot)
+            if item is None or slot <= 0 or item.item_id != item_id or item.quantity <= 0:
+                return
+            eaten = eye_mastery.eat(self.store.state.progression.stage_progress, item_id, min(max(1, consume_count), item.quantity))
+            item.quantity -= eaten
+            removed = item.quantity == 0
+            if removed:
+                del self.store.state.inventory[slot]
+            self.store.save()
+        if removed:
+            self._send_inventory_clear(slot, InventoryType.BAG)
+        else:
+            self._send_inventory_update(item, from_drop=0)
+        self._send_eye_mastery_state()
+        self._send_all_stats()
+
+    def _send_eye_mastery_state(self) -> None:
+        """What the 三大瞳术掌握 page shows beyond the stage bars: 闪避, 暴击 and the 精魄 eaten past the full bar."""
+        stage_progress = self.store.state.progression.stage_progress
+        stage = self._cultivation_stage("写轮眼", GAME_DATA_CATALOG.cultivation_max_stage("XieLunYan"))
+        requirement = GAME_DATA_CATALOG.cultivation_progress_requirement("XieLunYan", stage)
+        extras = eye_mastery.full_bar_extras(stage_progress.get("写轮眼", 0), requirement) if stage == eye_mastery.STAGE else {}
+        eaten = eye_mastery.eaten_bonus(stage_progress)
+        values = [
+            extras.get("avd", 0), extras.get("bsk", 0), stage_progress.get(eye_mastery.EATEN_KEY, 0),
+            eye_mastery.limit_of(stage_progress), eaten["atk"], eaten["def"], eaten["maxhp"],
+        ]
+        self.send_text(f"{op(ServerOpcode.EYE_MASTERY_ACTION)}:{op(CultivationResponseAction.STATUS)}:" + ":".join(str(v) for v in values))
+
     def _use_xielunyan_progress_item(
         self, slot: int, item_id: int, consume_count: int = 1
     ) -> None:
@@ -56998,9 +57035,7 @@ class FakeFlashSession:
             else {}
         )
         expected_item_id = self._safe_int(level_up.get("itemId"), 0)
-        accepts_any_spirit = (
-            stage == self.JING_YAN_STAGE and item_id in self.ANY_STAGE_SPIRIT_ITEM_IDS
-        )
+        accepts_any_spirit = stage in self.ANY_SPIRIT_STAGES and item_id in self.ANY_STAGE_SPIRIT_ITEM_IDS
         if expected_item_id > 0 and item_id != expected_item_id and not accepts_any_spirit:
             expected = GAME_DATA_CATALOG.get_item_definition(expected_item_id)
             self._send_system_chat(
@@ -57009,6 +57044,9 @@ class FakeFlashSession:
             return
         requirement = GAME_DATA_CATALOG.cultivation_progress_requirement("XieLunYan", stage)
         current = max(0, self.store.state.progression.stage_progress.get("写轮眼", 0))
+        if stage == eye_mastery.STAGE and 0 < requirement <= current:
+            self._eat_spirits_beyond_the_mastery_bar(slot, item_id, consume_count)
+            return
         if requirement <= 0 or current >= requirement:
             self._send_system_chat("当前写轮眼修炼进度已满，请先提升阶数。")
             return
@@ -57415,6 +57453,7 @@ class FakeFlashSession:
         "wlkspeed": 20, "anqi_trigger": 20, "damage_reflect": 20, "damage_reduce": 20,
     }
     ANY_STAGE_SPIRIT_ITEM_IDS = frozenset(SHARINGAN_SPIRIT_ITEM_IDS)
+    ANY_SPIRIT_STAGES = (JING_YAN_STAGE, eye_mastery.STAGE)
 
     def _xielunyan_current_attributes(self, stage: int) -> dict[str, int]:
         """Interpolate the current eye stage from its saved spirit-item progress."""
@@ -57436,11 +57475,17 @@ class FakeFlashSession:
         if requirement <= 0:
             return target
         names = set(previous) | set(target)
-        return {
+        attributes = {
             name: previous.get(name, 0)
             + (target.get(name, 0) - previous.get(name, 0)) * progress // requirement
             for name in names
         }
+        if stage == eye_mastery.STAGE:
+            stage_progress = self.store.state.progression.stage_progress
+            extras = {**eye_mastery.full_bar_extras(progress, requirement), **eye_mastery.eaten_bonus(stage_progress)}
+            for name, value in extras.items():
+                attributes[name] = attributes.get(name, 0) + value
+        return attributes
 
     def _rouquan_current_attributes(
         self,
@@ -63590,6 +63635,7 @@ class FakeFlashSession:
             op(ServerOpcode.ROU_QUAN),
             op(ServerOpcode.BYAKUGAN_ACTION),
             op(ServerOpcode.SAGE_ACTION),
+            op(ServerOpcode.EYE_MASTERY_ACTION),
             op(ServerOpcode.LUN_HUI_YAN),
             op(ServerOpcode.JIE_YIN),
         }

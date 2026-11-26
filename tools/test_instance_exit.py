@@ -277,7 +277,7 @@ class InstanceExitTests(unittest.TestCase):
 
     def test_sharingan_has_three_susanoo_stages_and_scaled_attributes(self):
         catalog = game.GAME_DATA_CATALOG
-        self.assertEqual(catalog.cultivation_max_stage("XieLunYan"), 14)
+        self.assertEqual(catalog.cultivation_max_stage("XieLunYan"), 15)
         names = [catalog.get_cultivation_stage("XieLunYan", stage)["name"] for stage in (6, 7, 8)]
         self.assertEqual(names, ["万花筒写轮眼-须佐之男一阶段", "万花筒写轮眼-须佐之男二阶段", "万花筒写轮眼-完全体须佐能乎"])
         self.assertEqual(self.session._cultivation_attributes("XieLunYan", 1)["maxhp"], 2_000)
