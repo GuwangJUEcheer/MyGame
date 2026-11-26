@@ -713,15 +713,19 @@ class RewardTests(unittest.TestCase):
         self.assertEqual(opcode, game.ServerOpcode.SPAWN_PORTAL)
         self.assertEqual(struct.unpack("<5i2h", payload), (2, 900001234, 32000, 109010000, 506000000, 435, 441))
 
-    def test_only_the_clones_use_the_server_fixed_damage_override(self):
-        for mid in (2200001, 2200055):
+    def test_a_client_claim_of_millions_still_costs_a_messenger_only_two_hp(self):
+        monster = game.MonsterState(template_id=2200002, hp=1600, max_hp=1600)
+        self.assertEqual(game.FakeFlashSession._monster_damage_amount(monster, 5_000_000), 2)
+
+    def test_monsters_with_a_small_fix_damage_lose_exactly_that_from_every_hit(self):
+        for mid in (2200001, 2200055, 2200002, 2200003, 2200004, 2200005):
             monster = game.MonsterState(template_id=mid, hp=100, max_hp=100)
             self.assertEqual(game.FakeFlashSession._monster_damage_amount(monster, 9999999), 2)
         monster = game.MonsterState(template_id=2200049, hp=20000000, max_hp=20000000)
         self.assertEqual(game.FakeFlashSession._monster_damage_amount(monster, 50000), 50000)
 
-    def test_killer_bee_and_akatsuki_hp_follow_variable_hit_amounts(self):
-        for mid in (2200049, 2200002, 2200003, 2200004, 2200005):
+    def test_killer_bee_hp_follows_variable_hit_amounts(self):
+        for mid in (2200049,):
             for damage in (100, 500):
                 monster = game.MonsterState(template_id=mid, hp=2000, max_hp=2000)
                 self.assertEqual(game.FakeFlashSession._monster_damage_amount(monster, damage), damage)

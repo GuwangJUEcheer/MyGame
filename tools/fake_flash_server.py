@@ -753,9 +753,14 @@ NYA_CAPTURED_NEW_SERVER_REWARDS = {
     6_000_057: ("EACH", 10, ((11_000_160, 1, 1),)),
     6_000_058: ("RANK", 0, ((15_009_005, 1, 1),)),
 }
-# Orochimaru's clones take exactly their authored fixDamage from every hit
-# (2 HP of 100), however strong the attacker is.
-FIXED_DAMAGE_TAKEN_TEMPLATES = frozenset({2_200_001, 2_200_055})
+# A small authored fixDamage (the Orochimaru clones, the 【晓】 messengers, the festival monsters ...) is the exact HP the monster
+# loses from every hit, however strong the attacker is: 80 HP with fixDamage 2 takes 40 hits. The Bosses' own fixDamage is far
+# bigger (their damage to a player), so the cut-off keeps them apart.
+MAX_FIXED_DAMAGE_TAKEN = 10
+
+
+def takes_fixed_damage(template_id: int) -> bool:
+    return 0 < GAME_DATA_CATALOG.get_monster_definition(template_id).fixed_damage <= MAX_FIXED_DAMAGE_TAKEN
 SASUKE_TRIAL_TEMPLATE_IDS = frozenset({5_200_200, 5_200_201, 5_200_202})
 FIRE_TEMPLE_BOSS_IDS = frozenset({2_100_025, 2_100_026})
 # Every 写轮眼 spirit: the twelve originals plus 地怨虞精魄 and 岩甲精魄.
@@ -46554,7 +46559,7 @@ class FakeFlashSession:
             )
             client_claim = (
                 None
-                if monster.template_id in FIXED_DAMAGE_TAKEN_TEMPLATES
+                if takes_fixed_damage(monster.template_id)
                 else client_claims.get(monster.object_id)
             )
             uncapped_damage = 0
@@ -46583,7 +46588,7 @@ class FakeFlashSession:
                 damage = self._monster_damage_amount(monster, calculated_damage)
                 damage = self._apply_copy_damage_rules(monster, damage)
                 monster.hp -= damage
-                if monster.template_id not in FIXED_DAMAGE_TAKEN_TEMPLATES:
+                if not takes_fixed_damage(monster.template_id):
                     uncapped_damage = calculated_damage
             self._record_world_boss_damage(monster, damage)
             self._record_xiulian_damage(monster, damage)
@@ -46874,7 +46879,7 @@ class FakeFlashSession:
         """Make wealth and essence mice take exactly one fifth of max HP per hit."""
         if requested_damage <= 0 or monster.hp <= 0:
             return 0
-        if monster.template_id in FIXED_DAMAGE_TAKEN_TEMPLATES:
+        if takes_fixed_damage(monster.template_id):
             fixed = GAME_DATA_CATALOG.get_monster_definition(monster.template_id).fixed_damage
             return min(monster.hp, max(1, fixed))
         damage = (
