@@ -45,10 +45,10 @@ class BossTransformCardTests(unittest.TestCase):
 
 
 class MadaraTests(unittest.TestCase):
-    def test_he_drops_ten_of_his_will_every_time(self):
+    def test_he_drops_thirty_five_of_his_will_every_time(self):
         rows = rewards.session(1)._madara_bonus_rows()
         will = [row for row in rows if row['itemId'] == 16_000_106]
-        self.assertEqual([(row['count'], row['prob10000']) for row in will], [(10, 10_000)])
+        self.assertEqual([(row['count'], row['prob10000']) for row in will], [(35, 10_000)])
 
 
 if __name__ == '__main__':

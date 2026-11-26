@@ -49014,7 +49014,7 @@ class FakeFlashSession:
     MADARA_BONUS_CARD_COUNT = 20
     MADARA_BONUS_SPIRIT_IDS = tuple(range(15_022_001, 15_022_009))
     MADARA_BONUS_SPIRIT_COUNT = 20
-    MADARA_WILL_ITEM_ID, MADARA_WILL_COUNT = 16_000_106, 10        # 斑的意念: 70 of them (and two cards) buy the 终极宇智波斑 card
+    MADARA_WILL_ITEM_ID, MADARA_WILL_COUNT = 16_000_106, 35        # 斑的意念: 70 of them (and two cards) buy the 终极宇智波斑 card
 
     def _five_kage_reward_rows(self, template_id: int) -> tuple[dict[str, Any], ...]:
         """What a Kage of the arenas pays: 10 money bags, 10 元宝袋 and 70-80 different prizes (the Kage's own,
