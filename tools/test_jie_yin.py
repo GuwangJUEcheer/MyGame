@@ -118,11 +118,16 @@ class JieYinTests(unittest.TestCase):
         self.request(1)
         self.assertEqual((self.result_packets()[0].split(':')[0], self.stage()), ('0', 1))
 
-    def test_the_last_stage_trains_no_further(self):
+    def test_the_last_stage_trains_until_its_bar_is_full_and_no_further(self):
+        self.always_ten()
+        _, required = self.session._jie_yin_stage_requirements(12)
         self.store.state.progression.stages['结印'] = 12
-        self.session.character.zq = 5_000
+        self.store.state.progression.stage_progress['结印'] = required - 15
+        self.session.character.zq = 1_000_000
         self.request(0)
-        self.assertEqual((self.result_packets(), self.session.character.zq), ([], 5_000))
+        self.request(0)
+        self.assertEqual((self.stage(), self.store.state.progression.stage_progress['结印'], self.session.character.zq),
+                         (12, required, 1_000_000 - 2 * ESSENCE_PER_ROLL))
 
 
 if __name__ == '__main__':

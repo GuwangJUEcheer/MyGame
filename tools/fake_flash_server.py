@@ -56321,7 +56321,7 @@ class FakeFlashSession:
 
     def _jie_yin_train_with_all_essence(self) -> tuple[bool, int, int]:
         """Spend the essence on hand on seal-training rolls (1-10 points each), stage after stage, until it runs out or the
-        last stage is full; only the essence of the rolls actually made is taken. Saved once at the end.
+        bar of the last stage is full (the last stage has a bar of its own, 50,000 points, but no stage after it); only the essence of the rolls actually made is taken. Saved once at the end.
 
         Returns (a stage was gained, points gained, rolls made)."""
         progression = self.store.state.progression
@@ -56329,8 +56329,10 @@ class FakeFlashSession:
         with self.store.lock:
             stage = self._cultivation_stage("结印", self.JIE_YIN_MAX_STAGE)
             current = max(0, progression.stage_progress.get("结印", 0))
-            while stage < self.JIE_YIN_MAX_STAGE and rolled < self.JIE_YIN_MAX_ROLLS_PER_REQUEST:
+            while rolled < self.JIE_YIN_MAX_ROLLS_PER_REQUEST:
                 zq_cost, required = self._jie_yin_stage_requirements(stage)
+                if stage >= self.JIE_YIN_MAX_STAGE and current >= required:
+                    break
                 if self.character.zq < zq_cost:
                     break
                 points = min(required - current, self.random.randint(1, 10))
@@ -56338,7 +56340,7 @@ class FakeFlashSession:
                 current += points
                 gained += points
                 rolled += 1
-                if current >= required:
+                if current >= required and stage < self.JIE_YIN_MAX_STAGE:
                     self._apply_cultivation_attribute_delta("JieYin", stage, stage + 1)
                     stage += 1
                     current = 0
@@ -56357,9 +56359,6 @@ class FakeFlashSession:
             op(CultivationRequestAction.STATUS_OR_TRAIN),
             op(CultivationRequestAction.STAGE_UP_OR_AUTO),
         ):
-            return
-        if self._cultivation_stage("结印", self.JIE_YIN_MAX_STAGE) >= self.JIE_YIN_MAX_STAGE:
-            self._send_jie_yin_state()
             return
         advanced, gained, rolled = self._jie_yin_train_with_all_essence()
         if not rolled:
