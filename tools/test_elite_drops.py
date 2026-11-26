@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import fake_flash_server as game
 from test_boss_lifecycle import combat_session
+from test_monster_rewards import kill, session
 
 CATALOG = game.GAME_DATA_CATALOG
 ELITE_KAGE = 2_000_022          # 【精英】宇智波鼬
@@ -52,6 +53,37 @@ class UltimateCardTests(unittest.TestCase):
     def test_a_permanent_ultimate_card_of_a_character_with_a_boss_has_a_source(self):
         listed = {card for cards in game.ULTIMATE_TRANSFORM_CARD_DROPS.values() for card in cards}
         self.assertTrue({1_210_208, 1_210_211, 1_210_242, 1_210_246, 1_210_252, 1_210_330, 1_210_342, 1_210_441, 1_210_442} <= listed)
+
+
+def ultimate_cards_of(drops):
+    return [drop.item_id for drop in drops if not drop.is_money and drop.item_id in game.ULTIMATE_CHARACTER_CARD_IDS]
+
+
+class OrochimaruAndWhiteZetsuTests(unittest.TestCase):
+    def test_the_ultimate_orochimaru_card_comes_from_the_four_war_orochimaru_and_not_from_the_plain_boss(self):
+        table = game.ULTIMATE_TRANSFORM_CARD_DROPS
+        self.assertEqual((table.get(2_100_101), 2_100_150 in table), ((1_210_211,), False))
+
+    def test_the_four_war_orochimaru_raises_the_first_four_hokage_when_he_notices_a_player(self):
+        rule = game.BOSS_SUMMONS[game.OROCHIMARU_BOSS_ID]
+        names = [CATALOG.get_monster_definition(template).name for template in rule.templates]
+        self.assertEqual((rule.trigger, names), ('notice', ['【BOSS】秽土转生·初代火影', '【BOSS】秽土转生·二代火影', '【BOSS】三代火影', '【BOSS】波风水门']))
+
+    def test_every_summoned_hokage_drops_a_transform_card(self):
+        self.assertTrue(all(game.ULTIMATE_TRANSFORM_CARD_DROPS.get(template) for template in game.EDO_HOKAGE_IDS))
+
+    def test_the_white_zetsu_card_pool_is_made_of_permanent_ultimate_transform_cards(self):
+        bad = [card for card in game.ULTIMATE_CHARACTER_CARD_IDS
+               if CATALOG.get_item_definition(card).time_limit or not game.FakeFlashSession._is_transform_card(card)]
+        self.assertEqual(bad, [])
+
+    def test_a_white_zetsu_leaves_one_to_three_ultimate_cards_about_one_time_in_five(self):
+        outcomes = [ultimate_cards_of(kill(session(seed), game.WHITE_ZETSU_ID)) for seed in range(400)]
+        dropped = [cards for cards in outcomes if cards]
+        self.assertEqual((55 <= len(dropped) <= 110, {len(cards) for cards in dropped}), (True, {1, 2, 3}))
+
+    def test_the_elite_white_zetsu_leaves_none(self):
+        self.assertEqual(sum(len(ultimate_cards_of(kill(session(seed), 1_000_070))) for seed in range(100)), 0)
 
 
 if __name__ == '__main__':

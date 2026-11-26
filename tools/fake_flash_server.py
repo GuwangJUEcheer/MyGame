@@ -212,6 +212,9 @@ OBITO_IDS = (OBITO_ORANGE_ID, OBITO_WHITE_ID, OBITO_SIX_PATHS_ID)
 # 仙人兜, a world boss who raises four Kage with the Edo Tensei: 三代雷影, 四代风影, 二代水影 and 二代土影 (see BOSS_SUMMONS).
 SAGE_KABUTO_ID = 2_100_160
 EDO_KAGE_IDS = (2_100_161, 2_100_162, 2_100_163, 2_100_164)
+# The 四战 大蛇丸 (秽土转生·大蛇丸) raises the first four Hokage: 初代, 二代, 三代 and 四代 (波风水门).
+OROCHIMARU_BOSS_ID = 2_100_101
+EDO_HOKAGE_IDS = (2_100_098, 2_100_099, 2_100_118, 2_100_128)
 # 九尾之乱: the event's boss is the masked man, who keeps five shields and calls a 大佛 as his life falls (see BOSS_SUMMONS).
 MASKED_MAN_ID, GREAT_BUDDHA_ID = 2_100_165, 2_100_166
 WATER_WALL_SKILL_ID = 9_466
@@ -416,6 +419,8 @@ BOSS_SUMMONS = {
         (), EDO_KAGE_IDS, (-540, -270, 270, 540), "仙人兜结印——秽土转生！三代雷影、四代风影、二代水影、二代土影从棺木中复活了！",
         trigger="notice"),
     MASKED_MAN_ID: SummonRule((0.7, 0.35), (GREAT_BUDDHA_ID,), (320,), "面具男结印——一尊大佛从地下升了起来！"),
+    OROCHIMARU_BOSS_ID: SummonRule(
+        (), EDO_HOKAGE_IDS, (-540, -270, 270, 540), "大蛇丸结印——秽土转生！初代、二代、三代、四代火影从棺木中复活了！", trigger="notice"),
 }
 # The Kage-level ninjas (雷影, 水影, 土影 and the Akatsuki pair 角都, 飞段) each drop 20 more album cards.
 KAGE_LEVEL_BOSS_IDS = (2_100_022, 2_100_023, 2_100_024, KAKUZU_BOSS_ID, 2_100_026)
@@ -780,7 +785,9 @@ MICE_BOSS_PORTAL_ID = 32_000
 ULTIMATE_TRANSFORM_CARD_DROPS = {
     2_100_113: (1_210_208, 1_210_698),   # 宇智波鼬: 终极宇智波鼬, 宇智波鼬(秽土转生)
     2_100_152: (1_210_208,),             # 宇智波鼬·晓
-    2_100_150: (1_210_211,),             # 大蛇丸
+    2_100_101: (1_210_211,),             # 秽土转生·大蛇丸 of the 四战: 终极大蛇丸
+    2_100_099: (1_210_347,),             # his summoned 二代火影 (no card of his own: the 一代目's)
+    2_100_118: (1_210_350,),             # his summoned 三代火影 (no card of his own: the 四代目's)
     2_100_137: (1_210_242,),             # 终极鸣人
     2_100_133: (1_210_433,),             # 狐忍鸣人
     2_100_134: (1_210_435,),             # 六道鸣人
@@ -806,6 +813,16 @@ ULTIMATE_TRANSFORM_CARD_DROPS = {
     2_100_146: (1_210_638,),             # 六道仙人: 大筒木因陀罗
     2_100_103: (1_210_699,),             # 迈特凯: 夜凯
 }
+# 白绝 can turn into anyone: one time in five his death leaves one to three 终极 cards of any character (never an elite's).
+WHITE_ZETSU_ID = 1_000_062
+WHITE_ZETSU_CARD_PER_10K = 2_000
+WHITE_ZETSU_CARD_COUNT_RANGE = (1, 3)
+ULTIMATE_CHARACTER_CARD_IDS = (
+    1_210_207, 1_210_208, 1_210_209, 1_210_211, 1_210_242, 1_210_243, 1_210_246, 1_210_250, 1_210_252, 1_210_303, 1_210_304,
+    1_210_305, 1_210_308, 1_210_326, 1_210_328, 1_210_330, 1_210_342, 1_210_343, 1_210_347, 1_210_350, 1_210_353, 1_210_408,
+    1_210_433, 1_210_435, 1_210_436, 1_210_439, 1_210_441, 1_210_442, 1_210_445, 1_210_493, 1_210_529, 1_210_637, 1_210_638,
+    1_210_639, 1_210_640, 1_210_641, 1_210_642, 1_210_643, 1_210_698, 1_210_699,
+)
 FRENZY_TRANSFORM_CARD_PER_10K = 2_000          # and it is dropped one time in five
 FRENZY_TRANSFORM_CARD_DROPS = {
     2_100_001: 1_210_289,  # 水木 (1 day)
@@ -48410,6 +48427,20 @@ class FakeFlashSession:
             )
 
         ultimate_cards = ULTIMATE_TRANSFORM_CARD_DROPS.get(monster.template_id, ())
+        if (
+            monster.template_id == WHITE_ZETSU_ID
+            and not elite_reward_source
+            and self.random.randrange(10_000) < WHITE_ZETSU_CARD_PER_10K
+        ):
+            ultimate_cards = tuple(self.random.sample(
+                ULTIMATE_CHARACTER_CARD_IDS, self.random.randint(*WHITE_ZETSU_CARD_COUNT_RANGE)
+            ))
+            self._spawn_monster_drop_overrides(
+                monster,
+                tuple({"itemId": card, "count": 1, "prob10000": 10_000, "bind": False} for card in ultimate_cards),
+                drop_batch_positions,
+            )
+            ultimate_cards = ()
         if ultimate_cards and not elite_reward_source:
             self._spawn_monster_drop_overrides(
                 monster,
