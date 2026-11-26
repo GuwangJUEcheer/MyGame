@@ -59558,7 +59558,11 @@ class FakeFlashSession:
             return []
         candidates = [value for _, value in sorted(type_root.items()) if isinstance(value, dict)]
         attributes: list[list[int]] = []
-        for config in candidates[: min(requested_count, len(candidates))]:
+        chosen = candidates[: min(requested_count, len(candidates))]
+        if maximum and candidates:
+            # A stage with fewer kinds than lines (120级 has three or four) repeats them, as the 超影 tables do.
+            chosen = [candidates[index % len(candidates)] for index in range(requested_count)]
+        for config in chosen:
             attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(config.get("type") or "").lower())
             if attribute is None:
                 continue

@@ -63,12 +63,17 @@ class GiftTests(unittest.TestCase):
         self.session._claim_activity_gift(gift_id)
         return {item.item_id: item for item in self.session.store.state.inventory.values() if item.slot > 0 and item.item_id in GEAR}
 
-    def test_every_piece_is_orange_with_six_top_attributes_a_full_innate_and_eleven_stars(self):
+    def test_every_piece_is_orange_with_a_full_innate_and_eleven_stars(self):
+        for item_id, item in self.claimed(1).items():
+            self.assertEqual((item.aptitude, item.born_attr_value, item.strength_level), (5, item.base_attr_value, 11), item_id)
+
+    def test_every_piece_has_six_extra_attributes_each_at_the_top_of_its_range(self):
         for item_id, item in self.claimed(1).items():
             definition = CATALOG.get_equipment_definition(item_id)
-            top = [value for _, value in self.session._generate_plus_attributes(item, definition, 6, maximum=True)]
-            self.assertEqual((item.aptitude, [value for _, value in item.plus_attributes], item.born_attr_value, item.strength_level),
-                             (5, top, item.base_attr_value, 11), item_id)
+            pool = CATALOG.get_equipment_system_config("plus")[f"stage{definition.stage}"][definition.type_name]
+            tops = [int(row["valueTo"]) for _, row in sorted(pool.items())]
+            expected = [tops[index % len(tops)] for index in range(6)]
+            self.assertEqual([value for _, value in item.plus_attributes], expected, item_id)
 
     def test_every_socket_holds_a_level_ten_gem_of_the_kind_the_piece_takes(self):
         pieces = self.claimed(1)
