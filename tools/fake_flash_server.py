@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 import eye_mastery
+import max_equipment
 import sage_mode
 
 from multiplayer_backend import (
@@ -986,6 +987,22 @@ def load_activity_gift_meso() -> dict[int, int]:
         if amount > 0:
             meso[gift_id] = amount
     return meso
+
+
+def load_activity_gift_full_gear() -> frozenset[int]:
+    """Read which 活动奖励 gifts hand out 满配装备 (the gift's "fullGear" key): every piece of equipment in them is maxed out."""
+    try:
+        payload = json.loads(ACTIVITY_GIFTS_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return frozenset()
+    full_gear: set[int] = set()
+    for raw in payload.get("gifts", []) if isinstance(payload, dict) else []:
+        try:
+            if raw.get("fullGear"):
+                full_gear.add(int(raw["id"]))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return frozenset(full_gear)
 
 
 # The unpacked desktop client substitutes every request payload byte before it
@@ -28550,6 +28567,9 @@ class FakeFlashSession:
                 if aptitude or star:
                     self._apply_gift_equipment_profile(item, aptitude, star)
                 granted.append((item, created))
+            if gift_id in load_activity_gift_full_gear():
+                for item, _created in granted:
+                    self._max_out_equipment(item)
             meso = load_activity_gift_meso().get(gift_id, 0)
             if meso:
                 self.store.state.money = min(MAX_MONEY, self.store.state.money + meso)
@@ -59518,6 +59538,8 @@ class FakeFlashSession:
         item: InventoryItem,
         definition: EquipmentDefinition,
         requested_count: int,
+        *,
+        maximum: bool = False,
     ) -> list[list[int]]:
         """Generate unique original secondary attributes for one equipment stage and type."""
         plus_root = GAME_DATA_CATALOG.get_equipment_system_config("plus")
@@ -59535,8 +59557,29 @@ class FakeFlashSession:
                 continue
             value_from = self._safe_int(config.get("valueFrom"), 1)
             value_to = max(value_from, self._safe_int(config.get("valueTo"), value_from))
-            attributes.append([int(attribute), self.random.randint(value_from, value_to)])
+            attributes.append([int(attribute), value_to if maximum else self.random.randint(value_from, value_to)])
         return attributes
+
+    def _max_out_equipment(self, item: InventoryItem) -> None:
+        """Make a piece of equipment 满配 (see max_equipment.py); anything else is left as it is."""
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+        if definition is None:
+            return
+        item.aptitude = max_equipment.ORANGE
+        item.plus_attributes = self._generate_plus_attributes(item, definition, max_equipment.EXTRA_ATTRIBUTES, maximum=True)
+        item.born_attr_value = item.base_attr_value
+        item.strength_level = max_equipment.STARS
+        item.strength_info = [True] * max_equipment.STARS
+        item.strength_value = self._equipment_strength_value(item, definition)
+        item.inlays = max_equipment.gem_rows(self._best_gem_for(definition))
+
+    @staticmethod
+    def _best_gem_for(definition: EquipmentDefinition) -> list[int] | None:
+        """The strongest level-10 gem the equipment type accepts, as an inlay row."""
+        accepted_names = str(GAME_DATA_CATALOG.get_equipment_system_config("inlay").get(definition.type_name) or "").split(";")
+        accepted_types = {int(EQUIPMENT_ATTRIBUTE_BY_NAME[name]) for name in accepted_names if name in EQUIPMENT_ATTRIBUTE_BY_NAME}
+        gems = [[stone_id, *config] for stone_id in max_equipment.GEM_IDS if (config := GAME_DATA_CATALOG.get_stone_inlay(stone_id))]
+        return max_equipment.best_gem(accepted_types, gems)
 
     def _forge_wash_plus_attributes(
         self,
