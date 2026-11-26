@@ -84,11 +84,9 @@ class EliteAndFieldBossTests(unittest.TestCase):
         money = [d for d in self.drops(RAT) if d.is_money and d.item_id == game.FIVE_KAGE_MONEY_BAG_GOLD]
         self.assertEqual(len(money), 40)
 
-    def test_an_elite_pays_extra_gold_cards_and_prizes(self):
-        drops = self.drops(1_000_075)
-        money = [d for d in drops if d.is_money and d.item_id == game.FIVE_KAGE_MONEY_BAG_GOLD]
-        kinds = len({d.item_id for d in drops if not d.is_money})
-        self.assertTrue(len(money) >= 3 and kinds >= 8, (len(money), kinds))
+    def test_an_elite_adds_only_a_five_percent_money_bag_to_what_a_plain_monster_drops(self):
+        rows = game.FakeFlashSession._zone_elite_reward_rows()
+        self.assertEqual([(row['kind'], row['prob10000']) for row in rows], [('money', 500)])
 
     def test_the_other_bosses_pay_their_yuanbao_bags(self):
         found = {t: sum(1 for d in self.drops(t) if not d.is_money and d.item_id == game.YUANBAO_BAG_ID) for t in (RAT, BLACK_ZETSU, CUB)}

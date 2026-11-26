@@ -300,10 +300,10 @@ HERO_COPY_GOLD_MULTIPLIER = 4
 HERO_COPY_BONUS_ROLL_CHANCE_PER_10K = 10_000
 # The prizes of the completion window of the numbered copies (the first arena .. 护送鸣人) are multiplied by this.
 COPY_REWARD_MULTIPLIER = 40
-# The 【精英】 monsters of the 四战 zone maps: each pays extra money bags, album cards, prizes and sometimes a 元宝袋.
+# The 【精英】 monsters of the 四战 zone maps drop like ordinary monsters, with at most a 5% chance of one money bag on top.
 ZONE_ELITE_IDS = (*range(1_000_070, 1_000_078), *range(1_000_082, 1_000_086), *range(1_000_092, 1_000_098),
                   *range(1_000_100, 1_000_102))
-ZONE_ELITE_REWARD = dict(money_bags=3, cards=2, prizes=6, yuanbao_bag_chance=3_000)
+ELITE_MONEY_BAG_PER_10K = 500
 # The ordinary monsters of the 四战 zone, the story arcs and the Tailed Beasts arc, and their elites, drop equipment of level 130 at most.
 FIELD_MONSTER_IDS = (*range(1_000_062, 1_000_070), *range(1_000_078, 1_000_082), *range(1_000_086, 1_000_092), *range(1_000_098, 1_000_100))
 LOW_DROP_LEVEL_IDS = frozenset(FIELD_MONSTER_IDS + ZONE_ELITE_IDS)
@@ -775,6 +775,37 @@ MICE_BOSS_COPY_ID = 20_001
 MICE_BOSS_PORTAL_ID = 32_000
 # A frenzied public world Boss also drops one time-limited transform card of itself.
 # Shuimu has no 1-day card; the shortest one authored for him lasts 3 days.
+# The permanent 终极 transform cards drop from the Boss of their own character, as the 四战 Kage drop theirs: 1% of the time each.
+# (Elites never drop a transform card; the timed 1/3/7-day cards, costumes and GM cards have no Boss.)
+ULTIMATE_TRANSFORM_CARD_DROPS = {
+    2_100_113: (1_210_208, 1_210_698),   # 宇智波鼬: 终极宇智波鼬, 宇智波鼬(秽土转生)
+    2_100_152: (1_210_208,),             # 宇智波鼬·晓
+    2_100_150: (1_210_211,),             # 大蛇丸
+    2_100_137: (1_210_242,),             # 终极鸣人
+    2_100_133: (1_210_433,),             # 狐忍鸣人
+    2_100_134: (1_210_435,),             # 六道鸣人
+    2_100_136: (1_210_642, 1_210_639, 1_210_640),   # 重粒子鸣人, and his son 漩涡博人 (both cards)
+    5_200_015: (1_210_243,),             # 日向雏田
+    2_100_120: (1_210_246,),             # 佐助·流浪
+    2_100_119: (1_210_328,),             # 佐助·咒印: 终极佐助天之咒印
+    2_100_110: (1_210_250,),             # 自来也
+    2_100_135: (1_210_252,),             # 宇智波斑
+    2_100_122: (1_210_436, 1_210_637),   # 终极六道斑
+    2_100_126: (1_210_408,),             # 秋道丁次
+    2_100_124: (1_210_303, 1_210_343, 1_210_493),   # 日向宁次, and 日向奈绪 of his clan
+    2_100_109: (1_210_304,),             # 小南
+    2_100_151: (1_210_308,),             # 小南·式纸
+    2_100_160: (1_210_330,),             # 仙人兜: 终极大蛇兜
+    2_100_108: (1_210_342,),             # 佩恩·天道
+    2_100_098: (1_210_347,),             # 秽土转生·初代火影
+    2_100_128: (1_210_350,),             # 波风水门: 终极四代目火影
+    2_100_148: (1_210_441,),             # 角都
+    2_100_149: (1_210_442,),             # 飞段
+    2_100_121: (1_210_529, 1_210_643),   # 宇智波止水
+    2_100_132: (1_210_445,),             # 辉夜姬
+    2_100_146: (1_210_638,),             # 六道仙人: 大筒木因陀罗
+    2_100_103: (1_210_699,),             # 迈特凯: 夜凯
+}
 FRENZY_TRANSFORM_CARD_PER_10K = 2_000          # and it is dropped one time in five
 FRENZY_TRANSFORM_CARD_DROPS = {
     2_100_001: 1_210_289,  # 水木 (1 day)
@@ -48265,7 +48296,7 @@ class FakeFlashSession:
             if item_roll is None:
                 continue
             item_id, aptitude, quantity = item_roll
-            if item_id in item_drop_ids:
+            if item_id in item_drop_ids or (elite_reward_source and self._is_transform_card(item_id)):
                 continue
             item_drop_ids.add(item_id)
             drop_x, drop_y, drop_foothold = self._next_drop_position(
@@ -48375,6 +48406,14 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(
                 monster,
                 ({"itemId": frenzy_card_id, "count": 1, "prob10000": FRENZY_TRANSFORM_CARD_PER_10K, "bind": False},),
+                drop_batch_positions,
+            )
+
+        ultimate_cards = ULTIMATE_TRANSFORM_CARD_DROPS.get(monster.template_id, ())
+        if ultimate_cards and not elite_reward_source:
+            self._spawn_monster_drop_overrides(
+                monster,
+                tuple({"itemId": card, "count": 1, "prob10000": FOUR_WAR_TRANSFORM_CARD_PER_10K, "bind": False} for card in ultimate_cards),
                 drop_batch_positions,
             )
 
@@ -48796,6 +48835,11 @@ class FakeFlashSession:
         )
 
     @staticmethod
+    def _is_transform_card(item_id: int) -> bool:
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item_id)
+        return definition is not None and definition.position == EquipmentPosition.TRANSFORM
+
+    @staticmethod
     def _is_elite_reward_source(
         monster: MonsterState | None,
         definition: MonsterDefinition | None,
@@ -48854,6 +48898,8 @@ class FakeFlashSession:
         reusable = self._monster_drop_pool_rows(monster_template_id)
         rows = authored + (reusable or ())
         definition = GAME_DATA_CATALOG.get_monster_definition(monster_template_id)
+        if definition.name.startswith("【精英】"):
+            return ()
         if definition.boss:
             if self.active_copy_id in GAME_DATA_CATALOG.visible_copy_ids():
                 return ()
@@ -48868,8 +48914,7 @@ class FakeFlashSession:
                 return rows or tuple(row for row in defaults if isinstance(row, dict))
         # Keep operator-authored activity tables exact. Named field elites also
         # retain their special spirit drops alongside these local fallback rolls.
-        if (definition.name.startswith("【精英】")
-                or (not rows and 2_200_001 <= monster_template_id <= 2_200_073)):
+        if not rows and 2_200_001 <= monster_template_id <= 2_200_073:
             rows += (
                 {"pool": "boss_forging_material", "count": 1,
                  "prob10000": config.get("eliteMaterialRatePer10000", 800),
@@ -49138,24 +49183,10 @@ class FakeFlashSession:
         ]
         return tuple(rows)
 
-    def _zone_elite_reward_rows(self) -> tuple[dict[str, Any], ...]:
-        """The extra drop of a 【精英】 monster of the 四战 zone maps."""
-        reward = ZONE_ELITE_REWARD
-        rows: list[dict[str, Any]] = [
-            {"kind": "money", "count": FIVE_KAGE_MONEY_BAG_GOLD, "prob10000": 10_000} for _ in range(reward["money_bags"])
-        ]
-        rows.append({"itemId": YUANBAO_BAG_ID, "count": 1, "prob10000": reward["yuanbao_bag_chance"], "bind": False})
-        cards = GAME_DATA_CATALOG.collection_card_candidates()
-        rows += [
-            {"itemId": item_id, "count": 1, "prob10000": 10_000, "bind": False}
-            for item_id in self.random.sample(cards, min(reward["cards"], len(cards)))
-        ]
-        pool = list(FIVE_KAGE_PRIZE_POOL)
-        self.random.shuffle(pool)
-        rows += [
-            {"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False} for item_id, count in pool[:reward["prizes"]]
-        ]
-        return tuple(rows)
+    @staticmethod
+    def _zone_elite_reward_rows() -> tuple[dict[str, Any], ...]:
+        """The one extra drop of a 【精英】 monster of the 四战 zone maps: a money bag, five times in a hundred."""
+        return ({"kind": "money", "count": FIVE_KAGE_MONEY_BAG_GOLD, "prob10000": ELITE_MONEY_BAG_PER_10K},)
 
     def _kage_bonus_rows(self) -> tuple[dict[str, Any], ...]:
         """The Kage-level ninjas' extra drop, once and outside any doubling: 20 album cards."""
@@ -49435,7 +49466,10 @@ class FakeFlashSession:
         drop_batch_positions: list[tuple[int, int]],
     ) -> None:
         """Spawn exact editor-authored replacement rows without global multipliers."""
+        is_elite = self._is_elite_reward_source(monster, GAME_DATA_CATALOG.get_monster_definition(monster.template_id))
         for row in rows:
+            if is_elite and self._is_transform_card(self._safe_int(row.get("itemId"), 0)):
+                continue
             probability = max(
                 0,
                 min(10_000, self._safe_int(row.get("prob10000"), 0)),
