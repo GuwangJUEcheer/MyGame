@@ -1,6 +1,6 @@
 """A stack of 写轮眼祝福丹 holds up to what the wire format carries.
 
-  15025002-15025010  写轮眼祝福丹（小） .. （尊）  slotMax 65535 (the item count on the wire is an unsigned 16-bit number)
+  15025002-15025010  写轮眼祝福丹（小） .. （尊）  slotMax 65535 (too big for the client: lowered to 32767 by lower_big_stacks_to_client_limit.py)
 
 Run with --apply to write the live files (a backup must already exist).
 """

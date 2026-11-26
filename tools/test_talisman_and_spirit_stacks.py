@@ -17,6 +17,9 @@ class StackTests(unittest.TestCase):
     def test_every_blessing_pill_stacks_as_far_as_the_wire_allows(self):
         self.assertEqual({game._item_stack_limit(item_id) for item_id in BLESSING_PILLS}, {game.NATIVE_ITEM_QUANTITY_MAX})
 
+    def test_no_stack_can_exceed_what_the_client_reads_as_a_positive_short(self):
+        self.assertEqual(game.NATIVE_ITEM_QUANTITY_MAX, 0x7FFF)
+
 
 if __name__ == '__main__':
     unittest.main()

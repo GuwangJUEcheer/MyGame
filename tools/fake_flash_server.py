@@ -82,10 +82,10 @@ SHINRA_TENSEI_FIXED_COOLDOWN_MS = 5_000
 # publish only a small batch per server tick so Flash/Ruffle never has to parse
 # an unbounded burst in one frame.
 DROP_PUBLICATION_BATCH_SIZE = 6
-# MainLib's ordinary ItemCodec count is an unsigned short.  Keep this limit
-# close to the protocol constants so every persistence and packet path shares
-# the same hard ceiling, even when a legacy save has a malformed count.
-NATIVE_ITEM_QUANTITY_MAX = 0xFFFF
+# The client reads an item count with readShort (signed): 32768 and up arrive negative and break
+# using or showing the stack.  Keep this limit close to the protocol constants so every persistence
+# and packet path shares the same hard ceiling, even when a legacy save has a malformed count.
+NATIVE_ITEM_QUANTITY_MAX = 0x7FFF
 STACKABLE_ITEM_MINIMUM_LIMIT = 9999
 THUNDER_FIREBALL_SKILL_ID = 9_029
 SHADOW_CLONE_SKILL_ID = 9_030

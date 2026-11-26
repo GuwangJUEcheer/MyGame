@@ -1,7 +1,7 @@
 """The ten 修炼灵符 can be used all at once, and a stack of 精魄 holds up to what the wire format carries.
 
   15012001-15012010  修炼灵符（小） .. （仙）  useAll 1, like the 精魄 and the gift packs: one action uses the whole stack
-  15022001-15022014  叛忍精魄 .. 岩甲精魄      slotMax 65535 (the item count on the wire is an unsigned 16-bit number, so a stack cannot be bigger)
+  15022001-15022014  叛忍精魄 .. 岩甲精魄      slotMax 65535 (too big for the client: lowered to 32767 by lower_big_stacks_to_client_limit.py)
 
 Run with --apply to write the live files (a backup must already exist).
 """
