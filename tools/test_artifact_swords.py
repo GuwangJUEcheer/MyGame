@@ -112,6 +112,17 @@ class SwordWarTests(unittest.TestCase):
         holder._expire_artifact_ownership()
         self.assertTrue(self.holds(holder, TRUE_KUSANAGI))
 
+    def test_the_bosses_have_no_fixed_damage_and_a_hit_of_theirs_is_no_longer_two_life(self):
+        fixed = [game.GAME_DATA_CATALOG.get_monster_definition(boss).fixed_damage for boss in range(2_200_006, 2_200_013)]
+        victim = self.sessions[1]
+        boss = game.MonsterState(object_id=9_999, template_id=SWORD_BOSS_OF[KUSANAGI], max_hp=1_000, hp=1_000)
+        victim.monsters = {boss.object_id: boss}
+        victim.character.level = 150
+        victim.character.hp = victim.character.max_hp
+        before = victim.character.hp
+        victim._apply_server_monster_damage(boss, attack_action=30, attack_skill_id=8000)
+        self.assertEqual((fixed, before - victim.character.hp > 2), ([0] * 7, True))
+
 
 class PhaseTests(unittest.TestCase):
     def test_the_war_is_open_for_one_hour_from_eight_in_the_evening(self):
