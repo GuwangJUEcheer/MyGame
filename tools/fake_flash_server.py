@@ -30502,6 +30502,15 @@ class FakeFlashSession:
             self.copy_instance_id = max(1, level_number)
         self._warp_to_map(map_id)
 
+    def _unlock_all_pve_levels(self) -> None:
+        """`@百炼解锁`: every 百炼忍传 floor opens at once, without the attribute points that clearing each floor first gives."""
+        with self.store.lock:
+            progression = self.store.state.progression
+            progression.pve_progress = max(progression.pve_progress, len(GAME_DATA_CATALOG.pve_levels()))
+            self.store.save()
+        self._send_pve_status()
+        self._send_system_chat("百炼忍传的所有关卡已解锁。")
+
     def _complete_active_pve_if_ready(self) -> None:
         if (
             not self.active_pve_level
@@ -37318,6 +37327,7 @@ class FakeFlashSession:
                 self._refresh_monster_if_due()
                 self._tick_server_monsters(now)
                 self._flush_copy1_refill()
+                self._complete_active_pve_if_ready()
             return
         self._flush_pending_tutorials()
         if self.pending_social_replay_at and now >= self.pending_social_replay_at:
@@ -37340,6 +37350,7 @@ class FakeFlashSession:
         self._refresh_monster_if_due()
         self._tick_server_monsters()
         self._flush_copy1_refill()
+        self._complete_active_pve_if_ready()
         self._tick_hero_copy(now)
         self._tick_copy_objectives(now)
         self._tick_xiulian(now)
@@ -42212,6 +42223,9 @@ class FakeFlashSession:
                 self._send_system_chat("请靠近传送门后直接点击或使用方向键进入。")
                 return True
             self._handle_change_map(f"{op(ClientOpcode.CHANGE_MAP)}:2:{portal_id}")
+            return True
+        if normalized.lower().replace(" ", "") in ("@百炼解锁", "@pve解锁", "@pveunlock"):
+            self._unlock_all_pve_levels()
             return True
         if normalized.lower() in ("@回村", "@出塔", "@home"):
             if self.character.map_id == self.TOWER_MAP_ID:
