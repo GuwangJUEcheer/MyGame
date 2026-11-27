@@ -1485,8 +1485,7 @@ def keep_thread_stacks_file(path: Path, every_seconds: float = 15.0) -> None:
     def write() -> None:
         while True:
             with path.open("w", encoding="utf-8") as handle:
-                handle.write(time.strftime("%Y-%m-%d %H:%M:%S
-"))
+                handle.write(time.strftime("%Y-%m-%d %H:%M:%S") + chr(10))
                 handle.flush()
                 faulthandler.dump_traceback(file=handle, all_threads=True)
             time.sleep(every_seconds)
