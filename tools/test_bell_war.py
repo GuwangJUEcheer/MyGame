@@ -107,7 +107,7 @@ class SessionTests(unittest.TestCase):
 
     def test_the_menu_row_ids_do_not_collide_with_the_other_menus(self):
         ids = range(game.FakeFlashSession.BELL_EXCHANGE_MENU_BASE, game.FakeFlashSession.BELL_EXCHANGE_MENU_BASE + len(game.BELL_EXCHANGE))
-        others = {game.FakeFlashSession.SIX_PATHS_MENU_BASE, *(int(a) for a in game.NpcMenuAction)}
+        others = {game.FakeFlashSession.STONE_SHOP_MENU_BASE, *(int(a) for a in game.NpcMenuAction)}
         self.assertFalse(set(ids) & others)
 
     # --- the winner --------------------------------------------------------------------------------------------------

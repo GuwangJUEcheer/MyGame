@@ -570,17 +570,20 @@ TAIL_BEAST_BOMB_FIRST_DELAY_SECONDS = (8.0, 14.0)
 TAIL_BEAST_BOMB_INTERVAL_SECONDS = (28.0, 42.0)
 TAIL_BEAST_BOMB_ENRAGED_INTERVAL_SECONDS = (16.0, 24.0)   # once the beast is below half of its life
 TAIL_BEAST_BOMB_BASE_PERCENT, TAIL_BEAST_BOMB_PERCENT_PER_TAIL = 30, 5   # of a player's maximum life: 一尾 35% .. 九尾 75%
-# 六道仙人 (NPC 82, in Konoha) lifts a piece one tier up (id + 10): a 神 piece (level 140) becomes the 超影 piece (150), that the 准六道
-# piece (160), that the 六道 piece (180). Monsters never drop equipment of level 160 and up: it is only made this way.
+# A piece is lifted one tier up (id + 10) in the forge's 快速进阶 window with 升阶灵石: a 神 piece (level 140) becomes the 超影 piece (150),
+# that the 准六道 piece (160), that the 六道 piece (180). Monsters never drop equipment of level 160 and up: it is only made this way.
+# 六道仙人 (NPC 82, in Konoha) sells the stones for gold.
 SIX_PATHS_NPC_ID = 82
-SIX_PATHS_UPGRADE_COST = ((16_000_122, 15), (16_000_019, 20))      # 升阶灵石 x15, 升阶灵珠 x20
-FINAL_UPGRADE_COST = ((16_000_122, 40), (16_000_019, 50))          # 准六道 -> 六道
-GOD_LEVEL, SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL, SIX_PATHS_LEVEL, SIX_PATHS_ID_STEP = 140, 150, 160, 180, 10
-TIER_UPGRADES = {                              # level of the piece -> (level it becomes, what it costs)
-    GOD_LEVEL: (SUPER_SHADOW_LEVEL, SIX_PATHS_UPGRADE_COST),
-    SUPER_SHADOW_LEVEL: (QUASI_SIX_PATHS_LEVEL, SIX_PATHS_UPGRADE_COST),
-    QUASI_SIX_PATHS_LEVEL: (SIX_PATHS_LEVEL, FINAL_UPGRADE_COST),
-}
+STONE_ID, DIVINE_STONE_ID = 16_000_122, 16_000_123
+STONE_SHOP = (                                  # (item, count, gold)
+    (STONE_ID, 1, 100_000),
+    (STONE_ID, 10, 1_000_000),
+    (STONE_ID, 100, 10_000_000),
+    (DIVINE_STONE_ID, 1, 300_000),
+    (DIVINE_STONE_ID, 10, 3_000_000),
+)
+FINAL_STEP_STONE_DIVISOR = 3                    # a stone fills a third of the bar when the piece is 准六道 (160): 4% instead of 13%
+SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL, SIX_PATHS_LEVEL = 150, 160, 180
 UPGRADE_ONLY_EQUIPMENT_LEVEL = QUASI_SIX_PATHS_LEVEL
 SIX_PATHS_EXTRA_ATTRIBUTE_COUNT = 10         # a 准六道 or 六道 piece carries ten extra attributes
 # Stars 12-20 (strengthening) and 21 and up (refining with 精炼锤) are rows of EquipSystem.strength; each row names the lowest
@@ -1894,7 +1897,7 @@ class NpcMenuAction(IntEnum):
     BULK_SELL_POTIONS = 42
     BULK_SELL_CARDS = 43
     CLEAR_GIFT_PACKS = 44
-    SIX_PATHS_UPGRADE = 45
+    STONE_SHOP = 45
     BELL_WAR = 46
     BELL_EXCHANGE = 47
 
@@ -2818,7 +2821,7 @@ LIANZHAN_MAX_COUNT = 1_000
 # The native wire format packs Boss HP as a signed 32-bit integer.
 INT32_MAX = 2_147_483_647
 PET_MAX_LEVEL = 120
-QUICK_STAGE_UP_STAGES = (6, 7, 8, 9, 10)  # 升阶灵石 fill one stage's bar for these stages (eight stones each): 100 .. 神 .. 超影 pieces
+QUICK_STAGE_UP_STAGES = (6, 7, 8, 9, 10, 11)  # 升阶灵石 fill one stage's bar for these stages: 100 .. 神 .. 超影 .. 准六道 pieces
 # Spendable attribute points per stat; the 5-point groups turn into at most 40 HP each, so 10M stays far below int32.
 ATTRIBUTE_POINT_LIMIT = 10_000_000
 MAX_MONEY = 1_000_000_000_000  # gold is a double on the wire, so it is not limited to int32
@@ -11973,7 +11976,7 @@ class FakeFlashSession:
         *NPC_SERVICE_MENUS[18],
         ("挑战精英副本", NpcMenuAction.ELITE_COPY),
     )
-    NPC_SERVICE_MENUS[SIX_PATHS_NPC_ID] = (("六道升阶", NpcMenuAction.SIX_PATHS_UPGRADE),)
+    NPC_SERVICE_MENUS[SIX_PATHS_NPC_ID] = (("购买升阶灵石", NpcMenuAction.STONE_SHOP),)
     NPC_SERVICE_MENUS[BELL_WAR_NPC_ID] = (("进入铃铛争夺战", NpcMenuAction.BELL_WAR), ("铃铛兑换", NpcMenuAction.BELL_EXCHANGE))
     JOB_TRANSFER_CHOICES = {
         NpcMenuAction.JOB_FIRE: (100, "火遁流"),
@@ -12681,7 +12684,6 @@ class FakeFlashSession:
         self.pending_weather_refresh_at = 0.0
         self.pending_weather_refresh_attempts = 0
         self.pending_plus_attributes: dict[int, list[list[int]]] = {}
-        self.six_paths_slots: list[int] = []     # the 超影 pieces listed in 六道仙人's menu, by row
         self.pending_special_attributes: dict[int, list[list[int]]] = {}
         self.pending_special_extra: dict[int, tuple[int, int, int]] = {}
         self.pending_mai_explosion = self._restore_pending_mai_explosion()
@@ -50897,9 +50899,20 @@ class FakeFlashSession:
                 self.store.save()
 
     def _normalize_tier_equipment(self) -> None:
-        """超影 pieces made before their stage had a base value carry 1: give them the stage's base value and durability."""
+        """超影 pieces made before their stage had a base value carry 1: give them the stage's base value and durability.
+        A worn piece above the character's level (an upgrade used to keep it worn) goes back to the bag."""
         changed = False
         with self.store.lock:
+            for item in tuple(self.store.state.inventory.values()):
+                definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+                if item.slot >= 0 or definition is None or definition.required_level <= self.character.level:
+                    continue
+                free = next((slot for slot in range(1, self.store.state.bag_capacity + 1) if slot not in self.store.state.inventory), 0)
+                if free and item.slot in {op(position) for position in CHARACTER_EQUIPPED_POSITIONS}:
+                    del self.store.state.inventory[item.slot]
+                    item.slot = free
+                    self.store.state.inventory[free] = item
+                    changed = True
             for item in self.store.state.inventory.values():
                 definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
                 if (
@@ -55461,9 +55474,9 @@ class FakeFlashSession:
             return
         if (
             active_npc.template_id == SIX_PATHS_NPC_ID
-            and self.SIX_PATHS_MENU_BASE <= raw_action < self.SIX_PATHS_MENU_BASE + self.SIX_PATHS_MENU_MAX_ROWS
+            and self.STONE_SHOP_MENU_BASE <= raw_action < self.STONE_SHOP_MENU_BASE + len(STONE_SHOP)
         ):
-            self._upgrade_to_six_paths(active_npc, raw_action - self.SIX_PATHS_MENU_BASE)
+            self._buy_stones(active_npc, raw_action - self.STONE_SHOP_MENU_BASE)
             return
         if self._is_merchant_npc(active_npc.template_id) and raw_action in (
             self.GIFTS_OPEN_ACTION, self.GIFTS_DESTROY_ASK_ACTION, self.GIFTS_DESTROY_ACTION,
@@ -55503,8 +55516,8 @@ class FakeFlashSession:
             self._send_destroy_stones_menu(active_npc)
         elif action == NpcMenuAction.CLEAR_GIFT_PACKS and self._is_merchant_npc(active_npc.template_id):
             self._send_clear_gifts_menu(active_npc)
-        elif action == NpcMenuAction.SIX_PATHS_UPGRADE and active_npc.template_id == SIX_PATHS_NPC_ID:
-            self._send_six_paths_menu(active_npc)
+        elif action == NpcMenuAction.STONE_SHOP and active_npc.template_id == SIX_PATHS_NPC_ID:
+            self._send_stone_shop_menu(active_npc)
         elif bulk_sell_kind and self._is_merchant_npc(active_npc.template_id):
             self._send_bulk_sell_menu(active_npc, bulk_sell_kind)
         elif action == NpcMenuAction.DEDUP_TRANSFORM_CARDS and self._is_merchant_npc(active_npc.template_id):
@@ -59386,6 +59399,8 @@ class FakeFlashSession:
             if material.item_id == alternative_id
             else normal_percent
         )
+        if definition.required_level >= QUASI_SIX_PATHS_LEVEL:
+            percent = max(1, percent // FINAL_STEP_STONE_DIVISOR)
         changes: list[tuple[InventoryItem, bool]] = []
         promoted = False
         with self.store.lock:
@@ -59414,7 +59429,7 @@ class FakeFlashSession:
                 item.endure = next_definition.max_endure
                 item.stageup120_percent = 0
                 item.strength_value = self._equipment_strength_value(item, next_definition)
-                if next_definition.required_level in (SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL):
+                if next_definition.required_level in (SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL, SIX_PATHS_LEVEL):
                     extra = self._tier_extra_attribute_count(item, next_definition)
                     item.plus_attributes = self._generate_plus_attributes(item, next_definition, extra)
                 promoted = True
@@ -59423,6 +59438,9 @@ class FakeFlashSession:
             self._send_equipment_slot_update(filled_bar_item)
         self._finish_forge(item, changes, True)
         self._send_equipment_slot_update(item)
+        if promoted and item.slot < 0 and self.character.level < next_definition.required_level:
+            self._send_system_chat(f"{self._item_display_name(next_definition.item_id, '装备')}需要{next_definition.required_level}级才能穿戴，已放回背包。")
+            self.handle_item_move(f"{op(ClientOpcode.ITEM_MOVE)}:0:{item.slot}:0")
         if promoted:
             old_name = self._item_display_name(definition.item_id, "装备")
             new_name = self._item_display_name(next_definition.item_id, "装备")
@@ -60641,26 +60659,7 @@ class FakeFlashSession:
         )
         self._send_npc_dialog("已处理完毕。", npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
 
-    SIX_PATHS_MENU_BASE = 7_900
-    SIX_PATHS_MENU_MAX_ROWS = 40
-
-    @staticmethod
-    def _six_paths_target(item_id: int) -> int:
-        """The piece one tier up that a 神, 超影 or 准六道 piece is changed into (0 when it is none of these)."""
-        source = GAME_DATA_CATALOG.get_equipment_definition(item_id)
-        target = GAME_DATA_CATALOG.get_equipment_definition(item_id + SIX_PATHS_ID_STEP)
-        upgrade = TIER_UPGRADES.get(source.required_level) if source is not None else None
-        if upgrade is None or target is None or target.required_level != upgrade[0]:
-            return 0
-        return target.item_id
-
-    @staticmethod
-    def _six_paths_cost(item_id: int) -> tuple[tuple[int, int], ...]:
-        """The materials that lift this piece one tier."""
-        return TIER_UPGRADES[GAME_DATA_CATALOG.get_equipment_definition(item_id).required_level][1]
-
-    def _materials_text(self, cost: tuple[tuple[int, int], ...]) -> str:
-        return "、".join(f"{self._item_display_name(item_id, '材料')}×{count}" for item_id, count in cost)
+    STONE_SHOP_MENU_BASE = 7_900
 
     @staticmethod
     def _tier_extra_attribute_count(item: InventoryItem, target: EquipmentDefinition) -> int:
@@ -60669,69 +60668,36 @@ class FakeFlashSession:
             return SIX_PATHS_EXTRA_ATTRIBUTE_COUNT
         return max(7, len(item.plus_attributes))
 
-    def _send_six_paths_menu(self, npc: NpcState, note: str = "") -> None:
-        """六道仙人 lists every 神, 超影 and 准六道 piece the player wears or carries; choosing one lifts it a tier."""
-        slots = sorted(
-            (slot for slot, item in self.store.state.inventory.items() if self._six_paths_target(item.item_id)),
-            key=lambda slot: (slot >= 0, abs(slot)),
-        )[: self.SIX_PATHS_MENU_MAX_ROWS]
-        self.six_paths_slots = slots
-        owned = "，".join(
-            f"{self._item_display_name(item_id, '材料')} {self._inventory_item_quantity(item_id)}"
-            for item_id, _ in SIX_PATHS_UPGRADE_COST
-        )
-        if not slots:
-            text = f"{note}你身上和背包里没有可以升阶的神装、超影或准六道装备。".lstrip()
-            self._send_npc_dialog(text, npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
-            return
+    def _send_stone_shop_menu(self, npc: NpcState, note: str = "") -> None:
+        """六道仙人 sells 升阶灵石 and 升阶神石 for gold; the stones are used in the forge's 快速进阶 window."""
         rows = [
-            f"{self._item_display_name(self.store.state.inventory[slot].item_id, '装备')}"
-            f"（{'身上' if slot < 0 else '背包'}）&{self.SIX_PATHS_MENU_BASE + index}"
-            for index, slot in enumerate(slots)
+            f"{self._item_display_name(item_id, '材料')}×{count}（{gold}金币）&{self.STONE_SHOP_MENU_BASE + index}"
+            for index, (item_id, count, gold) in enumerate(STONE_SHOP)
         ]
         rows.append(f"离开&{op(NpcMenuAction.LEAVE)}")
         self._send_npc_dialog(
-            f"{note}选一件装备升一阶。神装升超影、超影升准六道，每件需要{self._materials_text(SIX_PATHS_UPGRADE_COST)}；"
-            f"准六道升六道，每件需要{self._materials_text(FINAL_UPGRADE_COST)}。你现在有：{owned}。",
+            f"{note}装备升阶：右键装备选「快速进阶」，用升阶灵石填满进度。你现在有金币{self.store.state.money}，"
+            f"升阶灵石{self._inventory_item_quantity(STONE_ID)}个，升阶神石{self._inventory_item_quantity(DIVINE_STONE_ID)}个。",
             npc.template_id,
             "@".join(rows),
         )
 
-    def _upgrade_to_six_paths(self, npc: NpcState, index: int) -> None:
-        """Change the chosen 神 or 超影 piece, worn or in the bag, into the next tier's piece for the stones and beads."""
-        slots = self.six_paths_slots
-        item = self.store.state.inventory.get(slots[index]) if 0 <= index < len(slots) else None
-        target = GAME_DATA_CATALOG.get_equipment_definition(self._six_paths_target(item.item_id)) if item else None
-        if item is None or target is None:
-            self._send_six_paths_menu(npc, "这件装备已经不能升阶了。")
+    def _buy_stones(self, npc: NpcState, index: int) -> None:
+        item_id, count, gold = STONE_SHOP[index]
+        name = self._item_display_name(item_id, "材料")
+        if self.store.state.money < gold:
+            self._send_stone_shop_menu(npc, f"金币不够，{name}×{count}需要{gold}金币。")
             return
-        cost = self._six_paths_cost(item.item_id)
-        short = [
-            (item_id, count - self._inventory_item_quantity(item_id)) for item_id, count in cost
-            if self._inventory_item_quantity(item_id) < count
-        ]
-        if short:
-            lacking = "、".join(f"{self._item_display_name(item_id, '材料')}×{count}" for item_id, count in short)
-            self._send_six_paths_menu(npc, f"材料不够，还差：{lacking}。")
+        if not self._has_inventory_capacity([(item_id, count)]):
+            self._send_stone_shop_menu(npc, "背包空间不足。")
             return
-        old_name = self._item_display_name(item.item_id, "装备")
         with self.store.lock:
-            changes = [
-                change for item_id, count in cost for change in self._consume_inventory_quantity(item_id, count)
-            ]
-            item.item_id = target.item_id
-            item.base_attr_type = target.base_attr_type
-            item.base_attr_value = target.base_attr_value
-            item.max_endure = target.max_endure
-            item.endure = target.max_endure
-            item.strength_value = self._equipment_strength_value(item, target)
-            item.plus_attributes = self._generate_plus_attributes(item, target, self._tier_extra_attribute_count(item, target))
-        self._finish_forge(item, changes, True)
-        self._refresh_inventory_item(item)
-        self._send_all_stats()
-        new_name = self._item_display_name(item.item_id, "六道装备")
-        self._send_system_chat(f"六道仙人：{old_name}已经升为{new_name}。")
-        self._send_six_paths_menu(npc, f"{old_name}升为了{new_name}。")
+            self.store.state.money -= gold
+            granted = self._add_inventory_item_in_stacks(item_id, count)
+            self.store.save()
+        self._send_stats({StatType.MONEY: self.store.state.money})
+        self._send_czhuodong_inventory_changes(granted)
+        self._send_stone_shop_menu(npc, f"买到了{name}×{count}。")
 
     GIFTS_OPEN_ACTION = 7_710
     GIFTS_DESTROY_ASK_ACTION = 7_711

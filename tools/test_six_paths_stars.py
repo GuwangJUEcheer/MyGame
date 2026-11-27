@@ -182,12 +182,12 @@ class SixPathsStarsTests(unittest.TestCase):
         self.refine(twenty)
         self.assertEqual((twenty.strength_level, self.left(HAMMER)), (20, 3))
 
-    def test_a_piece_made_by_the_sage_gets_ten_extra_attributes_and_the_big_base_value(self):
+    def test_a_piece_made_in_the_forge_gets_ten_extra_attributes_and_the_big_base_value(self):
         piece = self.piece(WEAPON_SHADOW, 12)
-        self.give(STONE, 15)
-        self.give(STAGE_BEADS, 20)
-        self.session._send_six_paths_menu(NPC)
-        self.session._upgrade_to_six_paths(NPC, 0)
+        piece.stageup120_percent = 99
+        self.give(STONE, 1)
+        self.session._send_equipment_slot_update = Mock()
+        self.session._forge_stage_up_120(piece, CATALOG.get_equipment_definition(WEAPON_SHADOW), ['', '', str(next(s for s, i in self.store.state.inventory.items() if i.item_id == STONE))])
         target = CATALOG.get_equipment_definition(WEAPON_SIX)
         extras = CATALOG.get_equipment_system_config('plus')['stage11']['EquipA']
         self.assertEqual((piece.item_id, piece.base_attr_value, len(piece.plus_attributes)), (WEAPON_SIX, target.base_attr_value, 10))
