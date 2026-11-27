@@ -58837,6 +58837,11 @@ class FakeFlashSession:
             f"{old_item_id}:{level}:0:{old_item_id}:{level}"
         )
 
+    def _jade_chain_attributes(self, item: InventoryItem, definition: EquipmentDefinition) -> list[list[int]]:
+        """Every attribute line EquipSystem.plus gives a jade chain of this stage (fixed values), else the item's own additional ones."""
+        lines = self._generate_plus_attributes(item, definition, 99)
+        return lines or [[int(attribute_type), int(value)] for attribute_type, value in definition.additional_attributes]
+
     def _special_stage_up(self, slot: int) -> None:
         """Advance one jade chain through EquipSystem.special.stageup."""
         item = self.store.state.inventory.get(slot)
@@ -58877,10 +58882,7 @@ class FakeFlashSession:
                 item.base_attr_value = next_definition.base_attr_value
                 item.max_endure = next_definition.max_endure
                 item.endure = next_definition.max_endure
-                item.plus_attributes = [
-                    [int(attribute_type), int(value)]
-                    for attribute_type, value in next_definition.additional_attributes
-                ]
+                item.plus_attributes = self._jade_chain_attributes(item, next_definition)
             self.store.save()
         self._send_stats({StatType.MONEY: self.store.state.money})
         inventory_type = InventoryType.EQUIPPED if slot < 0 else InventoryType.BAG
