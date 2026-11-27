@@ -1477,8 +1477,26 @@ def patch_nya208_protocol(module: ModuleType) -> None:
     session_class._nya208_protocol_patched = True
 
 
+def keep_thread_stacks_file(path: Path, every_seconds: float = 15.0) -> None:
+    """Rewrite `path` with every thread's stack now and then, so a server that stops answering shows where each thread is stuck."""
+    import faulthandler
+    import threading
+
+    def write() -> None:
+        while True:
+            with path.open("w", encoding="utf-8") as handle:
+                handle.write(time.strftime("%Y-%m-%d %H:%M:%S
+"))
+                handle.flush()
+                faulthandler.dump_traceback(file=handle, all_threads=True)
+            time.sleep(every_seconds)
+
+    threading.Thread(target=write, name="thread-stacks", daemon=True).start()
+
+
 def main() -> None:
     preview_root = PROJECT_ROOT / "www" / PREVIEW_ROOT_NAME
+    keep_thread_stacks_file(PROJECT_ROOT / "logs" / "thread-stacks.txt")
     from patch_skill_effects_gamedata import patch_game_data
 
     patch_game_data(preview_root / "dat" / "GameData.dat")
