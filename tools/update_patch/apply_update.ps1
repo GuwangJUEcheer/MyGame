@@ -101,6 +101,16 @@ function Copy-Patch([string]$gameDir) {
     return $count, $backupDir
 }
 
+function Test-PatchAlreadyApplied([string]$gameDir) {
+    foreach ($file in Get-ChildItem -LiteralPath $filesDir -Recurse -File) {
+        $relative = $file.FullName.Substring($filesDir.Length).TrimStart('\')
+        $installed = Join-Path $gameDir $relative
+        if (-not (Test-Path -LiteralPath $installed)) { return $false }
+        if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { return $false }
+    }
+    return $true
+}
+
 Write-Host '火影世界一键端：安装更新补丁' -ForegroundColor White
 
 Write-Step '1/4 找到游戏文件夹'
@@ -110,6 +120,10 @@ if (-not $Target -or -not (Test-GameDir $Target)) {
     exit 1
 }
 Write-Ok $Target
+if (Test-PatchAlreadyApplied $Target) {
+    Write-Host "`n这份补丁已经装过了，游戏已是最新版，什么都没有改动。" -ForegroundColor Green
+    exit 0
+}
 
 Write-Step '2/4 关闭正在运行的游戏和服务器'
 Stop-GameProcesses $Target
