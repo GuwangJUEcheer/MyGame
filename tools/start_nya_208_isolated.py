@@ -1483,6 +1483,7 @@ def keep_thread_stacks_file(path: Path, every_seconds: float = 15.0) -> None:
     import threading
 
     def write() -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
         while True:
             with path.open("w", encoding="utf-8") as handle:
                 handle.write(time.strftime("%Y-%m-%d %H:%M:%S") + chr(10))
