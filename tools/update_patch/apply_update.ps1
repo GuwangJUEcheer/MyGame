@@ -30,9 +30,8 @@ function Get-RunningGameDirs {
 
 function Get-DefaultSearchRoots {
     $roots = @()
-    foreach ($folder in 'Desktop', 'Downloads', 'Documents') {
-        $roots += [Environment]::GetFolderPath($folder)
-    }
+    $roots += [Environment]::GetFolderPath('Desktop')
+    $roots += [Environment]::GetFolderPath('MyDocuments')
     $roots += Join-Path $env:USERPROFILE 'Downloads'
     foreach ($drive in Get-PSDrive -PSProvider FileSystem) {
         if ($drive.Root -ne "$env:SystemDrive\") { $roots += $drive.Root }
@@ -57,6 +56,10 @@ function Select-GameDirByDialog {
 }
 
 function Resolve-GameDir {
+    # 补丁直接解压在游戏文件夹里（或它的下一级）时，脚本所在的位置就是游戏目录。
+    foreach ($candidate in $PSScriptRoot, (Split-Path -Parent $PSScriptRoot)) {
+        if ($candidate -and (Test-GameDir $candidate)) { return $candidate }
+    }
     $running = @(Get-RunningGameDirs)
     if ($running.Count -ge 1) { return $running[0] }
 
