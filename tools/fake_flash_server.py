@@ -243,6 +243,12 @@ DUST_RELEASE_SKILL_ID = 9_405
 
 # 元宝袋: a bag on the ground that, picked up, adds yuanbao (the paid balance, cash_money) at once.
 YUANBAO_BAG_ID, YUANBAO_BAG_USE_TYPE = 15_050_001, "yuanbao_bag"
+# A public world Boss also drops one 元宝袋 that holds its level x 20 yuanbao.
+WORLD_BOSS_YUANBAO_PER_LEVEL = 20
+# ... and, every time, one of ten 写轮眼 helpers at 10% each (unbound): the nine 写轮眼祝福丹 from 小 to 尊 and the 写轮眼幸运符.
+LUCKY_CHARM_ID, BLESSING_PILL_FIRST_ID, BLESSING_PILL_TIERS = 15_025_001, 15_025_002, 9
+WORLD_BOSS_EYE_ITEM_IDS = (LUCKY_CHARM_ID, *range(BLESSING_PILL_FIRST_ID, BLESSING_PILL_FIRST_ID + BLESSING_PILL_TIERS))
+WORLD_BOSS_EYE_ITEM_COUNT = 1
 # The Kage of the arenas pay on their death (风影 on that of the 一尾 he turns into): 10 money bags, 10 元宝袋 and
 # 70-80 different prizes: the cards, 点券 cards, gift packs, spirits, beads, charms, stones and souls below.
 FIVE_KAGE_REWARD_TEMPLATES = (2_100_070, 2_100_071, 2_100_072, 2_100_074, 2_100_075,
@@ -5808,6 +5814,7 @@ class DropState:
     scheduled_event_key: str = ""
     owner_release_at: float = 0.0
     lifetime_seconds: float = 0.0
+    yuanbao_amount: int = 0  # a 元宝袋 that carries its own amount instead of the 10000 of the item
 
 
 @dataclass
@@ -48424,7 +48431,9 @@ class FakeFlashSession:
             if boss_reward_source and self._is_wild_boss(monster, definition):
                 self._spawn_monster_drop_overrides(
                     monster,
-                    self._world_boss_bonus_rows(monster, definition),
+                    self._world_boss_bonus_rows(monster, definition)
+                    + self._world_boss_yuanbao_rows(definition)
+                    + self._world_boss_eye_rows(definition),
                     drop_batch_positions,
                 )
             self._spawn_monster_drop_overrides(
@@ -49520,6 +49529,17 @@ class FakeFlashSession:
             },
         )
 
+    @staticmethod
+    def _world_boss_yuanbao_rows(definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """One 元宝袋 holding the Boss's level x 20 yuanbao."""
+        amount = definition.level * WORLD_BOSS_YUANBAO_PER_LEVEL
+        return ({"itemId": YUANBAO_BAG_ID, "count": 1, "yuanbao": amount, "prob10000": 10_000, "bind": False},)
+
+    def _world_boss_eye_rows(self, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """One 写轮眼祝福丹 or 写轮眼幸运符, certain to drop, each of the ten kinds with the same chance."""
+        item_id = self.random.choice(WORLD_BOSS_EYE_ITEM_IDS)
+        return ({"itemId": item_id, "count": WORLD_BOSS_EYE_ITEM_COUNT, "prob10000": 10_000, "bind": False},)
+
     def _world_boss_bonus_rows(
         self,
         monster: MonsterState,
@@ -49662,6 +49682,7 @@ class FakeFlashSession:
                     owner_release_at=time.monotonic()
                     + self.DATABASE_DROP_OWNER_PROTECTION_SECONDS,
                     lifetime_seconds=self.DATABASE_DROP_LIFETIME_SECONDS,
+                    yuanbao_amount=max(0, self._safe_int(row.get("yuanbao"), 0)),
                 )
             self.drops[drop.object_id] = drop
             self._send_drop(drop)
@@ -50694,7 +50715,7 @@ class FakeFlashSession:
                 )
                 return
             if definition is not None and definition.use_type == YUANBAO_BAG_USE_TYPE:
-                amount = max(1, self._safe_int(definition.parameters.get("amount"), 1)) * drop.quantity
+                amount = drop.yuanbao_amount or max(1, self._safe_int(definition.parameters.get("amount"), 1)) * drop.quantity
                 with self.store.lock:
                     self.store.state.cash_money += amount
                     self.store.save()

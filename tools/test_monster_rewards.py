@@ -69,7 +69,8 @@ def session(seed=1):
 
 def kill(result, template_id, extras=False, **kwargs):
     if not extras:  # the budget tests measure the original pools, not the guaranteed extras
-        for name in ("_world_boss_bonus_rows", "_named_boss_extra_rows", "_guaranteed_insect_rows"):
+        for name in ("_world_boss_bonus_rows", "_named_boss_extra_rows", "_guaranteed_insect_rows",
+                     "_world_boss_yuanbao_rows", "_world_boss_eye_rows"):
             setattr(result, name, lambda *args, **kwargs: ())
     definition = game.GAME_DATA_CATALOG.get_monster_definition(template_id)
     monster = game.MonsterState(template_id=template_id, max_hp=definition.max_hp, hp=0, **kwargs)

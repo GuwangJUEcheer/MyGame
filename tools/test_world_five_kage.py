@@ -144,10 +144,10 @@ class WorldFiveKageTests(unittest.TestCase):
     def test_killing_a_world_kage_drops_ten_bags_of_yuanbao(self):
         for template in (2_100_080, 2_100_083, 2_100_084, 2_100_085, WORLD_SHUKAKU):
             drops = self.drops(template)
-            self.assertEqual(sum(1 for d in drops if not d.is_money and d.item_id == BAG), 10, template)
+            self.assertEqual(sum(1 for d in drops if not d.is_money and d.item_id == BAG and not d.yuanbao_amount), 10, template)
 
     def test_world_gaara_pays_nothing_before_the_one_tail(self):
-        self.assertEqual(sum(1 for d in self.drops(2_100_081) if not d.is_money and d.item_id == BAG), 0)
+        self.assertEqual(sum(1 for d in self.drops(2_100_081) if not d.is_money and d.item_id == BAG and not d.yuanbao_amount), 0)
 
     def test_the_world_kage_pay_the_prizes_of_their_arena_version(self):
         rows = self.session._five_kage_reward_rows(2_100_085)
