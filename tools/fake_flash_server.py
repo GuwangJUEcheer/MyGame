@@ -781,6 +781,8 @@ SPIRIT_DROP_COUNT_RANGE = (1, 5)
 FIRE_TEMPLE_HIDAN_ID = 2_100_026
 MICE_BOSS_COPY_ID = 20_001
 MICE_BOSS_PORTAL_ID = 32_000
+TREASURE_CAVE_EXIT_PORTAL_ID = 32_001
+TREASURE_CAVE_EXIT_OBJECT_ID = 910_000_001
 # A frenzied public world Boss also drops one time-limited transform card of itself.
 # Shuimu has no 1-day card; the shortest one authored for him lasts 3 days.
 # The permanent 终极 transform cards drop from the Boss of their own character, as the 四战 Kage drop theirs: 1% of the time each.
@@ -15983,6 +15985,9 @@ class FakeFlashSession:
         if change_reason == 2 and requested_portal_id == str(MICE_BOSS_PORTAL_ID):
             self._enter_mice_boss_portal()
             return
+        if change_reason == 2 and requested_portal_id == str(TREASURE_CAVE_EXIT_PORTAL_ID):
+            self._leave_treasure_cave_by_exit()
+            return
         since_last_change = time.monotonic() - self.last_map_change_at
         if (
             change_reason == 2
@@ -18083,6 +18088,32 @@ class FakeFlashSession:
         portal = self.world_state.mice_boss_portal if self.world_state is not None else None
         if portal is not None and time.monotonic() < portal["expires_at"]:
             self.send_text(self._mice_boss_portal_payload(portal))
+        self._send_treasure_cave_exit()
+
+    def _send_treasure_cave_exit(self) -> None:
+        """The cave's authored exit sits at the far top of a tall map; give the cave a second exit beside the entrance."""
+        if self.active_copy_id not in TREASURE_CAVE_COPY_IDS or self.current_map is None:
+            return
+        spawn = self.current_map.spawn_portal()
+        if spawn is None:
+            return
+        x = spawn.x + 90
+        _, y, _ = self.current_map.ground_position(x, spawn.y, 0)
+        self.send_text(
+            f"{op(ServerOpcode.SPAWN_PORTAL)}:2:{TREASURE_CAVE_EXIT_OBJECT_ID}:{TREASURE_CAVE_EXIT_PORTAL_ID}:"
+            f"{self.character.map_id}:{self.active_copy_return_map_id or 100_000_000}:{x}:{y}"
+        )
+        self._treasure_cave_exit_position = (x, y)
+
+    def _leave_treasure_cave_by_exit(self) -> None:
+        position = getattr(self, "_treasure_cave_exit_position", None)
+        if self.active_copy_id not in TREASURE_CAVE_COPY_IDS or position is None:
+            return
+        if (abs(self.x - position[0]) > self.PORTAL_NEAR_MAX_DELTA_X
+                or abs(self.y - position[1]) > self.PORTAL_NEAR_MAX_DELTA_Y):
+            self._send_system_chat("请先靠近出口。")
+            return
+        self._request_leave_copy_confirmation(self._leave_active_copy)
 
     def _send_npc_spawn(self, npc: NpcState) -> None:
         """Send one NPC in NpcSpawnInfo.decode2 field order."""
