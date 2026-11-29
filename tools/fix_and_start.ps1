@@ -124,20 +124,32 @@ if ($webView2Version) {
     }
 }
 
-Write-Step '5/5 端口占用'
-$busy = @()
-foreach ($port in $serverPorts) {
-    $listener = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $listener) { continue }
-    $owner = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
-    $isOurServer = $owner -and $owner.Path -and $owner.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)
-    if ($isOurServer) { Write-Ok "端口 $port 已是本游戏服务器在用" }
-    else { $busy += "$port($($owner.ProcessName))" }
+function Get-ForeignPortOwners {
+    foreach ($port in $serverPorts) {
+        $listener = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $listener) { continue }
+        $info = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)" -ErrorAction SilentlyContinue
+        $location = ("$($info.ExecutablePath) $($info.CommandLine)").Trim()
+        if ($location.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0) { continue }
+        [pscustomobject]@{
+            Port = $port
+            ProcessId = $listener.OwningProcess
+            Name = $info.Name
+            Location = $location
+        }
+    }
 }
-if ($busy.Count -gt 0) {
-    Write-Bad "这些端口被别的程序占用：$($busy -join '、')。请关闭它们（常见：另一份游戏服务器没关、其他私服）后重试。"
+
+Write-Step '5/5 端口占用'
+$foreign = @(Get-ForeignPortOwners)
+if ($foreign.Count -eq 0) {
+    Write-Ok '端口空闲，或已是本游戏的服务器在用'
 } else {
-    Write-Ok '端口空闲'
+    foreach ($owner in $foreign) {
+        $where = if ($owner.Location) { $owner.Location } else { '（位置读不到）' }
+        Write-Host "   端口 $($owner.Port) ← $($owner.Name)（PID $($owner.ProcessId)）$where" -ForegroundColor Yellow
+    }
+    Write-Bad '这些端口被占用了，多半是上次没关掉的游戏服务器。请【重启一下电脑】，再重新双击运行一次。'
 }
 
 if ($problems.Count -gt 0) {
