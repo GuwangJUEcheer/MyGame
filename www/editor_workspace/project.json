@@ -2363,6 +2363,13 @@
               "prob10000": 600,
               "bind": true,
               "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000037,
+              "count": 99,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-orochimaru-clone-talisman-v1"
             }
           ],
           "2200055": [
@@ -3317,6 +3324,13 @@
               "prob10000": 600,
               "bind": true,
               "source": "designed-orochimaru-clone-v7"
+            },
+            {
+              "itemId": 16000037,
+              "count": 99,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-orochimaru-clone-talisman-v1"
             }
           ]
         },
