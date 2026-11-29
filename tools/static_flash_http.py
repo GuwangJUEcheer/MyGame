@@ -193,6 +193,11 @@ def player_api_account(token: str) -> dict[str, object] | None:
     return ACCOUNT_SERVICE.account_by_id(account_id)
 
 
+def simulated_recharge_enabled() -> bool:
+    """The 模拟充值 page is on unless NARUTO_SIMULATED_RECHARGE is set to 0/false/no/off."""
+    return os.environ.get("NARUTO_SIMULATED_RECHARGE", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
 def runtime_top_links(request_host: str, forwarded_proto: str = "") -> list[dict[str, object]]:
     """Build server-owned top links while allowing the public domain to change."""
     origin = runtime_origin(request_host, forwarded_proto)
@@ -201,6 +206,8 @@ def runtime_top_links(request_host: str, forwarded_proto: str = "") -> list[dict
         ("收藏", "NARUTO_FAVORITE_URL", "{origin}/nya-208-preview.html"),
         ("下载", "NARUTO_DOWNLOAD_URL", "{origin}/index.php?download=1"),
     )
+    if simulated_recharge_enabled():
+        definitions += (("充值", "NARUTO_RECHARGE_URL", "{origin}/recharge.html"),)
     links: list[dict[str, object]] = []
     for label, environment_name, fallback_template in definitions:
         template = os.environ.get(environment_name, "").strip() or fallback_template
@@ -510,6 +517,9 @@ class FlashStaticHandler(SimpleHTTPRequestHandler):
                     HTTPStatus.BAD_REQUEST,
                 )
             return
+        if route == "/api/player/simulate-recharge":
+            self._simulate_recharge()
+            return
         if admin_route == "/api/gm/action":
             if not operations_request and not self._require_gm_auth():
                 return
@@ -595,6 +605,29 @@ class FlashStaticHandler(SimpleHTTPRequestHandler):
                 {"ok": False, "error": str(exc) or "请求失败"},
                 HTTPStatus.BAD_REQUEST,
             )
+
+    def _simulate_recharge(self) -> None:
+        """Let a signed-in player credit one fixed 模拟充值 package to one of their own characters."""
+        if not simulated_recharge_enabled():
+            self._send_json({"ok": False, "error": "模拟充值未开放"}, HTTPStatus.FORBIDDEN)
+            return
+        try:
+            payload = self._read_json_body()
+            account = player_api_account(self.headers.get("X-Naruto-Player-Token", ""))
+            if account is None:
+                self._send_json({"ok": False, "error": "登录会话已过期，请重新登录"}, HTTPStatus.UNAUTHORIZED)
+                return
+            owned_ids = {int(character.get("id", 0)) for character in account.get("characters", [])}
+            character_id = int(payload.get("characterId", 0))
+            if character_id not in owned_ids:
+                self._send_json({"ok": False, "error": "角色不属于当前账号"}, HTTPStatus.FORBIDDEN)
+                return
+            from gm_admin import simulate_recharge
+
+            result = simulate_recharge(character_id, int(payload.get("yuan", 0)))
+            self._send_json({"ok": True, **result})
+        except (ImportError, AttributeError, OSError, TypeError, ValueError) as exc:
+            self._send_json({"ok": False, "error": str(exc) or "充值失败"}, HTTPStatus.BAD_REQUEST)
 
     def _require_gm_auth(self) -> bool:
         """Require the configured GM password for every administrative request."""

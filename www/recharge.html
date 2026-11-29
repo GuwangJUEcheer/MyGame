@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>模拟充值</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; min-height: 100vh; background: #14100d; color: #f1e7d6; font-family: "Microsoft YaHei", sans-serif; display: flex; justify-content: center; }
+    main { width: min(560px, 100%); padding: 24px 16px 48px; box-sizing: border-box; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    .hint { color: #b9a98f; font-size: 13px; margin: 0 0 20px; }
+    section { background: #1f1913; border: 1px solid #3a2e22; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    label { display: block; font-size: 13px; color: #b9a98f; margin: 10px 0 4px; }
+    input, select { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 6px; border: 1px solid #4a3b2b; background: #14100d; color: inherit; font-size: 15px; }
+    button { cursor: pointer; border: 0; border-radius: 8px; background: #b73a2f; color: #fff; font-size: 15px; padding: 10px 16px; }
+    button:disabled { opacity: .5; cursor: default; }
+    .login-button { width: 100%; margin-top: 14px; }
+    .packages { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .package { display: flex; flex-direction: column; gap: 4px; background: #2b2118; border: 1px solid #4a3b2b; padding: 14px 10px; }
+    .package strong { font-size: 20px; color: #ffd27a; }
+    .package span { font-size: 12px; color: #b9a98f; }
+    #message { min-height: 22px; margin-top: 12px; font-size: 14px; }
+    #message.ok { color: #8fdc8f; }
+    #message.error { color: #ff8f8f; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>模拟充值</h1>
+  <p class="hint">这是模拟充值：不会产生任何真实扣费，选一档就直接把元宝加到你自己的角色上。</p>
+
+  <section id="login-section">
+    <label for="username">账号</label>
+    <input id="username" autocomplete="username">
+    <label for="password">密码</label>
+    <input id="password" type="password" autocomplete="current-password">
+    <button class="login-button" id="login-button" type="button">登录</button>
+  </section>
+
+  <section id="recharge-section" hidden>
+    <label for="character">充值到哪个角色</label>
+    <select id="character"></select>
+    <label>选择充值档位</label>
+    <div class="packages" id="packages"></div>
+  </section>
+
+  <div id="message" role="status"></div>
+</main>
+
+<script>
+  var PACKAGES = [[6, 60], [30, 300], [68, 680], [128, 1280], [328, 3280], [648, 6480]];
+  var playerToken = "";
+
+  function byId(id) { return document.getElementById(id); }
+
+  function showMessage(text, kind) {
+    var message = byId("message");
+    message.textContent = text;
+    message.className = kind || "";
+  }
+
+  function postJson(url, body, headers) {
+    return fetch(url, {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, headers || {}),
+      body: JSON.stringify(body)
+    }).then(function (response) {
+      return response.json().then(function (data) {
+        if (!data.ok) { throw new Error(data.error || "请求失败"); }
+        return data;
+      });
+    });
+  }
+
+  function fillCharacters(characters) {
+    var select = byId("character");
+    select.textContent = "";
+    characters.forEach(function (character) {
+      var option = document.createElement("option");
+      option.value = String(character.id);
+      option.textContent = character.name || ("角色 " + character.id);
+      select.appendChild(option);
+    });
+  }
+
+  function recharge(yuan) {
+    var characterId = Number(byId("character").value);
+    var buttons = document.querySelectorAll(".package");
+    buttons.forEach(function (button) { button.disabled = true; });
+    showMessage("充值中……");
+    postJson("/api/player/simulate-recharge", { characterId: characterId, yuan: yuan }, { "X-Naruto-Player-Token": playerToken })
+      .then(function (result) {
+        showMessage("充值成功：到账 " + result.cashAdded + " 元宝，当前共有 " + result.cashMoney + " 元宝。游戏里会立刻刷新。", "ok");
+      })
+      .catch(function (error) { showMessage(error.message, "error"); })
+      .then(function () { buttons.forEach(function (button) { button.disabled = false; }); });
+  }
+
+  function buildPackages() {
+    var container = byId("packages");
+    PACKAGES.forEach(function (pair) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "package";
+      var price = document.createElement("strong");
+      price.textContent = pair[0] + " 元";
+      var gain = document.createElement("span");
+      gain.textContent = "获得 " + pair[1] + " 元宝";
+      button.appendChild(price);
+      button.appendChild(gain);
+      button.addEventListener("click", function () { recharge(pair[0]); });
+      container.appendChild(button);
+    });
+  }
+
+  function login() {
+    var button = byId("login-button");
+    button.disabled = true;
+    showMessage("登录中……");
+    postJson("/api/account/login", { username: byId("username").value, password: byId("password").value })
+      .then(function (data) {
+        var characters = (data.account && data.account.characters) || [];
+        if (!characters.length) { throw new Error("这个账号还没有角色，请先进游戏创建角色"); }
+        playerToken = data.playerApiToken;
+        fillCharacters(characters);
+        byId("login-section").hidden = true;
+        byId("recharge-section").hidden = false;
+        showMessage("");
+      })
+      .catch(function (error) { showMessage(error.message, "error"); })
+      .then(function () { button.disabled = false; });
+  }
+
+  buildPackages();
+  byId("login-button").addEventListener("click", login);
+  byId("password").addEventListener("keydown", function (event) { if (event.key === "Enter") { login(); } });
+</script>
+</body>
+</html>

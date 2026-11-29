@@ -906,6 +906,33 @@ def change_currency(payload: dict[str, Any]) -> dict[str, Any]:
     return {"characterId": character_id, "currency": currency, "value": value}
 
 
+# 模拟充值 packages: price in yuan -> 元宝 credited (1 yuan = 10 元宝).
+SIMULATED_RECHARGE_PACKAGES = {6: 60, 30: 300, 68: 680, 128: 1280, 328: 3280, 648: 6480}
+
+
+def simulate_recharge(character_id: int, yuan: int) -> dict[str, Any]:
+    """Credit one fixed 元宝 package and count it as a recharge, so 首充, 累计充值 rewards and VIP follow."""
+    if yuan not in SIMULATED_RECHARGE_PACKAGES:
+        raise ValueError("没有这个充值档位")
+    cash = SIMULATED_RECHARGE_PACKAGES[yuan]
+    limit = _currency_limit(_server(), "cash_money")
+    store, _, session = _store(character_id)
+    with store.lock:
+        cash_money = store.state.cash_money + cash
+        recharge_total = store.state.recharge_total + cash
+        if cash_money > limit or recharge_total > limit:
+            raise ValueError(f"元宝已达上限 {limit:,}，本次未充值")
+        store.state.cash_money = cash_money
+        store.state.recharge_total = recharge_total
+        body = f"模拟充值 {yuan} 元成功，到账 {cash:,} 元宝，当前共有 {cash_money:,}。"
+        _append_notification_locked(store, kind="currency", title="模拟充值", body=body)
+        store.save()
+    if session is not None:
+        _sync_player(session)
+        session._send_system_chat(body)
+    return {"characterId": character_id, "yuan": yuan, "cashAdded": cash, "cashMoney": cash_money}
+
+
 def _add_offline_item(server: Any, store: Any, item_id: int, quantity: int) -> Any:
     definition = server.GAME_DATA_CATALOG.get_item_definition(item_id)
     if definition is None:
