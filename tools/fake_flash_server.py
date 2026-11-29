@@ -561,6 +561,16 @@ TAIL_BEAST_EVENT_KEY = "monster-event:7"
 AKATSUKI_EVENT_KEY = "monster-event:13"      # 晓组织出没: a random 晓 member in a random map, several times a day
 # Events whose boss is chosen at random for each round (the same for everyone) and announced to all when the round starts.
 RANDOM_BOSS_EVENTS = {TAIL_BEAST_EVENT_KEY: "尾兽来袭", AKATSUKI_EVENT_KEY: "晓组织出没"}
+# Authored monster events whose rows are changed here: the 晓 member goes for players by himself and is not announced when
+# he appears (only his defeat is); the daily 漩涡鸣人 trial comes at these times.
+NARUTO_TRIAL_EVENT_ID, AKATSUKI_EVENT_ID = 8, 18
+MONSTER_EVENT_OVERRIDES = {
+    NARUTO_TRIAL_EVENT_ID: {"times": ((9, 0, 0), (11, 30, 0), (13, 30, 0), (18, 30, 0))},
+    AKATSUKI_EVENT_ID: {"firstAttack": 1, "beginNotice": ""},
+}
+# The 漩涡鸣人 boss now and then drops a 尾兽徽章: template id -> (item id, chance per 10000).
+NARUTO_TRIAL_BOSS_ID = 5_200_017
+TAIL_BEAST_BADGE_DROPS = {NARUTO_TRIAL_BOSS_ID: (1_410_001, 1_000)}
 TAIL_BEAST_EVENT_TEMPLATES = (
     2_100_082, 2_100_147, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_106, 2_100_145,
 )                                                      # 一尾 .. 九尾
@@ -6745,6 +6755,7 @@ class GameDataCatalog:
             if day == 0:
                 duplicate_daily_trials.add(duplicate_key)
             notice = raw_event.get("notice") if isinstance(raw_event.get("notice"), dict) else {}
+            event_overrides = MONSTER_EVENT_OVERRIDES.get(self._as_int(raw_id), {})
             events.append(
                 {
                     "id": self._as_int(raw_id),
@@ -6785,6 +6796,7 @@ class GameDataCatalog:
                     "killNotice": str(raw_event.get("text") or "").translate(
                         SIMPLIFIED_TRANSLATION
                     ),
+                    **event_overrides,
                 }
             )
         return tuple(events)
@@ -39591,7 +39603,7 @@ class FakeFlashSession:
         """Tell everyone, once per round, which boss came and where (whatever map the announcing player is on)."""
         state = self.world_state
         marker = f"announced:{event_key}"
-        if state is None or not maps or state.scheduled_rounds.get(marker) == round_key:
+        if state is None or not maps or state.scheduled_rounds.get(marker) == round_key or event_key == AKATSUKI_EVENT_KEY:
             return
         state.scheduled_rounds[marker] = round_key
         boss = GAME_DATA_CATALOG.get_monster_definition(self._random_boss_of_round(event_key, round_key, templates))
@@ -48133,7 +48145,13 @@ class FakeFlashSession:
                 )
         if monster_event is not None and self._is_random_event_boss(monster):
             kill_notice = str(monster_event.get("killNotice") or "").strip()
-            if kill_notice:
+            if monster_event.get("id") == AKATSUKI_EVENT_ID:
+                boss_name = definition.name.replace("【BOSS】", "")
+                self._broadcast_rare_event(
+                    f"玩家{self.character.name}击败了晓组织的{boss_name}",
+                    highlights=(self.character.name, boss_name),
+                )
+            elif kill_notice:
                 self._broadcast_rare_event(
                     kill_notice.replace("#name#", self.character.name).replace("#boss#", f"【{definition.name}】"),
                     highlights=(self.character.name, f"【{definition.name}】"),
@@ -48458,6 +48476,14 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(
                 monster,
                 ({"itemId": frenzy_card_id, "count": 1, "prob10000": FRENZY_TRANSFORM_CARD_PER_10K, "bind": False},),
+                drop_batch_positions,
+            )
+
+        badge_drop = TAIL_BEAST_BADGE_DROPS.get(monster.template_id)
+        if badge_drop is not None:
+            self._spawn_monster_drop_overrides(
+                monster,
+                ({"itemId": badge_drop[0], "count": 1, "prob10000": badge_drop[1], "bind": False},),
                 drop_batch_positions,
             )
 
