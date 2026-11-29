@@ -75,6 +75,13 @@ DEFAULT_SCHEDULED_MONSTER_EVENT_SECONDS = 2 * 60 * 60
 WELCOME_ANNOUNCEMENT_REPEAT_SECONDS = 5 * 60
 # Leaderboards the operator turned off: never counted, never awarded a title.
 CARD_NODES_PER_LEVEL = 100  # node ids are scanned 0..99 within one album level
+def opened_mai_count(progression: Any) -> int:
+    """The 八门 ranking counts opened acupoints (the per-point 八门:<gate>:<mai> counters), not the gate stage."""
+    return sum(
+        max(0, count) for key, count in progression.stage_progress.items() if key.startswith("八门:")
+    )
+
+
 UNRANKED_BADGE_TYPES = frozenset({"BYAKUGAN"})  # everyone who qualifies gets the badge, not only the top ten
 HIDDEN_RANKING_TYPES = frozenset({"MENGMEI_PH", "SHUAIGE_PH"})
 SHINRA_TENSEI_SKILL_ID = 4_009
@@ -26146,7 +26153,7 @@ class FakeFlashSession:
 
     def _tower_rank_rows(self) -> list[tuple[int, int, str, SinglePlayerState]]:
         rows: list[tuple[int, int, str, SinglePlayerState]] = []
-        for _, summary in self.accounts.characters():
+        for _, summary in self.accounts.ranking_characters():
             character_id = int(summary.get("id", 0))
             store, _ = self._character_store_for_id(character_id)
             if store is None:
@@ -29196,7 +29203,7 @@ class FakeFlashSession:
         if value_type in MANUAL_RANK_TYPES:
             summaries = {
                 self._safe_int(summary.get("id"), 0): summary
-                for _, summary in self.accounts.characters()
+                for _, summary in self.accounts.ranking_characters()
             }
             ranked = [
                 {
@@ -29231,7 +29238,7 @@ class FakeFlashSession:
             return
         candidates: list[dict[str, Any]] = []
         seen: set[int] = set()
-        for _, summary in self.accounts.characters():
+        for _, summary in self.accounts.ranking_characters():
             character_id = self._safe_int(summary.get("id"), 0)
             if character_id <= 0 or character_id in seen:
                 continue
@@ -29347,7 +29354,7 @@ class FakeFlashSession:
             "PVE": progression.pve_progress,
             "WU_GONG": progression.wu_gong_progress
             or sum(max(0, skill.level) for skill in state.skills.values()),
-            "JING_MAI": max(0, progression.stages.get("\u516b\u95e8", 0)),
+            "JING_MAI": opened_mai_count(progression),
             "CHENG_JIU": achievement_points,
             "CRIME": max(0, character.crime),
             "AN_QI_XIULIAN": max(0, progression.stages.get("\u624b\u91cc\u5251", 1)),
@@ -29370,7 +29377,7 @@ class FakeFlashSession:
     def _ranking_title_ids(self) -> tuple[int, ...]:
         """Return every authored top-ten badge currently earned by this character."""
         states: dict[int, SinglePlayerState] = {}
-        for _, summary in self.accounts.characters():
+        for _, summary in self.accounts.ranking_characters():
             character_id = self._safe_int(summary.get("id"), 0)
             if character_id <= 0 or character_id in states:
                 continue
@@ -29466,7 +29473,7 @@ class FakeFlashSession:
             "PVE": progression.pve_progress,
             "WU_GONG": progression.wu_gong_progress
             or sum(max(0, skill.level) for skill in self.store.state.skills.values()),
-            "JING_MAI": max(0, progression.stages.get("八门", 0)),
+            "JING_MAI": opened_mai_count(progression),
             "CHENG_JIU": achievement_points,
             "CRIME": max(0, self.character.crime),
             "AN_QI_XIULIAN": max(0, progression.stages.get("手里剑", 1)),
