@@ -1201,6 +1201,7 @@ COMMON_PROBABILITY_SKILL_IDS = frozenset(
     }
 )
 NON_UPGRADABLE_BOND_SKILL_IDS = frozenset(range(3_301, 3_307))
+UPGRADE_TO_LIMIT_FLAG = 100_000_000                  # added to a skill id in an upgrade request: raise it as far as it can go
 
 
 def _skill_requirement_rows(packed: str) -> tuple[tuple[int, int], ...]:
@@ -12265,7 +12266,7 @@ class FakeFlashSession:
     WORLD_BOSS_WORSHIP_COST = 1
     WORLD_BOSS_CHECK_INTERVAL_SECONDS = 10
     WORLD_BOSS_ACTIVE_SECONDS = 60 * 60
-    WORLD_BOSS_SCHEDULE_TIMES = tuple((hour, 0) for hour in range(0, 24, 4))
+    WORLD_BOSS_SCHEDULE_TIMES = tuple((hour, 0) for hour in (8, 12, 15, 18, 21))     # 宇智波斑 comes five times a day
     WORLD_BOSS_BGM_CHOICES = ("19", "20")
     WAVE_MEMORIAL_BOSS_SPECS = (
         (103_030_000, 2_100_002),  # Border Realm: Zabuza
@@ -12684,6 +12685,7 @@ class FakeFlashSession:
         self.pending_weather_refresh_at = 0.0
         self.pending_weather_refresh_attempts = 0
         self.pending_plus_attributes: dict[int, list[list[int]]] = {}
+        self.last_upgrade_all_notice_at = 0.0       # when the 一键升级 button last had a refusal shown
         self.pending_special_attributes: dict[int, list[list[int]]] = {}
         self.pending_special_extra: dict[int, tuple[int, int, int]] = {}
         self.pending_mai_explosion = self._restore_pending_mai_explosion()
@@ -54405,6 +54407,9 @@ class FakeFlashSession:
         except ValueError:
             return
         skill_id = self._safe_int(fields[1], 0)
+        to_limit = skill_id >= UPGRADE_TO_LIMIT_FLAG          # the 一键升级 button asks for every level the skill can reach
+        if to_limit:
+            skill_id -= UPGRADE_TO_LIMIT_FLAG
         definition = GAME_DATA_CATALOG.get_skill_definition(skill_id)
         if definition is None or not (
             skill_id < 10_000
@@ -54415,7 +54420,7 @@ class FakeFlashSession:
         if action == SkillChangeAction.LEARN:
             self._learn_skill(definition)
         elif action == SkillChangeAction.UPGRADE:
-            self._upgrade_skill(definition)
+            self._upgrade_skill(definition, to_limit=to_limit)
 
     def _send_item_cooldown(self, item_id: int, cool_type: int, seconds: int) -> None:
         """Replay the original item-specific cooldown contract."""
@@ -54602,42 +54607,51 @@ class FakeFlashSession:
             return f"需要家族贡献 {definition.required_family_contribution}。"
         return ""
 
-    def _upgrade_skill(self, definition: SkillDefinition) -> None:
-        """Raise a skill after paying coins and the mastery-adjusted essence cost."""
+    def _upgrade_skill_one_level(self, skill: SkillState, definition: SkillDefinition) -> str:
+        """Raise the skill one level for its coins and the mastery-adjusted essence; the reason it cannot, or "" when it was raised."""
+        if skill.level >= len(EXP_BY_LEVEL) - 1:
+            return "角色等级不足，暂时不能继续升级这个技能。"
+        next_level = skill.level + 1
+        if self.character.level < next_level:
+            return f"角色需要达到 {next_level} 级才能升级这个技能。"
+        money_cost, mastery_required = definition.upgrade_requirements(next_level)
+        if money_cost <= 0 or mastery_required <= 0:
+            return "这个技能不能继续升级。"
+        essence_cost = mastery_required - max(0, min(skill.master_level, mastery_required))
+        if self.character.zq < essence_cost:
+            return f"查克拉精华不足，还需要 {essence_cost}点。"
+        if self.store.state.money < money_cost:
+            return "金币不足，无法升级技能。"
+        self.store.state.money -= money_cost
+        self.character.zq -= essence_cost
+        skill.level += 1
+        skill.master_level = 0
+        return ""
+
+    def _upgrade_skill(self, definition: SkillDefinition, *, to_limit: bool = False) -> None:
+        """Raise a skill one level, or (to_limit) as many levels as its coins, essence and the character's level allow."""
         if definition.skill_id in NON_UPGRADABLE_BOND_SKILL_IDS:
             self._send_character_notice("羁绊忍术随羁绊阶段解锁，不能手动升级。")
             return
+        raised, refusal = 0, ""
         with self.store.lock:
             skill = self.store.state.skills.get(definition.skill_id)
             if skill is None:
                 self._send_system_chat("请先学习这个技能。")
                 return
-            max_level = len(EXP_BY_LEVEL) - 1
-            if skill.level >= max_level:
-                self._send_system_chat("角色等级不足，暂时不能继续升级这个技能。")
-                return
-            next_level = skill.level + 1
-            if self.character.level < next_level:
-                self._send_system_chat(f"角色需要达到 {next_level} 级才能升级这个技能。")
-                return
-            money_cost, mastery_required = definition.upgrade_requirements(next_level)
-            if money_cost <= 0 or mastery_required <= 0:
-                return
-            current_mastery = max(0, min(skill.master_level, mastery_required))
-            essence_cost = mastery_required - current_mastery
-            if self.character.zq < essence_cost:
-                self._send_system_chat(
-                    f"查克拉精华不足，还需要 {essence_cost}点。"
-                )
-                return
-            if self.store.state.money < money_cost:
-                self._send_system_chat("金币不足，无法升级技能。")
-                return
-            self.store.state.money -= money_cost
-            self.character.zq -= essence_cost
-            skill.level += 1
-            skill.master_level = 0
-            self.store.save()
+            while True:
+                refusal = self._upgrade_skill_one_level(skill, definition)
+                if refusal:
+                    break
+                raised += 1
+                if not to_limit:
+                    break
+            if raised:
+                self.store.save()
+        if refusal and not (to_limit and (raised or self._upgrade_all_notice_is_recent())):
+            self._send_system_chat(refusal)
+        if not raised:
+            return
         self._send_skill_update(skill)
         self._send_stats(
             {
@@ -54646,6 +54660,13 @@ class FakeFlashSession:
             }
         )
         self._send_all_stats()
+
+    def _upgrade_all_notice_is_recent(self) -> bool:
+        """The 一键升级 button asks once per skill; only the first refusal of a burst is shown."""
+        now = time.monotonic()
+        recent = now - self.last_upgrade_all_notice_at < 2.0
+        self.last_upgrade_all_notice_at = now
+        return recent
 
     def _consume_bag_item(self, item_id: int) -> tuple[InventoryItem | None, bool]:
         """Consume one matching positive-slot item and report whether its stack vanished."""

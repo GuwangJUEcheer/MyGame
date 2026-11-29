@@ -44,7 +44,7 @@ PROMPT = """Use case: stylized-concept
 Asset type: a single inventory equipment icon for a classic Chinese ninja fantasy RPG.
 Primary request: draw {name} ({label} tier, level {level}) as a new icon of the same kind of object as the references.
 Input images: Image 1 is a style and item-lineage reference board only: the older level 100 icon on the left and the level 120 icon on the right. Keep exactly their drawing style: simple, compact, bold clean silhouette, a thin crisp dark contour, a few broad readable colour planes, the same proportions. Do not copy the board, its background or its low resolution.
-Subject: the same object type and construction as the level 120 icon on the right, {single}. It must be one object only.
+Subject: keep the design of the level 120 icon on the right as faithfully as possible: the same shape, silhouette, construction and details, drawn in the same style. Change only its material and colours as described below. {single}. It must be one object only.
 {material}Accent: one small accent colour, {accent}, on a gem, a cord, a tassel or a trim line only; everything else stays in the metal or the pearl white. Do NOT paint the whole piece in the accent colour.
 {thin}Design: minimal and elegant. Few clean shapes, no clutter, no ornate filigree, no jewels everywhere, no busy patterns, no sparkles, no glow clouds, nothing greasy.
 Composition/framing: exactly ONE isolated object, centered, entirely visible with a narrow transparent margin, occupying 86 to 92 percent of the square canvas. It must read clearly when reduced to 34 by 34 pixels.
@@ -78,7 +78,7 @@ def main() -> None:
             manifest.append(dict(id=item_id, name=name, base_id=base_id, level=tier["level"],
                                  reference=str(reference.relative_to(ROOT)),
                                  swf=f"www/act_web_nya_208_isolated/swf/ZhuangBei/ZhuangBei_{item_id:08d}_info.swf"))
-            jobs.append(dict(id=item_id, model=MODEL, size="1024x1024", quality="high", output_format="png",
+            jobs.append(dict(id=item_id, model=MODEL, size="1024x1024", quality="medium", output_format="png",
                              background="transparent", reference=str(reference), prompt=prompt))
     (ART / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (ART / "jobs.jsonl").write_text("\n".join(json.dumps(job, ensure_ascii=False) for job in jobs) + "\n", encoding="utf-8")
