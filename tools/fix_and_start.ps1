@@ -50,9 +50,11 @@ function Install-Silently($installerPath, $arguments) {
     return $process.ExitCode
 }
 
-if (-not $CheckOnly -and -not (Test-Admin)) {
-    Write-Host '需要管理员权限来安装运行环境，正在请求提升……'
-    $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+# 只有真的要安装东西时才申请管理员权限；提升后的窗口用 -NoExit 保持打开，方便看结果。
+function Request-Elevation {
+    if (Test-Admin) { return }
+    Write-Host '需要管理员权限来安装运行环境，正在请求提升（请在弹出的窗口点“是”）……' -ForegroundColor Yellow
+    $arguments = "-NoExit -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
     Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -Verb RunAs
     exit
 }
@@ -91,6 +93,7 @@ if (Test-DotNetDesktop8) {
 } elseif ($CheckOnly) {
     Write-Bad '未安装 .NET 8 桌面运行时'
 } else {
+    Request-Elevation
     Write-Fix '正在下载并安装 .NET 8 桌面运行时（约 55MB）……'
     try {
         $installer = Save-Download 'https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe' 'windowsdesktop-runtime-8-x64.exe'
@@ -109,6 +112,7 @@ if ($webView2Version) {
 } elseif ($CheckOnly) {
     Write-Bad '未安装 WebView2 运行时'
 } else {
+    Request-Elevation
     Write-Fix '正在下载并安装 WebView2 运行时……'
     try {
         $installer = Save-Download 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' 'MicrosoftEdgeWebview2Setup.exe'
