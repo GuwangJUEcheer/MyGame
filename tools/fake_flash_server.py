@@ -12153,7 +12153,8 @@ class FakeFlashSession:
     ARENA_MONSTER_OBJECT_ID_BASE = 1_500_000_000
     ARENA_PLAYER_MONSTER_EXTENSION_MAGIC = 0x4E594131
     OUT_OF_COMBAT_SECONDS = 5.0
-    LIANZHAN_ALWAYS_COUNTS_FROM_LEVEL = 80       # even a monster below the player's level counts from this level up
+    LIANZHAN_ALL_MONSTERS_UP_TO_PLAYER_LEVEL = 100  # a player of this level or lower gets 连斩 from every monster
+    LIANZHAN_HIGH_LEVEL_MONSTER_FROM = 100          # a higher player gets it only from monsters of this level or more
     BOSS_EQUIPMENT_DROP_LIMIT = 3
     BOSS_SKILL_DROP_LIMIT = 1
     BOSS_TELEPORT_LOCK_SECONDS = 30.0
@@ -52896,8 +52897,11 @@ class FakeFlashSession:
             self._send_character_notice(f"灵药自动恢复{'、'.join(restored)}。")
 
     def _counts_for_lianzhan(self, monster_level: int) -> bool:
-        """A monster counts toward the 连斩 if it is at least the player's level, or if it is level 80 or more."""
-        return monster_level >= self.character.level or monster_level >= self.LIANZHAN_ALWAYS_COUNTS_FROM_LEVEL
+        """A player of level 100 or lower gets 连斩 from every monster; a higher player only from monsters of level 100 or more."""
+        return (
+            self.character.level <= self.LIANZHAN_ALL_MONSTERS_UP_TO_PLAYER_LEVEL
+            or monster_level >= self.LIANZHAN_HIGH_LEVEL_MONSTER_FROM
+        )
 
     def _lianzhan_config(self) -> dict[str, Any]:
         raw = GAME_DATA_CATALOG.raw_etc.get("Lianzhan")
