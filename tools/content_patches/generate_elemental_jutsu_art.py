@@ -9,6 +9,7 @@ import os
 import sys
 import urllib.request
 
+from build_effect_reference_library import references_for
 from prepare_elemental_jutsu_art import ART, EFFECTS
 
 ENDPOINT = 'https://ark.ap-southeast.bytepluses.com/api/v3/images/generations'
@@ -22,13 +23,15 @@ PROMPT = (
     'The whole background is pure solid black, never white and never grey, with nothing on it: no ground, no smoke, no text, no letters, no numbers, no frame, no grid, no watermark. '
     'No character, no person.'
 )
-# the game's own effects, as style references: element -> skill ids of pictures in refs/
-REFERENCES = {0: (1001003,), 1: (2001003,), 2: (4001003, 4001001), 3: (3001002, 3001003), 4: (2004,)}
+# the game's own effects, as style references: the biggest pictures of the element from the reference library
+# (build_effect_reference_library.py), a different skill each; the five elements in the order of EFFECTS, four jutsu each
+ELEMENT_ORDER = ('fire', 'water', 'wind', 'thunder', 'wood')
+REFERENCES_PER_JUTSU = 3
 
 
 def reference_images(element: int) -> list[str]:
-    return ['data:image/png;base64,' + base64.b64encode((ART / 'refs' / f'{skill_id}.png').read_bytes()).decode() for skill_id in REFERENCES[element]]
-
+    pictures = references_for(ELEMENT_ORDER[element], REFERENCES_PER_JUTSU)
+    return ['data:image/png;base64,' + base64.b64encode(path.read_bytes()).decode() for path in pictures]
 
 def request_image(prompt: str, api_key: str, element: int) -> bytes:
     body = {'model': MODEL, 'image': reference_images(element), 'sequential_image_generation': 'disabled', 'prompt': prompt, 'size': '2048x2048', 'response_format': 'b64_json', 'watermark': False}
@@ -52,6 +55,7 @@ def main(stems: list[str]) -> None:
 
 if __name__ == '__main__':
     main(sys.argv[1:])
+
 
 
 
