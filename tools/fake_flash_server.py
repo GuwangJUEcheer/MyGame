@@ -60036,15 +60036,9 @@ class FakeFlashSession:
         definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
         if definition is None or definition.stage not in self.SIX_PATHS_PLUS_STAGES:
             return False
-        rows = GAME_DATA_CATALOG.get_equipment_system_config("plus").get(f"stage{definition.stage}", {}).get(definition.type_name, {})
-        top_by_attribute: dict[int, int] = {}
-        for row in rows.values():
-            attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(row.get("type") or "").lower())
-            if attribute is not None:
-                top_by_attribute[int(attribute)] = max(top_by_attribute.get(int(attribute), 0), self._safe_int(row.get("valueTo"), 0))
         changed = False
-        for line in item.plus_attributes:
-            top = top_by_attribute.get(line[0]) if len(line) >= 2 else None
+        for index, line in enumerate(item.plus_attributes):
+            top = self._plus_line_maximum(definition, item, index) if len(line) >= 2 else 0
             if top and line[1] > top:
                 line[1] = top
                 changed = True
