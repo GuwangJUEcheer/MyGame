@@ -54,7 +54,7 @@ class MonsterYuanbaoAndBossBookTests(unittest.TestCase):
 
     def test_the_book_pools_keep_the_forbidden_books_apart(self):
         world, family, forbidden = game.boss_book_pools()
-        self.assertEqual((len(world), len(family), len(forbidden), set(forbidden) & (set(world) | set(family))), (18, 11, 13, set()))
+        self.assertEqual((len(world), len(family), len(forbidden), set(forbidden) & (set(world) | set(family))), (18, 11, 14, set()))
 
     def test_a_boss_rolls_world_and_family_books_at_ten_percent_and_a_forbidden_book_at_one(self):
         self.session.random.choice = Mock(side_effect=lambda books: books[0])

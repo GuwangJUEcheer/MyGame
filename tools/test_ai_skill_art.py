@@ -34,6 +34,13 @@ class AiSkillArtTests(unittest.TestCase):
         self.assertEqual((CATALOG.skill_names.get(9475), 9475 in skills_of(2_100_073), 9475 in skills_of(2_100_081),
                           (SKILL_DIR / 'Skill_000_skill_0009475_hit_0.swf').exists()), ('沙漠送葬', True, True, True))
 
+    def test_加具土命_is_a_forbidden_jutsu_with_its_book_and_both_pictures(self):
+        skill, book = CATALOG.get_skill_definition(3206), CATALOG.get_item_definition(6_000_135)
+        world, family, forbidden = game.boss_book_pools()
+        self.assertEqual((skill.book_item_id, book.section, 6_000_135 in forbidden, 6_000_135 in family,
+                          (SKILL_DIR / 'Skill_000_skill_0003206_effect.swf').exists(), (SKILL_DIR / 'Skill_000_skill_0003206_hit_0.swf').exists()),
+                         (6_000_135, 'JiNengShu', True, False, True, True))
+
     def test_the_server_keeps_its_special_rules_for_the_tailed_beast_bomb_skill_id(self):
         self.assertEqual(game.TAIL_BEAST_BOMB_SKILL, 9_435)
 
