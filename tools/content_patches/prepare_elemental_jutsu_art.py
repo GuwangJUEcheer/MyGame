@@ -11,52 +11,50 @@ ART = ROOT / "output/imagegen/elemental-jutsu"
 EFFECTS = {
     # 火遁
     "great-annihilation": (9503, "火遁·灭却火炎",
-        "a compact rolling wave of deep red-orange flame with a dark crimson core and bright yellow tips and ember sparks, the whole wave small and fully inside the picture, about 60 percent of the picture width, with wide empty background on every side"),
+        "a sweeping wall of glowing flame energy surging forward like a tidal wave, drawn smaller at about half the picture width and floating in the middle of empty black space with its whole outline visible, white-yellow hot core fading through orange to red edges, drifting sparks"),
     "fire-dragon": (9504, "火遁·龙火之术",
-        "a long fire dragon made of orange flame with a glowing yellow head and open jaws lunging forward, spiralling flame tail; about 230 pixels wide and 180 tall"),
+        "a long jet of glowing flame shooting forward whose front end forms a dragon head made only of fire and light, open jaws, trailing sparks, no scales, no solid body"),
     "phoenix-sage-fire": (9505, "火遁·凤仙火之术",
-        "a volley of seven small round fireballs fanning out in an arc with short bright trails and sparks; about 220 pixels wide and 160 tall"),
+        "a volley of seven glowing fireballs flying out in an arc, each with a white-hot core and a long comet tail of flame and sparks"),
     "fire-claw": (9506, "火遁·烈火爪",
-        "three huge curved claws of fire raking down with a hot white-yellow edge and red afterimage, flame sparks; about 200 pixels across"),
+        "three huge curved slashes of glowing flame like claw marks, white-yellow bright edges fading to deep red, sparks"),
     # 水遁
     "water-collision": (9507, "水遁·水碰波",
-        "a huge breaking blue sea wave rolling forward with white foam crest and flying spray; about 230 pixels wide and 200 tall"),
+        "a large ocean wave curling over and breaking forward from the left to the right, drawn smaller at about half the picture width and floating in the middle of empty black space with its whole outline visible, NOT a waterfall and NOT a vertical curtain, made of glowing cyan and white translucent water, bright light streaks, glowing foam crest, sparkling droplets"),
     "shark-bomb": (9508, "水遁·水鲛弹之术",
-        "a large shark made of swirling deep-blue water shooting forward with a foamy wake and an open toothy mouth; about 230 pixels wide and 170 tall"),
+        "the silhouette of a shark formed only of glowing cyan flowing water and light, rushing forward, sparkling droplets, no painted face, no teeth"),
     "water-trumpet": (9509, "水遁·水喇叭",
-        "a powerful straight jet of water blasting forward from a point with spiralling rings, white foam and droplets; about 230 pixels wide and 140 tall"),
+        "a powerful spiralling jet of glowing cyan water blasting forward from a point, bright white rings, sparkling droplets"),
     "water-burst": (9510, "水遁·爆水冲波",
-        "a small round burst of blue water exploding outward as a ring of splash and droplets, about 55 percent of the picture width, floating alone, with wide empty background on every side and no water surface or ground"),
+        "a ring-shaped burst of glowing cyan water exploding outward from the centre with radiating light streaks, thin shock rings and sparkling droplets"),
     # 风遁
     "wind-scythe": (9511, "风遁·风之镰",
-        "three large pale-green crescent wind blades slicing forward side by side with white speed lines and tiny leaves; about 220 pixels wide and 180 tall"),
+        "three large crescent blades of pale cyan-white light slicing forward, thin curved air streaks, bright cutting edges"),
     "great-breakthrough": (9512, "风遁·大突破",
-        "a thick cone of rushing white-and-pale-cyan wind blasting forward with spiralling gust streaks and flying leaves; about 230 pixels wide and 180 tall"),
+        "a huge cone of rushing wind made of pale cyan and white spiralling light streaks with a few flying leaves, bright centre"),
     "whirlwind": (9513, "风遁·旋风",
-        "a tall tornado of pale green and white wind with a bright core and flying debris-coloured streaks (no smoke); about 160 pixels wide and 230 tall"),
+        "a tall tornado made of fine glowing pale green and white particles and thin swirling light rings, bright core"),
     "wind-vortex-blade": (9514, "风遁·螺旋刃",
-        "a spinning disc of compressed cyan wind with many thin bright blades around its rim, trailing spiral streaks; about 200 pixels across"),
+        "a bright white-blue sphere of spinning wind with a ring of four huge curved light blades around it like a giant shuriken, spiral streaks"),
     # 雷遁
     "lightning-hound": (9515, "雷遁·雷兽追牙",
-        "a beast shaped from blue-white lightning bounding forward with bared fangs and forked electric arcs; about 220 pixels wide and 170 tall"),
+        "the silhouette of a leaping wolf-like beast formed only of crackling blue-white lightning arcs, bright glowing core, branching bolts, no fur, no face"),
     "snake-thunder": (9516, "雷遁·蛇雷",
-        "several long snake-shaped yellow-white lightning bolts winding forward and striking, crackling sparks; about 220 pixels wide and 180 tall"),
+        "several long winding snake-like bolts of blue-white and pale yellow lightning striking forward, crackling forks and sparks"),
     "thunder-dragon": (9517, "雷遁·雷龙",
-        "a long coiled dragon of blue lightning with glowing white eyes and open jaws, branching electric arcs around it, the whole dragon small and fully inside the picture at about 60 percent of the picture width, with wide empty background on every side"),
+        "a very large long winding dragon formed only of crackling blue-white lightning arcs, stretching across most of the picture width in a wide S-curve, a head with open jaws made of electricity at one end, absolutely no scales, no skin, no painted body, no base or ground circle"),
     "thunder-strike": (9518, "雷遁·落雷",
-        "one thick blinding lightning bolt crashing straight down with a burst of white-blue sparks and radial arcs at the impact; about 150 pixels wide and 230 tall"),
+        "one thick blinding jagged lightning bolt crashing straight down with branching forks, a burst of blue-white sparks and thin electric rings at the impact point"),
     # 木遁
     "four-pillar-prison": (9519, "木遁·四柱牢之术",
-        "four thick brown wooden pillars rising from the ground to form a square cage with green vines between them; about 200 pixels wide and 230 tall"),
+        "four tall thick pillars of bright glowing green energy with faint wood-grain light, rising from the ground arranged as a square cage, leaf-shaped sparks"),
     "flowering-world": (9520, "木遁·花树界降诞",
-        "a mass of giant twisting tree roots with pink and white blossoms bursting up and spreading in a fan; about 230 pixels wide and 210 tall"),
+        "a mass of glowing green roots and trunks of light bursting up from the ground in a fan, with big white-pink blossoms of light and falling petals"),
     "wood-spear": (9521, "木遁·木枪",
-        "several sharp wooden spears thrusting forward in a fan, each wrapped in green leaves with pale wood tips; about 230 pixels wide and 150 tall"),
+        "several long sharp spears of glowing green-gold energy thrusting forward in a fan, faint wood-grain light, leaf-shaped sparks"),
     "wood-chain": (9522, "木遁·木之锁",
-        "thick green-brown wooden vines whipping out and coiling like chains around a point with small leaves flying; about 200 pixels across"),
+        "thick glowing green vine-like roots whipping out and coiling tightly around a point like chains, leaf-shaped sparks"),
 }
-
-
 def main():
     (ART / "prompts").mkdir(parents=True, exist_ok=True)
     (ART / "originals").mkdir(exist_ok=True)
@@ -74,6 +72,11 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+
+
+
 
 
 

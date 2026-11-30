@@ -1,4 +1,4 @@
-"""Redraws the 20 elemental jutsu (9503-9522) big: the dragons and great waves 900 px, the rest 620-760 px, ten frames with a burst, a white flash and a glow.
+﻿"""Redraws the 20 elemental jutsu (9503-9522) in the look of the game's own effects (glowing additive-blend light on black, painted by Seedream with the game's effects as references), big, ten frames with a burst, a white flash and a glow.
 
 The skills, their damage, texts and owners are not touched; only each skill's picture record (frame count, anchor, timing) and its picture files.
 Run with --apply to write the live files (a backup must already exist).
@@ -18,7 +18,7 @@ from add_five_kage_skills import KageSkill, skill_record
 from patch_tsuchikage_model import fields, put, unpack
 
 LIVE = story.LIVE
-MARKER = 'elemental-jutsu-big-v1'
+MARKER = 'elemental-jutsu-glow-v1'
 
 
 def patch(raw: bytes, manifest: dict):
@@ -68,3 +68,4 @@ def main() -> None:
 
 if __name__ == '__main__':
     main()
+

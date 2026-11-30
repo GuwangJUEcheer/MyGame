@@ -158,7 +158,8 @@
     "shadow-clone-stats-v1",
     "elemental-jutsu-v1",
     "jutsu-demo-dummy-v1",
-    "elemental-jutsu-big-v1"
+    "elemental-jutsu-big-v1",
+    "elemental-jutsu-glow-v1"
   ],
   "missingFromSuppliedNya211ArtPackage": [
     "swf/ZhuangBei/ZhuangBei_01210316_info.swf",

@@ -1,4 +1,4 @@
-"""Paints one picture per new elemental jutsu with BytePlus ModelArk (Seedream 4.0): python generate_elemental_jutsu_art.py [stem ...]
+﻿"""Paints one picture per new elemental jutsu with BytePlus ModelArk (Seedream 4.0): python generate_elemental_jutsu_art.py [stem ...]
 
 Seedream cannot make transparent pictures or a 16-frame sheet, so each jutsu is ONE effect on a flat magenta background (keyed out later by
 add_elemental_jutsu.py) and the frames are animated by code. Finished pictures are skipped. The key is read from ARK_API_KEY, never written to disk.
@@ -14,16 +14,24 @@ from prepare_elemental_jutsu_art import ART, EFFECTS
 ENDPOINT = 'https://ark.ap-southeast.bytepluses.com/api/v3/images/generations'
 MODEL = 'seedream-4-0-250828'
 PROMPT = (
-    'A single game skill effect illustration for the Naruto ninjutsu {name}: {design}. '
-    'Original Naruto anime ninjutsu effect style, bold glowing cel-shaded energy, saturated colours, crisp smooth shapes, high resolution, '
-    'NOT pixel art, NOT 3D, NOT photoreal. ONE single effect centred in the picture with generous empty margin all round. '
-    'The whole background is one flat uniform bright magenta colour with no gradient, no ground, no smoke, no text, no letters, no numbers, '
-    'no frame, no grid, no watermark. No character, no person. The effect itself contains no magenta or pink.'
+    'A single game skill effect for the Naruto ninjutsu {name}: {design}. '
+    'Match the rendering style of the reference images exactly: luminous additive-blend spell VFX, glowing particles and sparkles, thin light rings and light streaks, '
+    'soft bloom, a white-hot bright core fading into the element colour, semi-transparent energy with soft edges, a limited palette for the one element. '
+    'NOT cartoon, NOT cel-shaded, NO outlines, NO painted faces or animals, NO solid realistic objects, NOT pixel art, NOT 3D render. '
+    'ONE single effect centred in the picture, fully inside the picture, at about 60 percent of the picture width, with generous empty margin all round. '
+    'The whole background is pure solid black, never white and never grey, with nothing on it: no ground, no smoke, no text, no letters, no numbers, no frame, no grid, no watermark. '
+    'No character, no person.'
 )
+# the game's own effects, as style references: element -> skill ids of pictures in refs/
+REFERENCES = {0: (1001003,), 1: (2001003,), 2: (4001003, 4001001), 3: (3001002, 3001003), 4: (2004,)}
 
 
-def request_image(prompt: str, api_key: str) -> bytes:
-    body = {'model': MODEL, 'prompt': prompt, 'size': '2048x2048', 'response_format': 'b64_json', 'watermark': False}
+def reference_images(element: int) -> list[str]:
+    return ['data:image/png;base64,' + base64.b64encode((ART / 'refs' / f'{skill_id}.png').read_bytes()).decode() for skill_id in REFERENCES[element]]
+
+
+def request_image(prompt: str, api_key: str, element: int) -> bytes:
+    body = {'model': MODEL, 'image': reference_images(element), 'sequential_image_generation': 'disabled', 'prompt': prompt, 'size': '2048x2048', 'response_format': 'b64_json', 'watermark': False}
     request = urllib.request.Request(ENDPOINT, data=json.dumps(body).encode(),
                                      headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'})
     with urllib.request.urlopen(request, timeout=300) as response:
@@ -33,14 +41,19 @@ def request_image(prompt: str, api_key: str) -> bytes:
 def main(stems: list[str]) -> None:
     api_key = os.environ['ARK_API_KEY']
     (ART / 'singles').mkdir(parents=True, exist_ok=True)
-    for stem, (_, name, design) in EFFECTS.items():
+    for index, (stem, (_, name, design)) in enumerate(EFFECTS.items()):
         target = ART / 'singles' / f'{stem}.png'
         if (stems and stem not in stems) or target.exists():
             continue
         prompt = PROMPT.format(name=name, design=design.split('; about')[0])
-        target.write_bytes(request_image(prompt, api_key))
+        target.write_bytes(request_image(prompt, api_key, index // 4))
         print('Generated', target.name, flush=True)
 
 
 if __name__ == '__main__':
     main(sys.argv[1:])
+
+
+
+
+

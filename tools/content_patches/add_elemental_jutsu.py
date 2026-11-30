@@ -1,6 +1,6 @@
-"""20 new elemental jutsu (9483-9502) for bosses: four each of 火遁, 水遁, 风遁, 雷遁 and 木遁.
+﻿"""20 new elemental jutsu (9483-9502) for bosses: four each of 火遁, 水遁, 风遁, 雷遁 and 木遁.
 
-Each is one picture painted by Seedream (generate_elemental_jutsu_art.py) on a flat magenta background. Here the magenta is keyed out and 12
+Each is one picture painted by Seedream (generate_elemental_jutsu_art.py) on a flat magenta background. Here the black is keyed out and 12
 frames are animated from it (it grows, holds with a slight pulse, fades). The skill's effect on the player is a debuff, as for the other boss skills.
 
 Run with --apply to write the live files (a backup must already exist).
@@ -33,6 +33,8 @@ SIZE_OF = {
     'great-breakthrough': LARGE, 'lightning-hound': LARGE, 'snake-thunder': LARGE, 'water-trumpet': LARGE, 'wood-spear': LARGE,
 }
 FEET_MARGIN = 8
+# pictures the model painted right up to a straight edge: their edges thin out instead of ending in a cut line
+FEATHERED = {'great-annihilation': 0.22, 'water-collision': 0.2}
 # ten frames: it gathers, bursts out past full size with a white flash, holds swelling a little, then thins out
 SCALES = (0.3, 0.6, 0.95, 1.12, 1.06, 1.0, 1.03, 1.0, 0.94, 0.8)
 ALPHAS = (0.75, 1, 1, 1, 1, 1, 1, 0.9, 0.55, 0.2)
@@ -110,24 +112,31 @@ OWNERS = {
 }
 
 
-def key_out_magenta(picture: Image.Image) -> Image.Image:
-    """The flat magenta background becomes transparent (soft edge), and its colour is taken back out of the edge pixels."""
+def key_out_black(picture: Image.Image) -> Image.Image:
+    """A glowing effect on pure black: the brightest channel of a pixel is its opacity and the colour is that pixel's light, as an additive glow."""
     rgb = np.asarray(picture.convert('RGB'), dtype=np.float32)
-    border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
-    background = np.median(border, axis=0)
-    distance = np.linalg.norm(rgb - background, axis=2)
-    alpha = np.clip((distance - 45) / 55, 0, 1)
-    covered = np.maximum(alpha, 1e-3)[..., None]
-    cleaned = np.clip((rgb - background * (1 - alpha[..., None])) / covered, 0, 255)
-    out = np.dstack([cleaned, alpha * 255]).astype(np.uint8)
-    return Image.fromarray(out, 'RGBA')
-
+    brightness = rgb.max(axis=2)
+    alpha = np.clip((brightness - 10) / 150, 0, 1) ** 0.8
+    colour = np.clip(rgb / np.maximum(brightness, 1)[..., None] * 255, 0, 255)
+    return Image.fromarray(np.dstack([colour, alpha * 255]).astype(np.uint8), 'RGBA')
 
 def trimmed(picture: Image.Image, longest: int) -> Image.Image:
     box = picture.getchannel('A').point(lambda value: 255 if value > 24 else 0).getbbox()
     cropped = picture.crop(box)
     cropped.thumbnail((longest, longest), Image.Resampling.LANCZOS)
     return cropped
+
+
+def feathered(piece: Image.Image, share: float) -> Image.Image:
+    """The piece with its four edges fading smoothly to nothing over this share of its size."""
+    alpha = np.asarray(piece.getchannel('A'), dtype=np.float32)
+    height, width = alpha.shape
+    ramp_x = np.clip(np.minimum(np.arange(width), np.arange(width)[::-1]) / (width * share), 0, 1)
+    ramp_y = np.clip(np.minimum(np.arange(height), np.arange(height)[::-1]) / (height * share), 0, 1)
+    fade = np.minimum(ramp_y[:, None], ramp_x[None, :]) ** 1.5
+    result = piece.copy()
+    result.putalpha(Image.fromarray((alpha * fade).astype(np.uint8), 'L'))
+    return result
 
 
 def lit(piece: Image.Image, glow: float, flash: float) -> Image.Image:
@@ -147,7 +156,9 @@ def lit(piece: Image.Image, glow: float, flash: float) -> Image.Image:
 def frames_of(jutsu: Jutsu) -> tuple[list[Image.Image], tuple[int, int]]:
     longest = SIZE_OF.get(jutsu.stem, MEDIUM)
     side = round(longest * 1.25)
-    base = trimmed(key_out_magenta(Image.open(ART / 'singles' / f'{jutsu.stem}.png')), longest)
+    base = trimmed(key_out_black(Image.open(ART / 'singles' / f'{jutsu.stem}.png')), longest)
+    if jutsu.stem in FEATHERED:
+        base = feathered(base, FEATHERED[jutsu.stem])
     frames = []
     for scale, opacity, flash, glow in zip(SCALES, ALPHAS, FLASH, GLOW):
         size = (max(1, round(base.width * scale)), max(1, round(base.height * scale)))
@@ -226,3 +237,5 @@ def main() -> None:
 
 if __name__ == '__main__':
     main()
+
+
