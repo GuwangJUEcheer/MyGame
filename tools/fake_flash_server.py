@@ -326,7 +326,19 @@ LOW_DROP_LEVEL_IDS = frozenset(FIELD_MONSTER_IDS + ZONE_ELITE_IDS)
 LOW_DROP_LEVEL = 130
 FIVE_KAGE_CARD_KINDS = 25
 # template -> (item, count, chance per 10000) every kill rolls; a 四战 boss drops each transform card 1% of the time
+# Transform cards whose character model (swf/Char/Char_<face>.swf) is not in the package yet: until the models are made they are not dropped, sold, exchanged or kept.
+MODELLESS_TRANSFORM_CARD_IDS = frozenset({
+    1_210_319, 1_210_320,                      # 可爱萝莉（7天普通 / 7天特殊）
+    1_210_332, 1_210_333, 1_210_334,           # 鼠状元变身卡（普通 / 试用 / 特别）
+    1_210_637, 1_210_638, 1_210_639, 1_210_640, 1_210_643,   # 六道斑, 大筒木因陀罗, 漩涡博人, 漩涡博人(青年), 宇智波止水 (终极)
+    1_210_697, 1_210_698, 1_210_699,           # 六道带土, 宇智波鼬(秽土转生), 夜凯
+})
 FOUR_WAR_TRANSFORM_CARD_PER_10K = 100
+CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
+BOSS_RANDOM_DROPS = {                                      # template -> ((item, count, per 10,000), ...), rolled on every kill
+    2_100_113: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬
+    2_100_152: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬·晓
+}
 FIVE_KAGE_THEMED_PRIZES = {
     2_100_070: ((11_010_101, 1, 10_000), (16_000_156, 1, 10_000), (1_210_354, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (11_010_099, 1, 10_000), (1_210_353, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
     2_100_071: ((1_210_465, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_464, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (15_029_001, 5, 10_000), (1_210_439, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
@@ -350,6 +362,10 @@ FIVE_KAGE_THEMED_PRIZES = {
         (12_100_023, 1, 10_000), (12_100_074, 1, 10_000), (12_100_054, 1, 10_000), (1_410_011, 1, 10_000), (13_200_009, 5, 10_000),
         (8_000_129, 1, 10_000), (1_210_697, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
+}
+FIVE_KAGE_THEMED_PRIZES = {
+    boss: tuple(row for row in rows if row[0] not in MODELLESS_TRANSFORM_CARD_IDS)
+    for boss, rows in FIVE_KAGE_THEMED_PRIZES.items()
 }
 # the shared pool the rest of the 70-80 kinds is drawn from: (item, count)
 FIVE_KAGE_PRIZE_POOL = (
@@ -841,6 +857,12 @@ ULTIMATE_TRANSFORM_CARD_DROPS = {
     2_100_146: (1_210_638,),             # 六道仙人: 大筒木因陀罗
     2_100_103: (1_210_699,),             # 迈特凯: 夜凯
 }
+ULTIMATE_TRANSFORM_CARD_DROPS = {
+    boss: cards for boss, cards in (
+        (boss, tuple(card for card in cards if card not in MODELLESS_TRANSFORM_CARD_IDS))
+        for boss, cards in ULTIMATE_TRANSFORM_CARD_DROPS.items()
+    ) if cards
+}
 # 白绝 can turn into anyone: one time in five his death leaves one to three 终极 cards of any character (never an elite's).
 WHITE_ZETSU_ID = 1_000_062
 WHITE_ZETSU_CARD_PER_10K = 2_000
@@ -851,6 +873,7 @@ ULTIMATE_CHARACTER_CARD_IDS = (
     1_210_433, 1_210_435, 1_210_436, 1_210_439, 1_210_441, 1_210_442, 1_210_445, 1_210_493, 1_210_529, 1_210_637, 1_210_638,
     1_210_639, 1_210_640, 1_210_641, 1_210_642, 1_210_643, 1_210_698, 1_210_699,
 )
+ULTIMATE_CHARACTER_CARD_IDS = tuple(card for card in ULTIMATE_CHARACTER_CARD_IDS if card not in MODELLESS_TRANSFORM_CARD_IDS)
 FRENZY_TRANSFORM_CARD_PER_10K = 2_000          # and it is dropped one time in five
 FRENZY_TRANSFORM_CARD_DROPS = {
     2_100_001: 1_210_289,  # 水木 (1 day)
@@ -7478,6 +7501,7 @@ class GameDataCatalog:
                 if (
                     definition is not None
                     and definition.position == EquipmentPosition.TRANSFORM
+                    and item_id not in MODELLESS_TRANSFORM_CARD_IDS
                 ):
                     card_ids.append(item_id)
             self._transform_card_ids_cache = tuple(sorted(set(card_ids)))
@@ -9570,7 +9594,10 @@ class GameDataCatalog:
                     node = self.get_card_node(level, int(node_id))
                     if node is not None:
                         for item in node.items:
-                            if self.get_item_definition(item.item_id) is not None:
+                            if (
+                                self.get_item_definition(item.item_id) is not None
+                                and item.item_id not in MODELLESS_TRANSFORM_CARD_IDS
+                            ):
                                 sources.setdefault(item.monster_id, set()).add(item.item_id)
             self._collection_card_sources = {
                 source: tuple(sorted(items)) for source, items in sources.items()
@@ -12477,6 +12504,7 @@ class FakeFlashSession:
         self._normalize_tier_equipment()
         self._normalize_top_quality_plus_attributes()
         self._retire_myth_equipment()
+        self._retire_modelless_transform_cards()
         self._cap_six_paths_plus_attributes()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
@@ -15775,6 +15803,7 @@ class FakeFlashSession:
         self._normalize_tier_equipment()
         self._normalize_top_quality_plus_attributes()
         self._retire_myth_equipment()
+        self._retire_modelless_transform_cards()
         self._cap_six_paths_plus_attributes()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
@@ -27871,7 +27900,8 @@ class FakeFlashSession:
             multiplier = max(0.0, float(override.get("priceMultiplier", 1.0)))
         except (TypeError, ValueError):
             multiplier = 1.0
-        return {"item_ids": list(dict.fromkeys(item_ids)), "prices": prices, "multiplier": multiplier}
+        item_ids = [item_id for item_id in dict.fromkeys(item_ids) if item_id not in MODELLESS_TRANSFORM_CARD_IDS]
+        return {"item_ids": item_ids, "prices": prices, "multiplier": multiplier}
 
     def _cash_shop_price(self, item_id: int, category_id: int | None = None) -> int:
         definition = GAME_DATA_CATALOG.get_item_definition(item_id)
@@ -48531,6 +48561,12 @@ class FakeFlashSession:
             )
             if boss_reward_source or self._is_hero_copy_boss(monster, definition):
                 self._spawn_monster_drop_overrides(monster, self._boss_skill_book_rows(), drop_batch_positions)
+            self._spawn_monster_drop_overrides(
+                monster,
+                tuple({"itemId": item_id, "count": count, "prob10000": chance, "bind": False}
+                      for item_id, count, chance in BOSS_RANDOM_DROPS.get(monster.template_id, ())),
+                drop_batch_positions,
+            )
         if monster.summoned_by_boss_reel:
             self._spawn_monster_drop_overrides(
                 monster, self._boss_reel_card_rows(), drop_batch_positions,
@@ -50615,6 +50651,9 @@ class FakeFlashSession:
 
     def _send_drop(self, drop: DropState) -> None:
         """Create a map drop in ItemDropInfo.decode2's exact field order."""
+        if not drop.is_money and drop.item_id in MODELLESS_TRANSFORM_CARD_IDS:
+            self.drops.pop(drop.object_id, None)
+            return
         if (
             not drop.is_money
             and GAME_DATA_CATALOG.is_equipment_item(drop.item_id)
@@ -53551,6 +53590,8 @@ class FakeFlashSession:
             return None
         consume_count = max(1, int(consume_count))
         rewards = self._authored_gift_reward_rows(definition)
+        if kind != "libao_select":
+            rewards = [reward for reward in rewards if reward["item_id"] not in MODELLESS_TRANSFORM_CARD_IDS]
         for reward in rewards:
             reward["announcement_probability_ppm"] = (
                 self._gift_reward_probability_ppm(reward, rewards)
@@ -53578,6 +53619,9 @@ class FakeFlashSession:
                 self._send_character_notice(
                     "\u8bf7\u5148\u5728\u81ea\u9009\u793c\u5305\u4e2d\u9009\u62e9\u4e00\u4ef6\u5956\u52b1\u3002"
                 )
+                return 0
+            if rewards[selected_index]["item_id"] in MODELLESS_TRANSFORM_CARD_IDS:
+                self._send_character_notice("这件奖励暂时不能领取，请选择别的。")
                 return 0
             rewards = [rewards[selected_index]]
             # A manually selected reward has no random rarity, even when the
@@ -59774,6 +59818,17 @@ class FakeFlashSession:
     MYTH_STONE_IDS = range(16_000_184, 16_000_190)
     SIX_PATHS_PLUS_STAGES = (11, 12)
 
+    def _retire_modelless_transform_cards(self) -> None:
+        """Take the transform cards that have no model yet out of the bag, the warehouse and the worn slot."""
+        changed = False
+        with self.store.lock:
+            for container in (self.store.state.inventory, self.store.state.storage):
+                for slot in [slot for slot, item in container.items() if item.item_id in MODELLESS_TRANSFORM_CARD_IDS]:
+                    del container[slot]
+                    changed = True
+            if changed:
+                self.store.save()
+
     def _retire_myth_equipment(self) -> None:
         """神话 forging is gone: wipe what it left on equipment and take its stones out of the bag and warehouse."""
         changed = False
@@ -59991,6 +60046,24 @@ class FakeFlashSession:
             item.special_level, item.special_effect_type, item.afterimage_flag = extra
             self._finish_forge(item, [], True)
 
+    def _plus_line_maximum(self, definition: EquipmentDefinition, item: InventoryItem, line_index: int) -> int:
+        """The top of the range the line rolled in: its own row of the stage table (a 准六道 or 六道 piece has several rows of one
+        attribute, each with its own range), or the highest row of that attribute when the line has no row of its own."""
+        stage_root = GAME_DATA_CATALOG.get_equipment_system_config("plus").get(f"stage{definition.stage}")
+        type_root = stage_root.get(definition.type_name) if isinstance(stage_root, dict) else None
+        if not isinstance(type_root, dict):
+            return 0
+        rows = [row for _, row in sorted(type_root.items()) if isinstance(row, dict)]
+        attribute_type = item.plus_attributes[line_index][0]
+
+        def attribute_of(row: dict[str, Any]) -> int | None:
+            attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(row.get("type") or "").lower())
+            return None if attribute is None else int(attribute)
+
+        if line_index < len(rows) and attribute_of(rows[line_index]) == attribute_type:
+            return self._safe_int(rows[line_index].get("valueTo"), 0)
+        return max((self._safe_int(row.get("valueTo"), 0) for row in rows if attribute_of(row) == attribute_type), default=0)
+
     def _forge_full_plus_attribute(
         self,
         item: InventoryItem,
@@ -60004,18 +60077,7 @@ class FakeFlashSession:
         plus_root = GAME_DATA_CATALOG.get_equipment_system_config("plus")
         full_config = plus_root.get("fullone") if isinstance(plus_root.get("fullone"), dict) else {}
         config = {"needItemId": full_config.get("needItemId"), "needItemCnt": 1}
-        stage_root = plus_root.get(f"stage{definition.stage}")
-        type_root = stage_root.get(definition.type_name) if isinstance(stage_root, dict) else {}
-        attribute_type = item.plus_attributes[attribute_index][0]
-        maximum = item.plus_attributes[attribute_index][1]
-        if isinstance(type_root, dict):
-            for candidate in type_root.values():
-                if not isinstance(candidate, dict):
-                    continue
-                candidate_type = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(candidate.get("type") or "").lower())
-                if candidate_type is not None and int(candidate_type) == attribute_type:
-                    maximum = max(maximum, self._safe_int(candidate.get("valueTo"), maximum))
-                    break
+        maximum = max(item.plus_attributes[attribute_index][1], self._plus_line_maximum(definition, item, attribute_index))
         with self.store.lock:
             paid = self._consume_forge_cost(config)
             if paid is None:
@@ -60268,7 +60330,7 @@ class FakeFlashSession:
             for raw_item_id in item_ids:
                 item_id = self._safe_int(raw_item_id, 0)
                 definition = GAME_DATA_CATALOG.get_item_definition(item_id)
-                if definition is None:
+                if definition is None or item_id in MODELLESS_TRANSFORM_CARD_IDS:
                     continue
                 captured = self._captured_merchant_item(config, item_id)
                 price = self._merchant_price(item_id, config)
