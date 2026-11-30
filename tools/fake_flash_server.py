@@ -352,6 +352,7 @@ KAGE_KILL_CRIME_TEMPLATES = frozenset({
 # suck_mp: it drains a share of the target's chakra and holds it still (stunned) for the skill's duration.
 WOOD_GOLEM_SKILL_ID, WOOD_GOLEM_ID, WOOD_GOLEM_LIMIT = 9_477, 2_100_172, 1
 WOOD_GOLEM_OFFSETS = (-340, 340)
+SUMMON_EDGE_MARGIN = 80      # a summoned body stands this far in from the end of a platform
 # 【四战】鸣人影分身 casts 影分身之术 (9482): four copies of himself (2100173, his numbers and picture, without the skill) stand beside him
 # until they fall.
 SHADOW_CLONE_SKILL_ID, SHADOW_CLONE_BODY_ID = 9_482, 2_100_173
@@ -39005,7 +39006,7 @@ class FakeFlashSession:
                 participant.send_original_packet(ServerOpcode.MOVE_MONSTER, bytes(body))
         monster.attack_animation_until = current + attack.attack_after_ms / 1_000
         if attack.skill_id == WOOD_GOLEM_SKILL_ID:
-            self._raise_wood_golem(monster)
+            self._raise_wood_golem(monster, target)
             return
         if attack.skill_id == SHADOW_CLONE_SKILL_ID:
             self._raise_shadow_clones(monster)
@@ -39017,12 +39018,12 @@ class FakeFlashSession:
             attack_skill_level=attack.skill_level,
         )
 
-    def _raise_wood_golem(self, caster: MonsterState) -> None:
-        """木遁·木人之术: a 木人 rises beside the caster, unless two already stand."""
+    def _raise_wood_golem(self, caster: MonsterState, target: Any = None) -> None:
+        """木遁·木人之术: a 木人 rises on the platform of the player the caster is fighting, unless it already stands."""
         standing = sum(1 for other in self.monsters.values() if other.template_id == WOOD_GOLEM_ID and other.hp > 0)
         if standing >= WOOD_GOLEM_LIMIT:
             return
-        self._spawn_second_phase_body(WOOD_GOLEM_ID, caster, WOOD_GOLEM_OFFSETS[standing % len(WOOD_GOLEM_OFFSETS)])
+        self._spawn_second_phase_body(WOOD_GOLEM_ID, caster, WOOD_GOLEM_OFFSETS[standing % len(WOOD_GOLEM_OFFSETS)], stand_by=target)
         self._broadcast_scrolling_announcement("宇智波斑结印——木遁·木人之术！一尊巨大的木人从地下升了起来！")
 
     def _raise_shadow_clones(self, caster: MonsterState) -> None:
@@ -49822,23 +49823,29 @@ class FakeFlashSession:
             phase.announcement.format(player=self.character.name, boss=boss_name)
         )
 
-    def _spawn_second_phase_body(self, template_id: int, dead_boss: MonsterState, offset: int) -> None:
+    def _spawn_second_phase_body(self, template_id: int, dead_boss: MonsterState, offset: int,
+                                 stand_by: Any = None) -> None:
+        """Stand a new body beside the boss, or, with stand_by (a player), on that player's own platform."""
         definition = GAME_DATA_CATALOG.get_monster_definition(template_id)
         object_id = max(self.monsters, default=20_000) + 1
-        x = dead_boss.x + offset
+        x, y, foothold = dead_boss.x + offset, dead_boss.y, dead_boss.foothold
+        floor = self.current_map.foothold_below(stand_by.x, stand_by.y) if stand_by is not None and self.current_map else None
+        if floor is not None:
+            x = max(floor.left + SUMMON_EDGE_MARGIN, min(floor.right - SUMMON_EDGE_MARGIN, stand_by.x + offset))
+            y, foothold = floor.y_at(x), floor.foothold_id
         body = MonsterState(
             object_id=object_id,
             template_id=template_id,
             x=x,
-            y=dead_boss.y,
-            foothold=dead_boss.foothold,
+            y=y,
+            foothold=foothold,
             first_attack=1,
             max_hp=definition.max_hp,
             hp=definition.max_hp,
             experience=definition.experience,
             spawn_x=x,
-            spawn_y=dead_boss.y,
-            spawn_foothold=dead_boss.foothold,
+            spawn_y=y,
+            spawn_foothold=foothold,
             base_max_hp=definition.max_hp,
             base_experience=definition.experience,
             respawn_seconds=0,
