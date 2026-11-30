@@ -6,7 +6,8 @@ logs/
 tmp/
 runtime/
 resources/
-NyaMicroClient/
+FlashBrowser/
+launcher-settings.json
 *.bak
 *.bak-*
 *.pyc

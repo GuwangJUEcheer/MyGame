@@ -14,13 +14,13 @@ function Write-Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Write-Ok($text) { Write-Host "   OK  $text" -ForegroundColor Green }
 
 function Test-GameDir([string]$dir) {
-    (Test-Path -LiteralPath (Join-Path $dir 'Nya本地登录器.exe')) -and
+    (Test-Path -LiteralPath (Join-Path $dir 'tools\fake_flash_server.py')) -and
     (Test-Path -LiteralPath (Join-Path $dir 'tools\start_nya_208_isolated.py'))
 }
 
 function Get-RunningGameDirs {
     Get-Process -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -and ($_.Path -like '*\Nya本地登录器.exe' -or $_.Path -like '*\runtime\python\python.exe') } |
+        Where-Object { $_.Path -and $_.Path -like '*\runtime\python\python.exe' } |
         ForEach-Object {
             $dir = Split-Path -Parent $_.Path
             if ($_.Path -like '*\runtime\python\python.exe') { $dir = Split-Path -Parent (Split-Path -Parent $dir) }
@@ -41,8 +41,8 @@ function Get-DefaultSearchRoots {
 
 function Find-GameDirs([string[]]$roots) {
     foreach ($root in $roots) {
-        Get-ChildItem -LiteralPath $root -Filter 'Nya本地登录器.exe' -Recurse -Depth 4 -File -ErrorAction SilentlyContinue |
-            ForEach-Object { Split-Path -Parent $_.FullName } |
+        Get-ChildItem -LiteralPath $root -Filter 'start_nya_208_isolated.py' -Recurse -Depth 5 -File -ErrorAction SilentlyContinue |
+            ForEach-Object { Split-Path -Parent (Split-Path -Parent $_.FullName) } |
             Where-Object { Test-GameDir $_ }
     }
 }
@@ -50,7 +50,7 @@ function Find-GameDirs([string[]]$roots) {
 function Select-GameDirByDialog {
     Add-Type -AssemblyName System.Windows.Forms
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dialog.Description = '没有自动找到游戏。请选择里面有「Nya本地登录器.exe」的那个文件夹'
+    $dialog.Description = '没有自动找到游戏。请选择里面有 tools 文件夹的那个游戏文件夹'
     if ($dialog.ShowDialog() -ne 'OK') { return $null }
     return $dialog.SelectedPath
 }
@@ -119,7 +119,7 @@ Write-Host '火影世界一键端：安装更新补丁' -ForegroundColor White
 Write-Step '1/4 找到游戏文件夹'
 if (-not $Target) { $Target = Resolve-GameDir }
 if (-not $Target -or -not (Test-GameDir $Target)) {
-    Write-Host '没有找到有效的游戏文件夹（里面要有 Nya本地登录器.exe 和 tools 文件夹）。更新已取消，没有改动任何东西。' -ForegroundColor Red
+    Write-Host '没有找到有效的游戏文件夹（里面要有 tools 文件夹，且有 tools\fake_flash_server.py）。更新已取消，没有改动任何东西。' -ForegroundColor Red
     exit 1
 }
 Write-Ok $Target
