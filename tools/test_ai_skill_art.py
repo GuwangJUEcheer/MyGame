@@ -30,6 +30,10 @@ class AiSkillArtTests(unittest.TestCase):
         self.assertEqual((9473 in skills_of(MAITO_GAI), {9472, 9474} <= set(skills_of(SASUKE_CURSE_MARK)),
                           {9472, 9474} <= set(skills_of(SASUKE_WANDERER))), (True, True, True))
 
+    def test_both_我爱罗_bosses_use_沙漠送葬(self):
+        self.assertEqual((CATALOG.skill_names.get(9475), 9475 in skills_of(2_100_073), 9475 in skills_of(2_100_081),
+                          (SKILL_DIR / 'Skill_000_skill_0009475_hit_0.swf').exists()), ('沙漠送葬', True, True, True))
+
     def test_the_server_keeps_its_special_rules_for_the_tailed_beast_bomb_skill_id(self):
         self.assertEqual(game.TAIL_BEAST_BOMB_SKILL, 9_435)
 
