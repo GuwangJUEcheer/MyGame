@@ -303,7 +303,9 @@ TAILED_ARC_BOSS_IDS = frozenset((2_100_138, 2_100_139, 2_100_140, 2_100_141, 2_1
 NEJI_ID = 2_100_124
 # 【测试】忍术演示: a test target that keeps casting all the elemental jutsu (add_jutsu_demo_dummy.py); it goes for players too.
 DEMO_DUMMY_ID = 2_100_174
-AGGRESSIVE_ARC_BOSS_IDS = frozenset((NEJI_ID, DEMO_DUMMY_ID))
+# the 8 bosses of the 木叶崩溃 arc (add_konoha_crush_arc.py) go for players on sight as well
+KONOHA_CRUSH_BOSS_IDS = frozenset(range(2_100_180, 2_100_188))
+AGGRESSIVE_ARC_BOSS_IDS = frozenset((NEJI_ID, DEMO_DUMMY_ID, *KONOHA_CRUSH_BOSS_IDS))
 # The five 晓 members of the 晓组织出没 event (2100148-2100152) pay like the story bosses of their level.
 AKATSUKI_BOSS_LEVELS = {2_100_148: 188, 2_100_149: 187, 2_100_150: 186, 2_100_151: 189, 2_100_152: 192}
 for _boss_id, _level in AKATSUKI_BOSS_LEVELS.items():
@@ -67268,4 +67270,5 @@ def serve_forever() -> None:
 
 if __name__ == "__main__":
     serve_forever()
+
 
