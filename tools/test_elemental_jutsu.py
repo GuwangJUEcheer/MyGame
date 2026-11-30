@@ -59,8 +59,9 @@ class ElementalJutsuTests(unittest.TestCase):
                          (set(range(9503, 9523)), 1, True))
 
     def test_the_dragons_and_great_waves_are_drawn_bigger_than_the_rest(self):
-        size = {stem: (SKILL_DIR / f'Skill_000_skill_{skill_id:07d}_hit_0.swf').stat().st_size for stem, skill_id in IDS.items()}
-        self.assertEqual(([stem for stem in ('fire-dragon', 'water-collision', 'thunder-dragon', 'great-annihilation') if size[stem] > size['wood-chain']],), (['fire-dragon', 'water-collision', 'thunder-dragon', 'great-annihilation'],))
+        side = {jutsu.stem: plan.frames_of(jutsu)[0][0].size[0] for jutsu in plan.JUTSU}
+        huge = ('fire-dragon', 'water-collision', 'thunder-dragon', 'great-annihilation')
+        self.assertEqual([side[stem] > side['wood-chain'] for stem in huge], [True] * 4)
 
     def test_all_five_elements_have_four_jutsu_each(self):
         self.assertEqual(len(plan.JUTSU), 20)
@@ -68,6 +69,7 @@ class ElementalJutsuTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
 
 
 
