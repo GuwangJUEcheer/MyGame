@@ -345,6 +345,10 @@ KAGE_KILL_CRIME_TEMPLATES = frozenset({
     2_100_075, 2_100_085, 2_100_024,        # 土影: arena, 四战, the ladder world Boss
     2_100_074, 2_100_082,                   # 风影·我爱罗 dies as the 一尾·守鹤 he turns into: arena, 四战
 })
+# 宇智波斑's 木遁: 木遁·木人之术 (9477) raises a 【木遁】木人 beside him, two at a time at most; 木遁·木龙 (9476) is a skill of effect type
+# suck_mp: it drains a share of the target's chakra and holds it still (stunned) for the skill's duration.
+WOOD_GOLEM_SKILL_ID, WOOD_GOLEM_ID, WOOD_GOLEM_LIMIT = 9_477, 2_100_172, 2
+WOOD_GOLEM_OFFSETS = (-340, 340)
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
 BOSS_RANDOM_DROPS = {                                      # template -> ((item, count, per 10,000), ...), rolled on every kill
     2_100_113: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬
@@ -38905,12 +38909,23 @@ class FakeFlashSession:
             if participant.wire_mode == "original":
                 participant.send_original_packet(ServerOpcode.MOVE_MONSTER, bytes(body))
         monster.attack_animation_until = current + attack.attack_after_ms / 1_000
+        if attack.skill_id == WOOD_GOLEM_SKILL_ID:
+            self._raise_wood_golem(monster)
+            return
         target._apply_server_monster_damage(
             monster,
             attack_action=attack.action,
             attack_skill_id=attack.skill_id,
             attack_skill_level=attack.skill_level,
         )
+
+    def _raise_wood_golem(self, caster: MonsterState) -> None:
+        """木遁·木人之术: a 木人 rises beside the caster, unless two already stand."""
+        standing = sum(1 for other in self.monsters.values() if other.template_id == WOOD_GOLEM_ID and other.hp > 0)
+        if standing >= WOOD_GOLEM_LIMIT:
+            return
+        self._spawn_second_phase_body(WOOD_GOLEM_ID, caster, WOOD_GOLEM_OFFSETS[standing % len(WOOD_GOLEM_OFFSETS)])
+        self._broadcast_scrolling_announcement("宇智波斑结印——木遁·木人之术！一尊巨大的木人从地下升了起来！")
 
     @synchronized_world_combat
     def _broadcast_server_monster_attack_clone(
@@ -39313,6 +39328,12 @@ class FakeFlashSession:
                     source_character_id=0,
                     source_monster_id=monster.object_id,
                 )
+            elif attack_skill.effect_type == "suck_mp" and self._skill_status_triggered(
+                attack_skill,
+                attack_skill_level,
+                player_target=self,
+            ):
+                status_triggered = self._drain_chakra_and_hold(attack_skill, attack_skill_level, monster)
             elif attack_skill.effect_type == "suck_hp" and self._skill_status_triggered(
                 attack_skill,
                 attack_skill_level,
@@ -39341,6 +39362,24 @@ class FakeFlashSession:
         if self._is_dead():
             if not self._try_izanagi_revive():
                 self._send_player_dead_box()
+
+    def _drain_chakra_and_hold(self, definition: SkillDefinition, skill_level: int, monster: MonsterState) -> bool:
+        """木遁·木龙: take a share of this player's chakra and hold the player still for the skill's duration."""
+        drained = round(self._current_max_mp() * max(0.0, definition.effect_value(skill_level)) / 100.0)
+        with self.store.lock:
+            self.character.mp = max(0, self.character.mp - drained)
+        self._send_stats({StatType.MP: self.character.mp})
+        self._apply_timed_skill_buff(
+            buff_type=CombatBuffType.STUN,
+            skill_id=definition.skill_id,
+            skill_level=skill_level,
+            value_percent=0,
+            duration_ms=max(1_000, definition.effect_duration_ms(skill_level)),
+            effect_type="stun",
+            source_character_id=0,
+            source_monster_id=monster.object_id,
+        )
+        return True
 
     def _advance_hidan_curse(self, monster: MonsterState, damage: int) -> int:
         """Count actual HP lost to this Hidan, then resolve his ten-percent ritual."""
