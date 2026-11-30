@@ -78,6 +78,7 @@ function Stop-LocalServer {
 
 # 返回 $null 表示成功，否则是要告诉用户的失败原因。
 function Enter-Game([string]$address, [string]$publicHost, [scriptblock]$onTick) {
+    & (Join-Path $PSScriptRoot 'restore_large_files.ps1') -Root $root
     if (-not (Test-Path -LiteralPath $browserPath)) {
         return "找不到 FlashBrowser\CefFlashBrowser.exe，游戏文件夹可能没有解压完整：$root"
     }
@@ -147,3 +148,4 @@ if ($NoWindow) {
 } else {
     Show-Launcher
 }
+

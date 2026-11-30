@@ -32,6 +32,7 @@ foreach ($name in 'logs', 'save') {
     New-Item -ItemType Directory -Path (Join-Path $root $name) -Force | Out-Null
 }
 Write-Ok 'logs、save 目录就绪'
+& (Join-Path $PSScriptRoot 'restore_large_files.ps1') -Root $root
 if (-not $CheckOnly) {
     $targets = @(Get-ChildItem -LiteralPath $root -File -Include *.exe, *.dll -ErrorAction SilentlyContinue)
     foreach ($sub in 'FlashBrowser', 'runtime', 'tools') {
@@ -81,3 +82,4 @@ if ($CheckOnly) {
 Write-Step '打开启动器'
 Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$launcherScript`""
 Write-Host '启动器窗口已打开，点「进入游戏」。' -ForegroundColor Green
+
