@@ -42,7 +42,7 @@ EFFECTS = {
     "snake-thunder": (9516, "雷遁·蛇雷",
         "several long snake-shaped yellow-white lightning bolts winding forward and striking, crackling sparks; about 220 pixels wide and 180 tall"),
     "thunder-dragon": (9517, "雷遁·雷龙",
-        "a long dragon of blue lightning with glowing white eyes lunging down from above, branching arcs; about 220 pixels wide and 220 tall"),
+        "a long coiled dragon of blue lightning with glowing white eyes and open jaws, branching electric arcs around it, the whole dragon small and fully inside the picture at about 60 percent of the picture width, with wide empty background on every side"),
     "thunder-strike": (9518, "雷遁·落雷",
         "one thick blinding lightning bolt crashing straight down with a burst of white-blue sparks and radial arcs at the impact; about 150 pixels wide and 230 tall"),
     # 木遁
@@ -74,5 +74,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 

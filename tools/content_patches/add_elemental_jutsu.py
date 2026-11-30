@@ -13,7 +13,7 @@ import json
 from dataclasses import dataclass
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 import add_five_kage_skills as kage_skills
 import add_nine_tails_chaos as bundles
@@ -25,11 +25,21 @@ from prepare_elemental_jutsu_art import ART, EFFECTS
 
 LIVE = story.LIVE
 MARKER = 'elemental-jutsu-v1'
-CELL = 256
-FIT = 224
-FEET_Y = 244
-SCALES = (0.35, 0.55, 0.75, 0.9, 1.0, 1.04, 1.0, 0.97, 1.0, 1.0, 0.98, 0.96)
-ALPHAS = (0.7, 0.9, 1, 1, 1, 1, 1, 1, 0.9, 0.7, 0.45, 0.2)
+HUGE, LARGE, MEDIUM = 900, 760, 620      # the picture's longest side in pixels: the dragons and the great waves fill half the screen
+# how big each jutsu is drawn (the rest are MEDIUM)
+SIZE_OF = {
+    'great-annihilation': HUGE, 'fire-dragon': HUGE, 'water-collision': HUGE, 'thunder-dragon': HUGE,
+    'shark-bomb': LARGE, 'thunder-strike': LARGE, 'flowering-world': LARGE, 'four-pillar-prison': LARGE, 'whirlwind': LARGE,
+    'great-breakthrough': LARGE, 'lightning-hound': LARGE, 'snake-thunder': LARGE, 'water-trumpet': LARGE, 'wood-spear': LARGE,
+}
+FEET_MARGIN = 8
+# ten frames: it gathers, bursts out past full size with a white flash, holds swelling a little, then thins out
+SCALES = (0.3, 0.6, 0.95, 1.12, 1.06, 1.0, 1.03, 1.0, 0.94, 0.8)
+ALPHAS = (0.75, 1, 1, 1, 1, 1, 1, 0.9, 0.55, 0.2)
+FLASH = (0, 0, 0.45, 0.3, 0.1, 0, 0, 0, 0, 0)        # share of white mixed in
+GLOW = (0.5, 0.7, 0.9, 1.0, 0.8, 0.6, 0.6, 0.5, 0.3, 0.1)
+FRAME_DELAY_MS = 95
+kage_skills.FRAME_DELAY_MS = FRAME_DELAY_MS
 SKILL_RATE = 14
 GAIN = '火影世界的各路强者使用'
 
@@ -113,25 +123,42 @@ def key_out_magenta(picture: Image.Image) -> Image.Image:
     return Image.fromarray(out, 'RGBA')
 
 
-def trimmed(picture: Image.Image) -> Image.Image:
+def trimmed(picture: Image.Image, longest: int) -> Image.Image:
     box = picture.getchannel('A').point(lambda value: 255 if value > 24 else 0).getbbox()
     cropped = picture.crop(box)
-    cropped.thumbnail((FIT, FIT), Image.Resampling.LANCZOS)
+    cropped.thumbnail((longest, longest), Image.Resampling.LANCZOS)
     return cropped
 
 
+def lit(piece: Image.Image, glow: float, flash: float) -> Image.Image:
+    """The piece with a soft halo of its own light behind it and, on the burst frames, some white mixed in."""
+    halo = piece.filter(ImageFilter.GaussianBlur(max(4, piece.width // 28)))
+    halo.putalpha(halo.getchannel('A').point(lambda value: round(min(255, value * 1.6) * glow * 0.55)))
+    canvas = Image.new('RGBA', piece.size, (0, 0, 0, 0))
+    canvas.alpha_composite(halo)
+    canvas.alpha_composite(piece)
+    if not flash:
+        return canvas
+    pixels = np.asarray(canvas, dtype=np.float32).copy()
+    pixels[..., :3] += (255 - pixels[..., :3]) * flash
+    return Image.fromarray(pixels.astype(np.uint8), 'RGBA')
+
+
 def frames_of(jutsu: Jutsu) -> tuple[list[Image.Image], tuple[int, int]]:
-    base = trimmed(key_out_magenta(Image.open(ART / 'singles' / f'{jutsu.stem}.png')))
+    longest = SIZE_OF.get(jutsu.stem, MEDIUM)
+    side = round(longest * 1.25)
+    base = trimmed(key_out_magenta(Image.open(ART / 'singles' / f'{jutsu.stem}.png')), longest)
     frames = []
-    for scale, opacity in zip(SCALES, ALPHAS):
+    for scale, opacity, flash, glow in zip(SCALES, ALPHAS, FLASH, GLOW):
         size = (max(1, round(base.width * scale)), max(1, round(base.height * scale)))
         piece = base.resize(size, Image.Resampling.LANCZOS)
         piece.putalpha(piece.getchannel('A').point(lambda value: round(value * opacity)))
-        canvas = Image.new('RGBA', (CELL, CELL), (0, 0, 0, 0))
-        bottom = FEET_Y if jutsu.feet else CELL // 2 + size[1] // 2
-        canvas.alpha_composite(piece, ((CELL - size[0]) // 2, bottom - size[1]))
+        piece = lit(piece, glow, flash)
+        canvas = Image.new('RGBA', (side, side), (0, 0, 0, 0))
+        bottom = side - FEET_MARGIN if jutsu.feet else side // 2 + size[1] // 2
+        canvas.alpha_composite(piece, ((side - size[0]) // 2, bottom - size[1]))
         frames.append(canvas)
-    origin = (CELL // 2, FEET_Y - 6) if jutsu.feet else (CELL // 2, CELL // 2 + shields.BODY_CENTRE_ABOVE_FEET)
+    origin = (side // 2, side - FEET_MARGIN - 6) if jutsu.feet else (side // 2, side // 2 + shields.BODY_CENTRE_ABOVE_FEET)
     return frames, origin
 
 
@@ -155,7 +182,7 @@ def patch(raw: bytes, manifest: dict):
         bundle = f'Skill_000_skill_{key}_hit_0'
         put(table, key, kage_skills.skill_record(skill, root, bundle, len(frames), origin))
         swfs[f'swf/Skill/{bundle}.swf'] = bundles.compile_swf(bundle, {f'{bundle}_{i}': frame for i, frame in enumerate(frames)})
-        swfs[f'swf/Skill/Skill_000_skill_{key}.swf'] = art.single_swf(shields.icon_image(frames[5]), f'Skill_000_skill_{key}_icon')
+        swfs[f'swf/Skill/Skill_000_skill_{key}.swf'] = art.single_swf(shields.icon_image(frames[4]), f'Skill_000_skill_{key}_icon')
         strings[key] = dict(name=skill.name, desc=f'效果说明：{skill.text}', buffDesc=skill.text, gain=GAIN)
     put(root['Skill'], '000', story.pack(skills))
     story.add_names(root, 'Skill', strings)
