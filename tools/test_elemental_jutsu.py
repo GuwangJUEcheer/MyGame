@@ -30,6 +30,10 @@ class ElementalJutsuTests(unittest.TestCase):
                    if not {IDS[stem] for stem in stems} <= {attack.skill_id for attack in CATALOG.get_monster_definition(template).attacks}]
         self.assertEqual(lacking, [])
 
+    def test_every_jutsu_has_its_own_damage_and_the_big_ones_hit_hardest(self):
+        damage = {stem: CATALOG.get_skill_definition(skill_id).damage_percent(1) for stem, skill_id in IDS.items()}
+        self.assertEqual((len(damage), damage['thunder-dragon'], damage['great-annihilation'], damage['wood-chain']), (20, 230, 220, 110))
+
     def test_all_five_elements_have_four_jutsu_each(self):
         self.assertEqual(len(plan.JUTSU), 20)
 

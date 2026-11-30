@@ -357,6 +357,14 @@ WOOD_GOLEM_OFFSETS = (-340, 340)
 # until they fall.
 SHADOW_CLONE_SKILL_ID, SHADOW_CLONE_BODY_ID = 9_482, 2_100_173
 SHADOW_CLONE_OFFSETS = (-420, -210, 210, 420)
+# The boss jutsu 9503-9522 (add_elemental_jutsu.py) hit for this share of the boss's attack; the stronger ones are the big signature jutsu.
+ELEMENTAL_JUTSU_DAMAGE_PERCENT = {
+    9_503: 220, 9_504: 180, 9_505: 140, 9_506: 160,      # 火遁: 灭却火炎, 龙火之术, 凤仙火之术, 烈火爪
+    9_507: 160, 9_508: 180, 9_509: 150, 9_510: 170,      # 水遁: 水碰波, 水鲛弹之术, 水喇叭, 爆水冲波
+    9_511: 150, 9_512: 130, 9_513: 140, 9_514: 170,      # 风遁: 风之镰, 大突破, 旋风, 螺旋刃
+    9_515: 190, 9_516: 150, 9_517: 230, 9_518: 200,      # 雷遁: 雷兽追牙, 蛇雷, 雷龙, 落雷
+    9_519: 120, 9_520: 170, 9_521: 160, 9_522: 110,      # 木遁: 四柱牢之术, 花树界降诞, 木枪, 木之锁
+}
 # Seconds between attacks of the bosses that swing faster than the others (1.25).
 FAST_BOSS_ATTACK_SECONDS = {NEJI_ID: 0.8, SAGE_NARUTO_CLONE_ID: 0.7, SHADOW_CLONE_BODY_ID: 0.7}
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
@@ -5471,6 +5479,8 @@ class SkillDefinition:
         # 不是伤害加成。客户端技能说明单独规定其伤害为 110% + 每级 1%。
         if self.skill_id == 4_009 and self.effect_type == "knock_back":
             return max(25, 110 + max(1, level))
+        if self.skill_id in ELEMENTAL_JUTSU_DAMAGE_PERCENT:
+            return ELEMENTAL_JUTSU_DAMAGE_PERCENT[self.skill_id]
         return max(25, round(100 + self.damage_base + self.damage_per_level * level))
 
     def cooldown_ms(self, level: int) -> int:
