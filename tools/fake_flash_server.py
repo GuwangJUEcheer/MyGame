@@ -224,6 +224,10 @@ OROCHIMARU_BOSS_ID = 2_100_101
 EDO_HOKAGE_IDS = (2_100_098, 2_100_099, 2_100_118, 2_100_128)
 # 九尾之乱: the event's boss is the masked man, who keeps five shields and calls a 大佛 as his life falls (see BOSS_SUMMONS).
 MASKED_MAN_ID, GREAT_BUDDHA_ID = 2_100_165, 2_100_166
+# 【四战】鸣人影分身 stays in the world, changing map every half hour (Huodong event 19), and turns into the 九尾 form when he falls.
+# While either body is on a map he goes after every player there who carries crime and leaves the others alone.
+SAGE_NARUTO_CLONE_ID, NARUTO_NINE_TAILS_ID, NINE_TAIL_CLONE_ID = 2_100_170, 2_100_171, 2_100_061
+CRIMINAL_HUNTER_TEMPLATES = frozenset({SAGE_NARUTO_CLONE_ID, NARUTO_NINE_TAILS_ID})
 WATER_WALL_SKILL_ID = 9_466
 FOUR_WAR_BOSS_IDS = FIVE_KAGE_BOSS_IDS + OBITO_IDS + EDO_KAGE_IDS + (MASKED_MAN_ID,)   # the bosses that keep shields and may turn into a second form
 GAARA_BOSS_ID, SHUKAKU_BOSS_ID = 2_100_073, 2_100_074
@@ -457,6 +461,8 @@ BOSS_SUMMONS = {
     MASKED_MAN_ID: SummonRule((0.7, 0.35), (GREAT_BUDDHA_ID,), (320,), "面具男结印——一尊大佛从地下升了起来！"),
     OROCHIMARU_BOSS_ID: SummonRule(
         (), EDO_HOKAGE_IDS, (-540, -270, 270, 540), "大蛇丸结印——秽土转生！初代、二代、三代、四代火影从棺木中复活了！", trigger="notice"),
+    SAGE_NARUTO_CLONE_ID: SummonRule(
+        (0.75, 0.5, 0.25), (NINE_TAIL_CLONE_ID,) * 2, (-300, 300), "鸣人影分身结印——通灵之术！两只九尾分身从烟雾里冲了出来！"),
 }
 # The Kage-level ninjas (雷影, 水影, 土影 and the Akatsuki pair 角都, 飞段) each drop 20 more album cards.
 KAGE_LEVEL_BOSS_IDS = (2_100_022, 2_100_023, 2_100_024, KAKUZU_BOSS_ID, 2_100_026)
@@ -22342,7 +22348,7 @@ class FakeFlashSession:
     def _send_spirit_npc_status(self) -> None:
         progression = self.store.state.progression
         statuses = "@".join(str(value) for value in progression.spirit_npc_status)
-        special_enabled = progression.spirit_special_count < self.SPIRIT_SPECIAL_LIMIT
+        special_enabled = True      # the window shows its 一键学习 button when this is set, for every player; 招魂's own limit is checked below
         self.send_text(
             f"{op(ServerOpcode.SPIRIT_ACTION)}:0:0:"
             f"{progression.spirit_special_count}:"
@@ -22418,6 +22424,8 @@ class FakeFlashSession:
             or progression.spirit_npc_status[teacher_index] == 2
             or self.store.state.cash_money < cost
         ):
+            if progression.spirit_special_count >= self.SPIRIT_SPECIAL_LIMIT:
+                self._send_character_notice("招魂次数已经用完了。")
             self._send_spirit_npc_status()
             return
         with self.store.lock:
@@ -34180,7 +34188,9 @@ class FakeFlashSession:
         remaining = (monster.hp - damage) / monster.max_hp
         if remaining > rule.hp_fractions[0]:
             return
-        if not self._is_wild_boss(monster, GAME_DATA_CATALOG.get_monster_definition(monster.template_id)):
+        if monster.template_id not in CRIMINAL_HUNTER_TEMPLATES and not self._is_wild_boss(
+            monster, GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        ):
             return
         due = sum(remaining <= fraction for fraction in rule.hp_fractions)
         while monster.summon_waves_called < due:
@@ -40022,7 +40032,11 @@ class FakeFlashSession:
             event_boss = definition.boss and monster.object_id in aggressive_event_ids
             temple_boss = (monster.template_id in FIRE_TEMPLE_BOSS_IDS
                            and self.character.map_id == 114_040_000)
-            pursuing_boss = pve_boss or event_boss
+            hunts_criminals = (
+                monster.template_id in CRIMINAL_HUNTER_TEMPLATES
+                and any(player.character.crime > 0 for player in players)
+            )
+            pursuing_boss = pve_boss or event_boss or hunts_criminals
             world_boss = (
                 definition.boss and not pursuing_boss
                 and self.active_copy_id is None and self.active_hero_copy_id is None
@@ -40290,6 +40304,8 @@ class FakeFlashSession:
                         )
                     ]
                 )
+                if monster.template_id in CRIMINAL_HUNTER_TEMPLATES:
+                    floor_players = [player for player in floor_players if player.character.crime > 0]
                 target = min(
                     floor_players,
                     key=lambda value: (value.x - monster_x) ** 2 + (value.y - monster_y) ** 2,
