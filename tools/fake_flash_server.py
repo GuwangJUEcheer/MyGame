@@ -301,7 +301,9 @@ TAILED_BOSS_LEVELS = {
 TAILED_ARC_BOSS_IDS = frozenset((2_100_138, 2_100_139, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_147))
 # 日向宁次 stands in the 忍者学校试炼场 and goes for any player who comes near (he swings faster too: FAST_BOSS_ATTACK_SECONDS).
 NEJI_ID = 2_100_124
-AGGRESSIVE_ARC_BOSS_IDS = frozenset((NEJI_ID,))
+# 【测试】忍术演示: a test target that keeps casting all the elemental jutsu (add_jutsu_demo_dummy.py); it goes for players too.
+DEMO_DUMMY_ID = 2_100_174
+AGGRESSIVE_ARC_BOSS_IDS = frozenset((NEJI_ID, DEMO_DUMMY_ID))
 # The five 晓 members of the 晓组织出没 event (2100148-2100152) pay like the story bosses of their level.
 AKATSUKI_BOSS_LEVELS = {2_100_148: 188, 2_100_149: 187, 2_100_150: 186, 2_100_151: 189, 2_100_152: 192}
 for _boss_id, _level in AKATSUKI_BOSS_LEVELS.items():
@@ -366,7 +368,7 @@ ELEMENTAL_JUTSU_DAMAGE_PERCENT = {
     9_519: 120, 9_520: 170, 9_521: 160, 9_522: 110,      # 木遁: 四柱牢之术, 花树界降诞, 木枪, 木之锁
 }
 # Seconds between attacks of the bosses that swing faster than the others (1.25).
-FAST_BOSS_ATTACK_SECONDS = {NEJI_ID: 0.8, SAGE_NARUTO_CLONE_ID: 0.7, SHADOW_CLONE_BODY_ID: 0.7}
+FAST_BOSS_ATTACK_SECONDS = {NEJI_ID: 0.8, SAGE_NARUTO_CLONE_ID: 0.7, SHADOW_CLONE_BODY_ID: 0.7, DEMO_DUMMY_ID: 1.0}
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
 SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘笈 ... 空天秘笈: each adds progress to one 柔拳 stage
 NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388

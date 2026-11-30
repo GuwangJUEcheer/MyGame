@@ -1,4 +1,4 @@
-"""The 20 elemental jutsu (9503-9522): named, with their effect on the player, their pictures, and on the bosses that use them."""
+﻿"""The 20 elemental jutsu (9503-9522): named, with their effect on the player, their pictures, and on the bosses that use them."""
 from pathlib import Path
 import sys
 import unittest
@@ -52,9 +52,17 @@ class ElementalJutsuTests(unittest.TestCase):
     def test_the_two_wood_release_users_are_wood_and_not_water(self):
         self.assertEqual([game.FakeFlashSession._monster_element(template) for template in (2_100_098, 2_100_107)], ['wood', 'wood'])
 
+    def test_the_demo_dummy_casts_all_twenty_jutsu_and_stands_in_the_academy(self):
+        dummy = CATALOG.get_monster_definition(game.DEMO_DUMMY_ID)
+        standing = [spawn.template_id for spawn in CATALOG.get_map(100_010_000).monsters].count(game.DEMO_DUMMY_ID)
+        self.assertEqual(({attack.skill_id for attack in dummy.attacks}, standing, game.DEMO_DUMMY_ID in game.AGGRESSIVE_ARC_BOSS_IDS),
+                         (set(range(9503, 9523)), 1, True))
+
     def test_all_five_elements_have_four_jutsu_each(self):
         self.assertEqual(len(plan.JUTSU), 20)
 
 
 if __name__ == '__main__':
     unittest.main()
+
+
