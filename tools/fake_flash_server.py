@@ -242,6 +242,7 @@ KAGE_SHIELD_SKILLS = {
     9_415: ("copy_add_atk", 100.0, 30.0),          # 八门遁甲: 迈特凯's attack doubles for 30 seconds
     WATER_WALL_SKILL_ID: ("copy_damage_reduce", 80.0, 8.0),   # 水陣壁: the masked man takes 80% less for 8 seconds
     9_461: ("copy_add_atk", 40.0, 20.0),           # 仙人模式: 仙人兜's attack rises by 40% for 20 seconds
+    9_478: ("kaiten_reflect", 15.0, 6.0),          # 回天: 日向宁次 sends 15% of every hit on him back at the attacker for 6 seconds
 }
 DUST_RELEASE_SKILL_ID = 9_405
 
@@ -12423,11 +12424,11 @@ class FakeFlashSession:
     XIUXING_YUELI_COUNT = 3
     XIUXING_YUELI_COST = 2
     XIUXING_YUELI_GAIN = 50_000
-    WORLD_BOSS_MAP_ID = 100_010_000
+    WORLD_BOSS_MAP_ID = 101_010_000          # 终结谷浅滩 (he stood in the 忍者学校试炼场 before)
     WORLD_BOSS_TEMPLATE_ID = 5_400_099
     WORLD_BOSS_OBJECT_ID = 5_499_999
-    WORLD_BOSS_POSITION = (890, 846)
-    WORLD_BOSS_FOOTHOLD = 1
+    WORLD_BOSS_POSITION = (1180, 1098)       # the middle of the beach's long ground
+    WORLD_BOSS_FOOTHOLD = 36
     WORLD_BOSS_CHANNELS = frozenset({1, 2})
     WORLD_BOSS_RANKING_LIMIT = 20
     WORLD_BOSS_WORSHIP_COST = 1
@@ -19943,12 +19944,31 @@ class FakeFlashSession:
             return damage
         return round(damage * max(0.0, 100.0 - float(shield.get("value") or 0)) / 100.0)
 
+    def _reflect_kaiten(self, monster: MonsterState, damage: int, now: float) -> None:
+        """回天: while the monster's rotation is up, a share of each hit on him lands on the attacker; his own life is not spared."""
+        kaiten = monster.skill_statuses.get("kaiten_reflect")
+        if kaiten is None or damage <= 0 or float(kaiten.get("expires_at") or 0) <= now:
+            return
+        reflected = min(self.character.hp, max(0, round(damage * float(kaiten.get("value") or 0) / 100.0)))
+        if reflected <= 0:
+            return
+        with self.store.lock:
+            self.character.hp -= reflected
+        self._schedule_combat_save(now)
+        self.send_text(
+            f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:0:false:{reflected}:0:{monster.object_id}:0:0"
+        )
+        self._send_stats({StatType.HP: self.character.hp})
+        if self._is_dead() and not self._try_izanagi_revive():
+            self._send_player_dead_box()
+
     def _apply_copy_damage_rules(self, monster: MonsterState, damage: int) -> int:
         """Apply authored special damage rules shared by visible copies."""
         if monster.copy_invincible:
             return 0
         damage = self._apply_kage_shield(monster, damage)
         now = time.monotonic()
+        self._reflect_kaiten(monster, damage, now)
         if self.active_copy_id == 5 and damage > 0:
             reduction = monster.skill_statuses.get("copy_damage_reduce")
             if reduction is not None and float(reduction.get("expires_at") or 0) > now:
@@ -34517,9 +34537,9 @@ class FakeFlashSession:
                     "id": "main",
                     "mobId": 5_400_099,
                     "name": "【世界BOSS】宇智波斑",
-                    "mapId": 100_010_000,
-                    "x": 890,
-                    "y": 846,
+                    "mapId": self.WORLD_BOSS_MAP_ID,
+                    "x": self.WORLD_BOSS_POSITION[0],
+                    "y": self.WORLD_BOSS_POSITION[1],
                     "enabled": True,
                     "alive": False,
                     "bossState": "当前状态：已死亡",
