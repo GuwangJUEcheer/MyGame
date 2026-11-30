@@ -299,6 +299,10 @@ TAILED_BOSS_LEVELS = {
 }
 # These Tailed Beasts arc bosses stand in the open and go for any player who comes near, as the public world bosses do.
 TAILED_ARC_BOSS_IDS = frozenset((2_100_138, 2_100_139, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_147))
+# 日向宁次 stands in the 忍者学校试炼场, goes for any player who comes near and swings every 0.8 seconds (other bosses every 1.25).
+NEJI_ID = 2_100_124
+AGGRESSIVE_ARC_BOSS_IDS = frozenset((NEJI_ID,))
+NEJI_ATTACK_SECONDS = 0.8
 # The five 晓 members of the 晓组织出没 event (2100148-2100152) pay like the story bosses of their level.
 AKATSUKI_BOSS_LEVELS = {2_100_148: 188, 2_100_149: 187, 2_100_150: 186, 2_100_151: 189, 2_100_152: 192}
 for _boss_id, _level in AKATSUKI_BOSS_LEVELS.items():
@@ -351,9 +355,23 @@ KAGE_KILL_CRIME_TEMPLATES = frozenset({
 WOOD_GOLEM_SKILL_ID, WOOD_GOLEM_ID, WOOD_GOLEM_LIMIT = 9_477, 2_100_172, 1
 WOOD_GOLEM_OFFSETS = (-340, 340)
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
+SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘笈 ... 空天秘笈: each adds progress to one 柔拳 stage
+NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388
+    11_000_375, 11_000_486, 11_000_154, 11_000_463, 11_000_160, 11_000_155, 11_000_527, 11_000_148, 11_000_161, 11_000_149,
+    11_000_493, 11_000_464, 11_000_162, 11_000_150, 11_000_499, 11_000_163, 11_000_169, 11_000_484, 11_000_405, 11_000_156,
+)
+NEJI_PRIZES = (
+    *((scroll, 5, 10_000) for scroll in SOFT_FIST_SCROLL_IDS),
+    (11_010_057, 10, 10_000),                                    # 雏田礼包
+    (1_210_494, 1, 10_000),                                      # 日向奈绪变身卡 (1 day)
+    (1_210_343, 1, 1_000),                                       # 终极日向宁次变身卡, 10%
+    *((coupon, 1, 10_000) for coupon in NEJI_COUPON_IDS),
+    (15_050_001, 10, 10_000),                                    # 元宝袋
+)
 BOSS_RANDOM_DROPS = {                                      # template -> ((item, count, per 10,000), ...), rolled on every kill
     2_100_113: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬
     2_100_152: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬·晓
+    NEJI_ID: NEJI_PRIZES,                                  # 日向宁次
 }
 FIVE_KAGE_THEMED_PRIZES = {
     2_100_070: ((11_010_101, 1, 10_000), (16_000_156, 1, 10_000), (1_210_354, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (11_010_099, 1, 10_000), (1_210_353, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
@@ -891,7 +909,6 @@ ULTIMATE_TRANSFORM_CARD_DROPS = {
     2_100_135: (1_210_252,),             # 宇智波斑
     2_100_122: (1_210_436, 1_210_637),   # 终极六道斑
     2_100_126: (1_210_408,),             # 秋道丁次
-    2_100_124: (1_210_303, 1_210_343, 1_210_493),   # 日向宁次, and 日向奈绪 of his clan
     2_100_109: (1_210_304,),             # 小南
     2_100_151: (1_210_308,),             # 小南·式纸
     2_100_160: (1_210_330,),             # 仙人兜: 终极大蛇兜
@@ -39191,6 +39208,8 @@ class FakeFlashSession:
             base = min(base, self.COPY1_SKILLED_ATTACK_INTERVAL_SECONDS)
         if monster.template_id in FAST_WORLD_KAGE_IDS:
             base = FAST_WORLD_KAGE_ATTACK_SECONDS
+        if monster.template_id == NEJI_ID:
+            base = NEJI_ATTACK_SECONDS
         return base / max(1.0, monster.frenzy_speed_multiplier)
 
     @synchronized_world_combat
@@ -40115,6 +40134,7 @@ class FakeFlashSession:
                      or monster.second_phase
                      or temple_boss
                      or monster.template_id in TAILED_ARC_BOSS_IDS
+                     or monster.template_id in AGGRESSIVE_ARC_BOSS_IDS
                      or monster.template_id in ARTIFACT_WAR_MAP_BOSS_IDS)
             )
             if copy1_trainer and not self._copy1_is_lower_floor(monster.foothold):
