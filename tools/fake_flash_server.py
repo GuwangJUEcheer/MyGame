@@ -5231,6 +5231,7 @@ class MonsterState:
     bomb_next_at: float = 0.0          # 尾兽来袭: when this beast gathers its next 尾兽玉 (0: not scheduled yet)
     bomb_detonate_at: float = 0.0      # ... and when the one it is gathering goes off (0: not gathering)
     returning_home: bool = False
+    next_chase_teleport_at: float = 0.0   # a boss that cannot walk to its target may jump to it only this seldom
     client_velocity_x: int = 0
     client_velocity_y: int = 0
     client_movement_action: int = 1
@@ -12408,6 +12409,7 @@ class FakeFlashSession:
     BOSS_ATTACK_INTERVAL_SECONDS = 1.25                 # every boss swings twice as fast as it once did (2.5 s)
     MONSTER_CHASE_DISTANCE = 320
     BOSS_CHASE_DISTANCE = 1_600
+    BOSS_CHASE_TELEPORT_COOLDOWN_SECONDS = 12.0
     WORLD_BOSS_CHASE_MULTIPLIER = 2
     WILD_BOSS_FRENZY_MARKER = EliteAffix(op(EliteAttribute.VIOLENT), 1, 10_000)
     COPY1_MONSTER_CHASE_DISTANCE = 2_500
@@ -40534,6 +40536,10 @@ class FakeFlashSession:
                             monster.returning_home = True
                             self._broadcast_server_monster_stop(monster, current)
                             continue
+                        if current < monster.next_chase_teleport_at:
+                            self._broadcast_server_monster_stop(monster, current)
+                            continue
+                        monster.next_chase_teleport_at = current + self.BOSS_CHASE_TELEPORT_COOLDOWN_SECONDS
                         destination_x = self._clamp_monster_walk_x(
                             target_floor,
                             target.x
