@@ -334,6 +334,13 @@ MODELLESS_TRANSFORM_CARD_IDS = frozenset({
     1_210_697, 1_210_698, 1_210_699,           # 六道带土, 宇智波鼬(秽土转生), 夜凯
 })
 FOUR_WAR_TRANSFORM_CARD_PER_10K = 100
+KAGE_KILL_CRIME = 2_000                                    # crime points the killer of 雷影 / 火影 / 土影 / 风影 takes on
+KAGE_KILL_CRIME_TEMPLATES = frozenset({
+    2_100_071, 2_100_083, 2_100_022,        # 雷影: the arena Kage, the 四战 one, the ladder world Boss
+    2_100_072, 2_100_080,                   # 火影·纲手: arena, 四战
+    2_100_075, 2_100_085, 2_100_024,        # 土影: arena, 四战, the ladder world Boss
+    2_100_074, 2_100_082,                   # 风影·我爱罗 dies as the 一尾·守鹤 he turns into: arena, 四战
+})
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
 BOSS_RANDOM_DROPS = {                                      # template -> ((item, count, per 10,000), ...), rolled on every kill
     2_100_113: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬
@@ -2931,7 +2938,7 @@ LIANZHAN_MAX_STAGE = 9
 LIANZHAN_MAX_COUNT = 1_000
 # The native wire format packs Boss HP as a signed 32-bit integer.
 INT32_MAX = 2_147_483_647
-PET_MAX_LEVEL = 120
+PET_MAX_LEVEL = 180
 QUICK_STAGE_UP_STAGES = (6, 7, 8, 9, 10, 11)  # 升阶灵石 fill one stage's bar for these stages: 100 .. 神 .. 超影 .. 准六道 pieces
 # Spendable attribute points per stat; the 5-point groups turn into at most 40 HP each, so 10M stays far below int32.
 ATTRIBUTE_POINT_LIMIT = 10_000_000
@@ -48135,6 +48142,8 @@ class FakeFlashSession:
         if definition.boss:
             self._advance_six_paths_on_boss_kill()
         self._reduce_crime_for_monster(definition.level)
+        if monster.template_id in KAGE_KILL_CRIME_TEMPLATES:
+            self._change_crime(KAGE_KILL_CRIME)
         respawn_delay = self._monster_respawn_delay(monster, definition)
         monster.hp = 0
         monster.respawn_at = time.monotonic() + respawn_delay
@@ -55359,7 +55368,7 @@ class FakeFlashSession:
     BULK_SELL_POTION_MENU_BASE = 7_700
     BULK_SELL_CARD_MENU_BASE = 7_800
     QUICK_SELL_MENU_BASE = 7_600
-    QUICK_SALE_ANY_LEVEL_FROM = 120       # the window's last level option (120) sells equipment of any level
+    QUICK_SALE_ANY_LEVEL_FROM = 180       # the window's last level option (180) sells equipment of any level
     QUICK_SELL_MENU_JADE = 5
     BULK_SELL_ALL = 99
     INSECT_ITEM_ID_RANGE = range(1_310_000, 1_320_000)
