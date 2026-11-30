@@ -1,0 +1,179 @@
+"""20 new elemental jutsu (9483-9502) for bosses: four each of 火遁, 水遁, 风遁, 雷遁 and 木遁.
+
+Each is one picture painted by Seedream (generate_elemental_jutsu_art.py) on a flat magenta background. Here the magenta is keyed out and 12
+frames are animated from it (it grows, holds with a slight pulse, fades). The skill's effect on the player is a debuff, as for the other boss skills.
+
+Run with --apply to write the live files (a backup must already exist).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from dataclasses import dataclass
+
+import numpy as np
+from PIL import Image
+
+import add_five_kage_skills as kage_skills
+import add_nine_tails_chaos as bundles
+import add_shield_ninjutsu as shields
+import build_fire_temple_gameplay as story
+import build_iwagakure_art as art
+from patch_tsuchikage_model import fields, obj, put, unpack
+from prepare_elemental_jutsu_art import ART, EFFECTS
+
+LIVE = story.LIVE
+MARKER = 'elemental-jutsu-v1'
+CELL = 256
+FIT = 224
+FEET_Y = 244
+SCALES = (0.35, 0.55, 0.75, 0.9, 1.0, 1.04, 1.0, 0.97, 1.0, 1.0, 0.98, 0.96)
+ALPHAS = (0.7, 0.9, 1, 1, 1, 1, 1, 1, 0.9, 0.7, 0.45, 0.2)
+SKILL_RATE = 14
+GAIN = '火影世界的各路强者使用'
+
+
+@dataclass(frozen=True)
+class Jutsu:
+    stem: str
+    debuff: tuple          # (effect type, value or None, milliseconds)
+    text: str
+    feet: bool = False     # the effect stands on the ground instead of being centred on the target's body
+
+
+JUTSU = (
+    Jutsu('great-annihilation', ('poison', 6, 10000), '漆黑赤红的火焰如巨浪般席卷而来，被卷入的人持续灼烧，10秒内每秒损失6%的生命。'),
+    Jutsu('fire-dragon', ('poison', 4, 8000), '喷出一条巨大的火龙扑向对手，被击中的人被烈焰缠身，8秒内每秒损失4%的生命。'),
+    Jutsu('phoenix-sage-fire', ('lose_eq_atk', 20, 8000), '连续吐出数枚火球，被击中的人攻击降低20%，持续8秒。'),
+    Jutsu('fire-claw', ('lose_eq_def', 25, 10000), '火焰化成巨爪撕裂对手，被击中的人防御降低25%，持续10秒。'),
+    Jutsu('water-collision', ('slow', 40, 5000), '汹涌的巨浪扑向对手，被冲中的人移动速度降低40%，持续5秒。'),
+    Jutsu('shark-bomb', ('stun', None, 2000), '水化成巨大的鲨鱼撞向对手，被击中的人眩晕2秒。'),
+    Jutsu('water-trumpet', ('lose_mp', 30, 10000), '喷出一道高压水柱，被击中的人查克拉紊乱，10秒内无法使用忍术。'),
+    Jutsu('water-burst', ('reduce_avd', None, 8000), '水流向四周爆开，被击中的人闪避降低，持续8秒。', feet=True),
+    Jutsu('wind-scythe', ('reduce_atk_speed', 30, 10000), '数道风刃交错斩出，被击中的人攻击速度降低30%，持续10秒。'),
+    Jutsu('great-breakthrough', ('stun', None, 1500), '一道强风猛地吹出，被击中的人被掀得站不稳，眩晕1.5秒。'),
+    Jutsu('whirlwind', ('stun', None, 2000), '卷起一道旋风把对手困在其中，被卷中的人眩晕2秒。', feet=True),
+    Jutsu('wind-vortex-blade', ('lose_eq_def', 30, 10000), '旋转的风刃切开对手的防御，被击中的人防御降低30%，持续10秒。'),
+    Jutsu('lightning-hound', ('stun', None, 2500), '雷电化成野兽扑咬对手，被击中的人被电麻，眩晕2.5秒。'),
+    Jutsu('snake-thunder', ('reduce_atk_speed', 40, 8000), '数条雷蛇缠上对手，被击中的人攻击速度降低40%，持续8秒。'),
+    Jutsu('thunder-dragon', ('stun', None, 3000), '雷龙从天而降，被击中的人眩晕3秒。'),
+    Jutsu('thunder-strike', ('lose_mp', 40, 10000), '一道落雷劈在对手头顶，被击中的人查克拉被打乱，10秒内无法使用忍术。', feet=True),
+    Jutsu('four-pillar-prison', ('stun', None, 3000), '四根巨大的木柱从地下升起围成牢笼，被困住的人眩晕3秒。', feet=True),
+    Jutsu('flowering-world', ('slow', 60, 6000), '无数树根开出繁花破土而出，被缠住的人移动速度降低60%，持续6秒。', feet=True),
+    Jutsu('wood-spear', ('poison', 4, 10000), '数根木枪成扇形刺出，被刺中的人中毒，10秒内每秒损失4%的生命。'),
+    Jutsu('wood-chain', ('slow', 70, 5000), '粗壮的藤蔓像锁链般缠住对手，被缠住的人移动速度降低70%，持续5秒。'),
+)
+
+# boss template -> the jutsu (by stem) he gets; ids: 2100113 宇智波鼬, 2100119/20 佐助, 2100110 自来也, 2100131 白, 2100129 琳, 2100052 鬼鲛,
+# 2100111 千代, 2100109 小南, 2100112 蝎, 2100133 狐忍鸣人, 2100134 六道鸣人, 2100130 卡卡西, 2100128 水门, 2100022 雷影,
+# 2100098 秽土转生·初代火影, 2100107 大和, 2100117 药师兜
+OWNERS = {
+    2_100_113: ('great-annihilation',), 2_100_119: ('fire-dragon',), 2_100_120: ('fire-claw',), 2_100_110: ('phoenix-sage-fire',),
+    2_100_131: ('shark-bomb', 'water-trumpet'), 2_100_129: ('water-collision',), 2_100_052: ('shark-bomb', 'water-burst'),
+    2_100_111: ('wind-scythe',), 2_100_109: ('wind-vortex-blade',), 2_100_112: ('wind-scythe', 'whirlwind'),
+    2_100_133: ('great-breakthrough',), 2_100_134: ('whirlwind', 'wind-vortex-blade'),
+    2_100_130: ('lightning-hound', 'thunder-strike'), 2_100_128: ('snake-thunder',), 2_100_022: ('thunder-dragon',),
+    2_100_098: ('four-pillar-prison', 'flowering-world'), 2_100_107: ('wood-chain',), 2_100_117: ('wood-spear',),
+}
+
+
+def key_out_magenta(picture: Image.Image) -> Image.Image:
+    """The flat magenta background becomes transparent (soft edge), and its colour is taken back out of the edge pixels."""
+    rgb = np.asarray(picture.convert('RGB'), dtype=np.float32)
+    border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+    background = np.median(border, axis=0)
+    distance = np.linalg.norm(rgb - background, axis=2)
+    alpha = np.clip((distance - 45) / 55, 0, 1)
+    covered = np.maximum(alpha, 1e-3)[..., None]
+    cleaned = np.clip((rgb - background * (1 - alpha[..., None])) / covered, 0, 255)
+    out = np.dstack([cleaned, alpha * 255]).astype(np.uint8)
+    return Image.fromarray(out, 'RGBA')
+
+
+def trimmed(picture: Image.Image) -> Image.Image:
+    box = picture.getchannel('A').point(lambda value: 255 if value > 24 else 0).getbbox()
+    cropped = picture.crop(box)
+    cropped.thumbnail((FIT, FIT), Image.Resampling.LANCZOS)
+    return cropped
+
+
+def frames_of(jutsu: Jutsu) -> tuple[list[Image.Image], tuple[int, int]]:
+    base = trimmed(key_out_magenta(Image.open(ART / 'singles' / f'{jutsu.stem}.png')))
+    frames = []
+    for scale, opacity in zip(SCALES, ALPHAS):
+        size = (max(1, round(base.width * scale)), max(1, round(base.height * scale)))
+        piece = base.resize(size, Image.Resampling.LANCZOS)
+        piece.putalpha(piece.getchannel('A').point(lambda value: round(value * opacity)))
+        canvas = Image.new('RGBA', (CELL, CELL), (0, 0, 0, 0))
+        bottom = FEET_Y if jutsu.feet else CELL // 2 + size[1] // 2
+        canvas.alpha_composite(piece, ((CELL - size[0]) // 2, bottom - size[1]))
+        frames.append(canvas)
+    origin = (CELL // 2, FEET_Y - 6) if jutsu.feet else (CELL // 2, CELL // 2 + shields.BODY_CENTRE_ABOVE_FEET)
+    return frames, origin
+
+
+def patch(raw: bytes, manifest: dict):
+    if MARKER in manifest.get('projectOverlays', ()):
+        raise ValueError('Already added')
+    node = story.amf.Parser(raw).value()
+    root = fields(node)
+    skills = unpack(fields(root['Skill'])['000'])
+    table = fields(skills)['skill']
+    ids = {stem: skill_id for stem, (skill_id, _, _) in EFFECTS.items()}
+    names = {stem: name for stem, (_, name, _) in EFFECTS.items()}
+    if any(f'{skill_id:07d}' in fields(table) for skill_id in ids.values()):
+        raise ValueError('Skill ids are already occupied')
+    swfs, strings = {}, {}
+    for jutsu in JUTSU:
+        skill = kage_skills.KageSkill(ids[jutsu.stem], jutsu.stem, names[jutsu.stem], 'attack', 'feet' if jutsu.feet else 'body',
+                                      jutsu.text, debuff=jutsu.debuff)
+        frames, origin = frames_of(jutsu)
+        key = f'{skill.skill_id:07d}'
+        bundle = f'Skill_000_skill_{key}_hit_0'
+        put(table, key, kage_skills.skill_record(skill, root, bundle, len(frames), origin))
+        swfs[f'swf/Skill/{bundle}.swf'] = bundles.compile_swf(bundle, {f'{bundle}_{i}': frame for i, frame in enumerate(frames)})
+        swfs[f'swf/Skill/Skill_000_skill_{key}.swf'] = art.single_swf(shields.icon_image(frames[5]), f'Skill_000_skill_{key}_icon')
+        strings[key] = dict(name=skill.name, desc=f'效果说明：{skill.text}', buffDesc=skill.text, gain=GAIN)
+    put(root['Skill'], '000', story.pack(skills))
+    story.add_names(root, 'Skill', strings)
+    give_to_bosses(root, ids)
+    data = story.amf.write(node)
+    result = json.loads(json.dumps(manifest))
+    result['runtimeGameDataSha256'] = hashlib.sha256(data).hexdigest()
+    result['projectOverlays'].append(MARKER)
+    return data, result, swfs
+
+
+def give_to_bosses(root, ids: dict) -> None:
+    mobs = root['Mob']
+    for template_id, stems in OWNERS.items():
+        record = unpack(fields(mobs)[str(template_id)])
+        table = fields(fields(record)['info'])['skill']
+        level = fields(fields(table)[max(fields(table), key=int)])['level']
+        for stem in stems:
+            put(table, str(max(int(key) for key in fields(table)) + 1),
+                obj(stance='attack2', skill=ids[stem], skillRate=SKILL_RATE, level=level, attackAfter=800))
+        put(mobs, str(template_id), story.pack(record))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--apply', action='store_true')
+    apply = parser.parse_args().apply
+    raw = (LIVE / 'dat/GameData.dat').read_bytes()
+    manifest_path = LIVE / 'nya211-gamedata-authority.json'
+    data, manifest, swfs = patch(raw, json.loads(manifest_path.read_text(encoding='utf-8')))
+    print('sha256', manifest['runtimeGameDataSha256'], len(swfs), 'swfs')
+    if not apply:
+        print('validated; use --apply to write')
+        return
+    for relative, body in swfs.items():
+        (LIVE / relative).write_bytes(body)
+    (LIVE / 'dat/GameData.dat').write_bytes(data)
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print('applied')
+
+
+if __name__ == '__main__':
+    main()
