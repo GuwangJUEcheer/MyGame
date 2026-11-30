@@ -12129,6 +12129,7 @@ class FakeFlashSession:
     BOSS_MONSTER_RESPAWN_SECONDS = 60.0
     WEALTH_MOUSE_RESPAWN_SECONDS = 30 * 60.0
     MAI_EXPLOSION_DELAY_SECONDS = 10
+    MAI_OPEN_ALL_POINTS = -1              # the 一键开启 button sends this point id; its gate id is -1 for every gate
     MAI_EXPLOSION_RADIUS = 200
     MAI_SHARED_EXP_LEVEL_FACTOR = 10
     MAI_FULL_STAGE_SKILL_BONUSES = {1: 1, 2: 3, 3: 5}
@@ -57805,6 +57806,9 @@ class FakeFlashSession:
 
     def _attempt_mai_point(self, fields: list[str]) -> None:
         """Validate and reserve one point attempt before the original delayed explosion."""
+        if len(fields) > 2 and self._safe_int(fields[2], 0) == self.MAI_OPEN_ALL_POINTS:
+            self._open_all_mai_points(self._safe_int(fields[1], -1))
+            return
         list_id = self._current_mai_list_id()
         mai_id = max(0, self._safe_int(fields[1], 0)) if len(fields) > 1 else 0
         if self.pending_mai_explosion is not None:
@@ -57912,6 +57916,66 @@ class FakeFlashSession:
             f"{str(self.pending_mai_explosion.last_point).lower()}"
         )
 
+    def _open_all_mai_points(self, mai_id: int) -> None:
+        """一键开启: open the points of one gate (every gate when mai_id < 0) in order, each attempt paying the point's 查克拉精华
+        and succeeding at the point's own rate (plus the 20% every attempt gets); a failed attempt is paid for and tried again."""
+        list_id = self._current_mai_list_id()
+        if self.pending_mai_explosion is not None:
+            self._send_system_chat("八门穴道正在倒计时，请等待本次开通结束。")
+            self._send_mai_attempt_result(list_id, max(0, mai_id), None)
+            return
+        gate_ids = [mai_id] if mai_id >= 0 else sorted(
+            self._safe_int(key, 0) for key in (GAME_DATA_CATALOG.get_mai_list(list_id).get("mai") or {})
+        )
+        opened_by_gate: dict[int, int] = {}
+        spent = failures = 0
+        any_point_left = False
+        with self.store.lock:
+            for gate_id in gate_ids:
+                points = self._mai_gate(list_id, gate_id).get("pts")
+                if not isinstance(points, dict):
+                    continue
+                ordered_points = self._mai_client_ordered_points(points)
+                key = f"八门:{list_id}:{gate_id}"
+                before = min(len(ordered_points), max(0, self.store.state.progression.stage_progress.get(key, 0)))
+                count = before
+                while count < len(ordered_points):
+                    cost = max(0, self._safe_int(ordered_points[count][1].get("zq"), 0))
+                    if self.character.zq < cost:
+                        break
+                    self.character.zq -= cost
+                    spent += cost
+                    rate = min(100, max(0, self._safe_int(ordered_points[count][1].get("prob"), 0)) + 20)
+                    if self.random.randrange(100) < rate:
+                        count += 1
+                    else:
+                        failures += 1
+                any_point_left = any_point_left or count < len(ordered_points)
+                if count != before:
+                    self.store.state.progression.stage_progress[key] = count
+                    opened_by_gate[gate_id] = count - before
+            if opened_by_gate:
+                self.store.save()
+        for gate_id in opened_by_gate:
+            self._send_mai_attempt_result(list_id, gate_id, None)
+        if not opened_by_gate:
+            if spent:
+                self._send_stats({StatType.ZQ: self.character.zq})
+            self._send_system_chat(
+                f"查克拉精华不足，{failures} 次开通失败，消耗查克拉精华 {spent}。" if spent
+                else ("查克拉精华不足。" if any_point_left else "这里的八门穴位已经全部开通。")
+            )
+            return
+        self._grant_mai_shared_experience(sum(opened_by_gate.values()))
+        self._send_mai_character_progress(list_id)
+        self._send_stats({StatType.ZQ: self.character.zq})
+        self._send_all_stats()
+        self._send_mai_statistics()
+        self._send_system_chat(
+            f"一键开启：开通了 {sum(opened_by_gate.values())} 个穴位，失败 {failures} 次，消耗查克拉精华 {spent}。"
+            + ("精华不足，剩下的穴位没有开通。" if any_point_left else "")
+        )
+
     def _send_mai_attempt_result(
         self,
         list_id: int,
@@ -57989,8 +58053,8 @@ class FakeFlashSession:
             monster.hp = 0
             self._handle_monster_killed(monster)
 
-    def _grant_mai_shared_experience(self) -> None:
-        """Adapt the original nearby-player share reward to the local on-map character."""
+    def _grant_mai_shared_experience(self, point_count: int = 1) -> None:
+        """Adapt the original nearby-player share reward to the local on-map character, for each point just opened."""
         amount = max(
             1,
             self.character.level
@@ -58003,10 +58067,10 @@ class FakeFlashSession:
             amount = amount * 3 // 2
         with self.store.lock:
             progression = self.store.state.progression
-            progression.mai_shared_exp += amount
-            progression.mai_shared_exp_count += 1
+            progression.mai_shared_exp += amount * point_count
+            progression.mai_shared_exp_count += point_count
             self.store.save()
-        self._grant_experience(amount)
+        self._grant_experience(amount * point_count)
 
     def _level_up_mai(self) -> None:
         """Consume the authored talisman and ZQ costs after every current point is open."""
