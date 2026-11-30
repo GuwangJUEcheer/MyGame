@@ -3233,7 +3233,7 @@ AUTO_SELL_PROTECTED_SKILL_BOOKS = frozenset({
     6_000_063, 6_000_070, 6_000_129, 6_000_130, 6_000_131, 6_000_132,
     6_000_133,
 })
-AUTO_SELL_JOB_CODE_BY_MASK = {0x01: 100, 0x02: 200, 0x04: 300, 0x08: 400}
+AUTO_SELL_JOB_CODE_BY_INDEX = {1: 100, 2: 200, 3: 300, 4: 400}   # the window's 职业 drop-down: 0 = any, then 火/水/雷/风遁
 AUTO_SELL_CHECK_INTERVAL_SECONDS = 5.0
 AUTO_PICKUP_INTERVAL_SECONDS = 0.5
 AUTO_PICKUP_RANGE_X = 5_000            # the whole map: its drops fly to the player from wherever they lie
@@ -28830,7 +28830,7 @@ class FakeFlashSession:
             return
         flags = self._safe_int(fields[0], 0)
         max_level = max(0, min(120, self._safe_int(fields[1], 0)))
-        job_mask = self._safe_int(fields[2], 0) & 0x0F
+        job_index = max(0, min(len(AUTO_SELL_JOB_CODE_BY_INDEX), self._safe_int(fields[2], 0)))
         max_quality = max(0, min(6, self._safe_int(fields[3], 0)))
         with self.store.lock:
             config = self.store.state.character_config
@@ -28840,7 +28840,7 @@ class FakeFlashSession:
                 "autoSellFragments": bool(flags & 0x04),
                 "autoSellBooks": bool(flags & 0x08),
                 "autoSellMaxLevel": max_level,
-                "autoSellJobMask": job_mask,
+                "autoSellJobMask": job_index,   # key kept so saved settings still load; the value is a drop-down index
                 "autoSellMaxQuality": max_quality,
             })
             self.store.save()
@@ -28851,17 +28851,17 @@ class FakeFlashSession:
         self._send_system_chat("自动出售已开启。" if config["autoSellEnabled"] else "自动出售已关闭。")
 
     @staticmethod
-    def _auto_sell_job_matches(required_job: int, job_mask: int) -> bool:
-        if required_job <= 0 or job_mask <= 0:
+    def _auto_sell_job_matches(required_job: int, job_index: int) -> bool:
+        if required_job <= 0 or job_index <= 0:
             return True
-        return any(job_mask & bit and required_job == job for bit, job in AUTO_SELL_JOB_CODE_BY_MASK.items())
+        return required_job == AUTO_SELL_JOB_CODE_BY_INDEX.get(job_index)
 
     def _run_auto_sell(self) -> None:
         config = self.store.state.character_config
         if not config.get("autoSellEnabled"):
             return
         max_level = max(0, self._safe_int(config.get("autoSellMaxLevel"), 0))
-        job_mask = self._safe_int(config.get("autoSellJobMask"), 0) & 0x0F
+        job_index = self._safe_int(config.get("autoSellJobMask"), 0)
         max_quality = max(0, self._safe_int(config.get("autoSellMaxQuality"), 0))
         sold_slots: list[int] = []
         sold_names: list[str] = []
@@ -28885,7 +28885,7 @@ class FakeFlashSession:
                         continue
                     if max_level > 0 and definition is not None and definition.required_level > max_level:
                         continue
-                    if not self._auto_sell_job_matches(definition.required_job if definition else 0, job_mask):
+                    if not self._auto_sell_job_matches(definition.required_job if definition else 0, job_index):
                         continue
                     if max_quality > 0 and item.aptitude > max_quality:
                         continue
