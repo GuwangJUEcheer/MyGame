@@ -297,15 +297,10 @@ TAILED_BOSS_LEVELS = {
     2_100_138: 200, 2_100_139: 196, 2_100_140: 197, 2_100_141: 198, 2_100_142: 197, 2_100_143: 197, 2_100_144: 198,
     2_100_145: 205, 2_100_146: 210, 2_100_147: 195,
 }
-# These Tailed Beasts arc bosses stand in the open and go for any player who comes near, as the public world bosses do.
-TAILED_ARC_BOSS_IDS = frozenset((2_100_138, 2_100_139, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_147))
-# 日向宁次 stands in the 忍者学校试炼场 and goes for any player who comes near (he swings faster too: FAST_BOSS_ATTACK_SECONDS).
+# 日向宁次 stands in the 忍者学校试炼场; 【测试】忍术演示 is a test target that keeps casting all the elemental jutsu (add_jutsu_demo_dummy.py).
+# How they and the other special bosses act is in BOSS_BEHAVIORS.
 NEJI_ID = 2_100_124
-# 【测试】忍术演示: a test target that keeps casting all the elemental jutsu (add_jutsu_demo_dummy.py); it goes for players too.
 DEMO_DUMMY_ID = 2_100_174
-# the 8 bosses of the 木叶崩溃 arc (add_konoha_crush_arc.py) go for players on sight as well
-KONOHA_CRUSH_BOSS_IDS = frozenset(range(2_100_180, 2_100_188))
-AGGRESSIVE_ARC_BOSS_IDS = frozenset((NEJI_ID, DEMO_DUMMY_ID, *KONOHA_CRUSH_BOSS_IDS))
 # The five 晓 members of the 晓组织出没 event (2100148-2100152) pay like the story bosses of their level.
 AKATSUKI_BOSS_LEVELS = {2_100_148: 188, 2_100_149: 187, 2_100_150: 186, 2_100_151: 189, 2_100_152: 192}
 for _boss_id, _level in AKATSUKI_BOSS_LEVELS.items():
@@ -370,8 +365,33 @@ ELEMENTAL_JUTSU_DAMAGE_PERCENT = {
     9_519: 120, 9_520: 170, 9_521: 160, 9_522: 110,      # 木遁: 四柱牢之术, 花树界降诞, 木枪, 木之锁
     9_523: 130, 9_524: 190, 9_525: 150, 9_526: 200, 9_527: 120, 9_528: 160,      # 土遁: 土流壁, 土龙弹, 地割, 岩雨, 土牢堂无, 土陵返
 }
-# Seconds between attacks of the bosses that swing faster than the others (1.25).
-FAST_BOSS_ATTACK_SECONDS = {NEJI_ID: 0.8, SAGE_NARUTO_CLONE_ID: 0.7, SHADOW_CLONE_BODY_ID: 0.7, DEMO_DUMMY_ID: 1.0}
+
+
+@dataclass(frozen=True)
+class BossBehavior:
+    """How a boss acts in the world, apart from its numbers and jutsu. Every boss follows the common rules (one tick loop, one chase distance,
+    one attack rate) except where BOSS_BEHAVIORS says otherwise: add a boss or a group of bosses there, not as one more set of ids."""
+
+    engages_on_sight: bool = False        # goes for any player who comes near, as the public world bosses do
+    attack_seconds: float | None = None   # seconds between its attacks; None keeps the common boss rate (BOSS_ATTACK_INTERVAL_SECONDS)
+
+
+ON_SIGHT = BossBehavior(engages_on_sight=True)
+BOSS_BEHAVIORS: dict[int, BossBehavior] = {
+    **dict.fromkeys((*range(2_100_138, 2_100_145), 2_100_147), ON_SIGHT),             # the Tailed Beasts arc: they stand in the open
+    **dict.fromkeys(range(2_100_180, 2_100_188), ON_SIGHT),                           # the 木叶崩溃 arc (add_konoha_crush_arc.py)
+    **dict.fromkeys(range(2_200_006, 2_200_013), ON_SIGHT),                           # the bosses of the 草薙剑争夺战 map
+    NEJI_ID: BossBehavior(engages_on_sight=True, attack_seconds=0.8),
+    DEMO_DUMMY_ID: BossBehavior(engages_on_sight=True, attack_seconds=1.0),
+    SAGE_NARUTO_CLONE_ID: BossBehavior(attack_seconds=0.7),                           # he hunts the players who carry crime: CRIMINAL_HUNTER_TEMPLATES
+    SHADOW_CLONE_BODY_ID: BossBehavior(attack_seconds=0.7),
+    **dict.fromkeys((2_100_080, 2_100_081, 2_100_083), BossBehavior(attack_seconds=0.6)),   # the fast world Kage 纲手, 我爱罗, 雷影
+}
+
+
+def boss_behavior(template_id: int) -> BossBehavior:
+    return BOSS_BEHAVIORS.get(template_id, BossBehavior())
+
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
 SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘笈 ... 空天秘笈: each adds progress to one 柔拳 stage
 NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388
@@ -463,7 +483,6 @@ ARTIFACT_OWNERSHIP_SECONDS = 7 * 24 * 60 * 60
 TRUE_KUSANAGI_SWORD_ITEM_ID = 17_200_001
 ARTIFACT_SWORD_IDS = (KUSANAGI_SWORD_ITEM_ID, TRUE_KUSANAGI_SWORD_ITEM_ID)
 ARTIFACT_WAR_BOSS_SWORD = {2_200_006: KUSANAGI_SWORD_ITEM_ID, 2_200_012: TRUE_KUSANAGI_SWORD_ITEM_ID}
-ARTIFACT_WAR_MAP_BOSS_IDS = frozenset(range(2_200_006, 2_200_013))     # every boss of the map goes for the players on its own
 # 草薙剑争夺战 (map 501000000): its bosses drop this many kinds of the prize pool at once.
 ARTIFACT_WAR_BOSS_IDS = frozenset({2_200_006, 2_200_012})
 ARTIFACT_WAR_BOSS_PRIZE_KINDS = (15, 20)
@@ -2374,8 +2393,6 @@ class PetSpeedField(str, Enum):
 # 写轮眼 and 轮回眼 gave too much when full: what they add is a tenth of their authored stage values.
 # The world bosses 纲手 / 我爱罗 / 雷影: they swing every 1.2 seconds (other Bosses every 2.5); 纲手's critical hits do four times the
 # damage (others twice); her 创造再生 and 掌仙术 heal her by this share of her maximum HP.
-FAST_WORLD_KAGE_ATTACK_SECONDS = 0.6
-FAST_WORLD_KAGE_IDS = frozenset({2_100_080, 2_100_081, 2_100_083})
 WORLD_KAGE_CRITICAL_MULTIPLIER = {2_100_080: 4}
 MONSTER_HEAL_PERCENT = {3_001: 8, 3_000: 3}
 # 挑战第七班 paid forty times its 800 尾兽残魂宝箱; its chests are now 100 (copy id -> item id -> the count paid, multiplier or not)
@@ -39246,9 +39263,9 @@ class FakeFlashSession:
         )
         if self._copy1_extra_attacks(monster, definition):
             base = min(base, self.COPY1_SKILLED_ATTACK_INTERVAL_SECONDS)
-        if monster.template_id in FAST_WORLD_KAGE_IDS:
-            base = FAST_WORLD_KAGE_ATTACK_SECONDS
-        base = FAST_BOSS_ATTACK_SECONDS.get(monster.template_id, base)
+        own_seconds = boss_behavior(monster.template_id).attack_seconds
+        if own_seconds is not None:
+            base = own_seconds
         return base / max(1.0, monster.frenzy_speed_multiplier)
 
     @synchronized_world_combat
@@ -40172,9 +40189,7 @@ class FakeFlashSession:
                      or self._is_wild_boss(monster, definition)
                      or monster.second_phase
                      or temple_boss
-                     or monster.template_id in TAILED_ARC_BOSS_IDS
-                     or monster.template_id in AGGRESSIVE_ARC_BOSS_IDS
-                     or monster.template_id in ARTIFACT_WAR_MAP_BOSS_IDS)
+                     or boss_behavior(monster.template_id).engages_on_sight)
             )
             if copy1_trainer and not self._copy1_is_lower_floor(monster.foothold):
                 self._broadcast_server_monster_teleport(

@@ -34,7 +34,7 @@ class KonohaCrushArcTests(unittest.TestCase):
         for template_id, name, _, level, _, _, _, jutsu, _ in arc.BOSSES:
             definition = CATALOG.get_monster_definition(template_id)
             if (definition.name, definition.level, definition.boss, {skill for skill, _ in jutsu} <= skills_of(template_id),
-                    template_id in game.AGGRESSIVE_ARC_BOSS_IDS) != (name, level, True, True, True):
+                    game.boss_behavior(template_id).engages_on_sight) != (name, level, True, True, True):
                 wrong.append(template_id)
         self.assertEqual(wrong, [])
 
@@ -51,5 +51,6 @@ class KonohaCrushArcTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
 
 

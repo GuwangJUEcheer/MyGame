@@ -1,4 +1,4 @@
-"""The Tailed Beasts arc: no 九尾 and no 六道仙人 stand in its maps, and the bosses that do stand there go for players on their own."""
+﻿"""The Tailed Beasts arc: no 九尾 and no 六道仙人 stand in its maps, and the bosses that do stand there go for players on their own."""
 import sys
 import unittest
 from pathlib import Path
@@ -24,8 +24,9 @@ class TailedArcBossTests(unittest.TestCase):
 
     def test_every_boss_standing_in_the_arc_goes_for_players_on_its_own(self):
         bosses = {boss_id for boss_id in plan.BOSS_MAPS if boss_id in self.standing}
-        self.assertEqual(bosses - game.TAILED_ARC_BOSS_IDS, set())
+        self.assertEqual({boss for boss in bosses if not game.boss_behavior(boss).engages_on_sight}, set())
 
 
 if __name__ == '__main__':
     unittest.main()
+

@@ -1,6 +1,6 @@
-"""【四战】火影·纲手, 风影·我爱罗 and 雷影·艾 (the world bosses of 木叶村, 砂之国边境 and 雷之国): they no longer jump, so they stay on the
+﻿"""【四战】火影·纲手, 风影·我爱罗 and 雷影·艾 (the world bosses of 木叶村, 砂之国边境 and 雷之国): they no longer jump, so they stay on the
 ground, and 纲手 learns 创造再生 (3001) and 掌仙术 (3000), which heal her (see FakeFlashSession._activate_copy_monster_buff).
-Their faster attacks and 纲手's heavy critical hits are rules in the server (FAST_WORLD_KAGE_ATTACK_SECONDS, WORLD_KAGE_CRITICAL_MULTIPLIER).
+Their faster attacks and 纲手's heavy critical hits are rules in the server (BOSS_BEHAVIORS, WORLD_KAGE_CRITICAL_MULTIPLIER).
 
 Run with --apply to write the live files (a backup must already exist).
 """
@@ -67,3 +67,4 @@ def main() -> None:
 
 if __name__ == '__main__':
     main()
+

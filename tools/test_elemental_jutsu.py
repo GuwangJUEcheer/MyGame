@@ -55,7 +55,7 @@ class ElementalJutsuTests(unittest.TestCase):
     def test_the_demo_dummy_casts_all_twenty_jutsu_and_stands_in_the_academy(self):
         dummy = CATALOG.get_monster_definition(game.DEMO_DUMMY_ID)
         standing = [spawn.template_id for spawn in CATALOG.get_map(100_010_000).monsters].count(game.DEMO_DUMMY_ID)
-        self.assertEqual(({attack.skill_id for attack in dummy.attacks}, standing, game.DEMO_DUMMY_ID in game.AGGRESSIVE_ARC_BOSS_IDS),
+        self.assertEqual(({attack.skill_id for attack in dummy.attacks}, standing, game.boss_behavior(game.DEMO_DUMMY_ID).engages_on_sight),
                          (set(range(9503, 9523)), 1, True))
 
     def test_the_dragons_and_great_waves_are_drawn_bigger_than_the_rest(self):
@@ -69,6 +69,7 @@ class ElementalJutsuTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
 
 
 

@@ -1,4 +1,4 @@
-"""【BOSS】日向宁次: level 100, goes for players who come near, swings fast, and pays his prizes."""
+﻿"""【BOSS】日向宁次: level 100, goes for players who come near, swings fast, and pays his prizes."""
 from types import SimpleNamespace
 import unittest
 
@@ -26,7 +26,7 @@ class NejiBossTests(unittest.TestCase):
                                   _copy1_extra_attacks=lambda monster, definition: False)
         monster = SimpleNamespace(template_id=NEJI, frenzy_speed_multiplier=1.0)
         interval = game.FakeFlashSession._monster_attack_interval(session, monster)
-        self.assertEqual((NEJI in game.AGGRESSIVE_ARC_BOSS_IDS, interval), (True, 0.8))
+        self.assertEqual((game.boss_behavior(NEJI).engages_on_sight, interval), (True, 0.8))
 
     def test_each_of_the_eight_柔拳_scrolls_drops_five_at_a_time(self):
         scrolls = [prize(item) for item in range(15_033_001, 15_033_009)]
@@ -46,3 +46,4 @@ class NejiBossTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
