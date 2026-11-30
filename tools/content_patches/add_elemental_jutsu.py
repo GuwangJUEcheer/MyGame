@@ -68,6 +68,28 @@ JUTSU = (
 # boss template -> the jutsu (by stem) he gets; ids: 2100113 宇智波鼬, 2100119/20 佐助, 2100110 自来也, 2100131 白, 2100129 琳, 2100052 鬼鲛,
 # 2100111 千代, 2100109 小南, 2100112 蝎, 2100133 狐忍鸣人, 2100134 六道鸣人, 2100130 卡卡西, 2100128 水门, 2100022 雷影,
 # 2100098 秽土转生·初代火影, 2100107 大和, 2100117 药师兜
+ELEMENTS = ('火遁', '水遁', '风遁', '雷遁', '木遁')      # four jutsu each, in the order of JUTSU
+# element -> (beats, beaten by) as the server settles it (fake_flash_server: ELEMENT_BEATS, ELEMENT_BEATEN_ALSO_BY)
+COUNTERS = {
+    '火遁': ('风遁、木遁', '水遁'), '水遁': ('火遁', '土遁'), '风遁': ('雷遁', '火遁'), '雷遁': ('土遁', '风遁'), '木遁': ('土遁', '火遁'),
+}
+BIG_DAMAGE = ('great-annihilation', 'fire-dragon', 'shark-bomb', 'lightning-hound', 'thunder-dragon', 'thunder-strike')
+
+
+def kind_of(jutsu: Jutsu) -> str:
+    """伤害类 (the big ones), 控制类 (stun, slow), 持续伤害类 (poison) or 削弱类 (takes attack, defence, chakra, speed or evasion away)."""
+    if jutsu.stem in BIG_DAMAGE:
+        return '伤害类'
+    return {'stun': '控制类', 'slow': '控制类', 'poison': '持续伤害类'}.get(jutsu.debuff[0], '削弱类')
+
+
+def described(index: int, jutsu: Jutsu) -> str:
+    """The skill text: its element and kind, what it does, and how the elements counter it."""
+    element = ELEMENTS[index // 4]
+    beats, beaten_by = COUNTERS[element]
+    return f'【{element}·{kind_of(jutsu)}】{jutsu.text}克制{beats}（伤害+30%），被{beaten_by}克制（伤害-30%）。'
+
+
 OWNERS = {
     2_100_113: ('great-annihilation',), 2_100_119: ('fire-dragon',), 2_100_120: ('fire-claw',), 2_100_110: ('phoenix-sage-fire',),
     2_100_131: ('shark-bomb', 'water-trumpet'), 2_100_129: ('water-collision',), 2_100_052: ('shark-bomb', 'water-burst'),
@@ -125,9 +147,9 @@ def patch(raw: bytes, manifest: dict):
     if any(f'{skill_id:07d}' in fields(table) for skill_id in ids.values()):
         raise ValueError('Skill ids are already occupied')
     swfs, strings = {}, {}
-    for jutsu in JUTSU:
+    for index, jutsu in enumerate(JUTSU):
         skill = kage_skills.KageSkill(ids[jutsu.stem], jutsu.stem, names[jutsu.stem], 'attack', 'feet' if jutsu.feet else 'body',
-                                      jutsu.text, debuff=jutsu.debuff)
+                                      described(index, jutsu), debuff=jutsu.debuff)
         frames, origin = frames_of(jutsu)
         key = f'{skill.skill_id:07d}'
         bundle = f'Skill_000_skill_{key}_hit_0'

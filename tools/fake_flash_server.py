@@ -2140,10 +2140,17 @@ SHIELD_ELEMENT_BY_SKILL = {9_301: "fire", 9_302: "water", 9_303: "thunder", 9_30
 SHIELD_NAME_BY_SKILL = {
     9_301: "火遁·炎环盾", 9_302: "水遁·水镜盾", 9_303: "雷遁·雷光盾", 9_304: "风遁·风旋盾", 9_305: "土遁·岩壁盾",
 }
-ELEMENT_BEATS = {"fire": "wind", "wind": "thunder", "thunder": "earth", "earth": "water", "water": "fire"}
-ELEMENT_NAMES = {"fire": "火遁", "water": "水遁", "thunder": "雷遁", "wind": "风遁", "earth": "土遁"}
+ELEMENT_BEATS = {"fire": "wind", "wind": "thunder", "thunder": "earth", "earth": "water", "water": "fire", "wood": "earth"}
+# 木遁 sits outside the cycle (it is a blend of earth and water): it beats earth, and fire beats it.
+ELEMENT_BEATEN_ALSO_BY = {"wood": "fire"}
+ELEMENT_NAMES = {"fire": "火遁", "water": "水遁", "thunder": "雷遁", "wind": "风遁", "earth": "土遁", "wood": "木遁"}
 ATTACK_ELEMENT_BY_SKILL_FAMILY = {1_001: "fire", 2_001: "water", 3_001: "thunder", 4_001: "wind"}   # skill id // 1000
-ATTACK_ELEMENT_BY_SKILL_ID = {3_120: "earth", 8_016: "thunder", 8_017: "thunder"}
+# The boss jutsu 9503-9522 come four to an element, in this order.
+ELEMENTAL_JUTSU_ELEMENTS = ("fire", "water", "wind", "thunder", "wood")
+ATTACK_ELEMENT_BY_SKILL_ID = {
+    3_120: "earth", 8_016: "thunder", 8_017: "thunder",
+    **{9_503 + index: ELEMENTAL_JUTSU_ELEMENTS[index // 4] for index in range(20)},
+}
 SHIELD_CONTROL_IMMUNE_ABOVE_LEVEL = 25
 SHIELD_REVERSE_COUNTER_ABOVE_LEVEL = 50
 SHIELD_REVERSE_COUNTER_REDUCTION = 50
@@ -2155,6 +2162,7 @@ JUTSU_REVERSE_COUNTER_ABOVE_LEVEL = 50     # 反克制: being countered turns in
 ELEMENT_BY_JOB = {100: "fire", 200: "water", 300: "thunder", 400: "wind"}
 # 水影, 土影; 角都 uses all four, so he has none; the others follow their jutsu
 ELEMENT_BY_MONSTER_TEMPLATE = {
+    2_100_098: "wood", 2_100_107: "wood",           # 秽土转生·初代火影, 大和: the 木遁 users
     2_100_023: "water", 2_100_024: "earth", 2_100_025: None,
     2_100_070: "water", 2_100_071: "thunder", 2_100_072: None, 2_100_073: "earth", 2_100_074: "wind", 2_100_075: "earth",
     2_100_080: None, 2_100_081: "earth", 2_100_082: "wind", 2_100_083: "thunder", 2_100_084: "water", 2_100_085: "earth",
@@ -44983,9 +44991,9 @@ class FakeFlashSession:
         the second case is turned around (反克制)."""
         if attack_element is None or target_element is None:
             return 1.0
-        if ELEMENT_BEATS[attack_element] == target_element:
+        if ELEMENT_BEATS[attack_element] == target_element or ELEMENT_BEATEN_ALSO_BY.get(target_element) == attack_element:
             return ELEMENT_ADVANTAGE_PERCENT / 100
-        if ELEMENT_BEATS[target_element] == attack_element:
+        if ELEMENT_BEATS[target_element] == attack_element or ELEMENT_BEATEN_ALSO_BY.get(attack_element) == target_element:
             reversed_counter = attack_level > JUTSU_REVERSE_COUNTER_ABOVE_LEVEL
             return (ELEMENT_ADVANTAGE_PERCENT if reversed_counter else ELEMENT_DISADVANTAGE_PERCENT) / 100
         return 1.0
