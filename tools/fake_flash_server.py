@@ -641,8 +641,29 @@ TEN_TAIL_BADGE_ID = 1_410_011
 TRUE_TAIL_BADGE_STAGES = 10
 TAIL_BADGE_STONE_IDS = tuple(range(13_200_000, 13_200_010))
 EDO_TENSEI_COPY_ID = 4
-EDO_TENSEI_WAVE_MONSTERS = 100        # ordinary monsters in every wave of the 秽土转生 copy (the bosses come on top)
-EDO_TENSEI_BOSS_WAVE_EVERY = 5        # every fifth wave of the 秽土转生 copy brings a boss
+EDO_TENSEI_WAVE_MONSTERS = 30         # ordinary monsters in every wave of the 秽土转生 copy (the wave's Boss comes on top, once they are down)
+EDO_TENSEI_BOSS_WAVE_EVERY = 5        # every fifth wave of the 秽土转生 copy drops its album cards
+# Every wave ends with one Boss, who comes once the wave's ordinary monsters are down. Over the run the Boss's level climbs from the
+# player's level - 10 to the player's level; each wave sends the highest ladder Boss not above that level (a level-55 player meets 白, then 君麻吕).
+EDO_TENSEI_BOSS_LEVEL_SPAN = 10
+EDO_TENSEI_BOSS_LADDER = (
+    (20, 2_100_001), (30, 2_100_002), (40, 2_100_003), (50, 2_100_004), (60, 2_100_005), (70, 2_100_006), (80, 2_100_007),
+    (90, 2_100_008), (100, 2_100_009), (110, 2_100_022), (120, 2_100_023), (140, 2_100_024),
+)
+EDO_TENSEI_BOSS_STATS_FIRST, EDO_TENSEI_BOSS_STATS_LAST = 1.1, 1.5     # the Boss's life and attack, a little above his own, rising wave by wave
+EDO_TENSEI_ROUTES_PER_WAVE = 1                                         # the ordinary monsters of a wave all come from one direction
+
+
+def edo_tensei_boss_template(player_level: int, wave_index: int, wave_count: int) -> int:
+    """The Boss that ends wave `wave_index` (0-based) of `wave_count` for a player of this level."""
+    progress = wave_index / max(1, wave_count - 1)
+    target_level = player_level - EDO_TENSEI_BOSS_LEVEL_SPAN * (1 - progress)
+    fitting = [template for level, template in EDO_TENSEI_BOSS_LADDER if level <= target_level]
+    return fitting[-1] if fitting else EDO_TENSEI_BOSS_LADDER[0][1]
+
+
+def edo_tensei_boss_stats(wave_index: int, wave_count: int) -> float:
+    return EDO_TENSEI_BOSS_STATS_FIRST + (EDO_TENSEI_BOSS_STATS_LAST - EDO_TENSEI_BOSS_STATS_FIRST) * wave_index / max(1, wave_count - 1)
 EDO_TENSEI_BOSS_CARD_COUNT = 30        # every boss of the 秽土转生 copy drops this many different album cards
 EDO_TENSEI_CONTROL_SECONDS = 30.0
 EDO_TENSEI_PROMPT_SECONDS = 8.0
@@ -2294,7 +2315,12 @@ FAST_WORLD_KAGE_IDS = frozenset({2_100_080, 2_100_081, 2_100_083})
 WORLD_KAGE_CRITICAL_MULTIPLIER = {2_100_080: 4}
 MONSTER_HEAL_PERCENT = {3_001: 8, 3_000: 3}
 # 挑战第七班 paid forty times its 800 尾兽残魂宝箱; its chests are now 100 (copy id -> item id -> the count paid, multiplier or not)
-COPY_FIXED_ITEM_COUNTS = {5: {11_010_091: 100}}
+COPY_FIXED_ITEM_COUNTS = {
+    1: {11_010_057: 10, 16_000_032: 99, 16_000_036: 20, 16_000_057: 99},    # 第1演习场: 雏田礼包, 手里剑木桩, 手里剑替身木桩, 柔拳灵符
+    4: {15_025_004: 5},                                                      # 秽土转生: 写轮眼祝福丹（大）
+    5: {11_010_091: 100},
+    7: {16_000_015: 50},                                                     # 血之羁绊: 幸运符
+}
 AN_QI_MAX_STAGE = 8            # 手里剑: the eighth is 仙法螺旋手里剑 ...
 SAGE_SHURIKEN_STAGE = 8        # ... which only a player with 仙人模式 active can break through to
 CLONE_ROAM_RADIUS = 700     # how far sideways a 多重影分身 clone goes from the spot its owner used the skill at ...
@@ -5134,6 +5160,7 @@ class MonsterState:
     flee_run_until: float = 0.0
     summoned_by_boss_reel: bool = False
     world_boss_mutant: bool = False
+    copy_attack_multiplier: float = 1.0
     second_phase: bool = False
     summon_rolled: bool = False
     summon_waves_called: int = 0
@@ -8238,8 +8265,9 @@ class GameDataCatalog:
             wave_count = EDO_TENSEI_WAVE_MONSTERS if copy_id == EDO_TENSEI_COPY_ID else base_count + (1 if index < remainder else 0)
             ids = [common_id] * wave_count
             is_last_wave = index == round_count - 1
-            is_boss_wave = copy_id == EDO_TENSEI_COPY_ID and (index + 1) % EDO_TENSEI_BOSS_WAVE_EVERY == 0
-            if is_last_wave or is_boss_wave:
+            if copy_id == EDO_TENSEI_COPY_ID:
+                ids.append(edo_tensei_boss_template(character_level, index, round_count))
+            if copy_id != EDO_TENSEI_COPY_ID and is_last_wave:
                 raw_bosses = closest_row(
                     boss_levels,
                     character_level + add_level,
@@ -12595,6 +12623,7 @@ class FakeFlashSession:
         self.active_copy_target_kills = 0
         self.active_copy_finished = False
         self.active_copy_waves: tuple[tuple[int, ...], ...] = ()
+        self.edo_pending_bosses: tuple[int, ...] = ()      # the 秽土转生 wave's Boss, held back until its ordinary monsters are down
         self.active_copy_wave_index = -1
         self.active_copy_failed = False
         self.active_copy_miss_count = 0
@@ -17929,6 +17958,8 @@ class FakeFlashSession:
     ) -> int:
         """Apply ordinary mutation and the field-Boss frenzy multiplier."""
         multiplier = float(self._elite_multiplier(monster, attr_type))
+        if attr_type == EliteAttribute.ATTACK:
+            multiplier *= monster.copy_attack_multiplier
         if monster.frenzied:
             if attr_type == EliteAttribute.ATTACK:
                 multiplier *= monster.frenzy_attack_multiplier
@@ -20288,6 +20319,7 @@ class FakeFlashSession:
             copy_id,
             (copy_level or self.character.level) if copy_id == 7 else self.character.level,
         )
+        self.edo_pending_bosses = ()
         self.active_copy_wave_index = -1
         client_copy_id = self._copy_client_id(copy_id)
         config = GAME_DATA_CATALOG.copy_config(copy_id) or {}
@@ -20905,6 +20937,7 @@ class FakeFlashSession:
         self.active_copy_target_kills = 0
         self.active_copy_finished = False
         self.active_copy_waves = ()
+        self.edo_pending_bosses = ()
         self.active_copy_wave_index = -1
         self.active_copy_failed = False
         self.active_copy_miss_count = 0
@@ -21520,6 +21553,11 @@ class FakeFlashSession:
         if next_index >= len(self.active_copy_waves) or self.current_map is None:
             return False
         template_ids = self.active_copy_waves[next_index]
+        held_back_bosses = tuple(
+            template_id for template_id in template_ids
+            if self.active_copy_id == EDO_TENSEI_COPY_ID and GAME_DATA_CATALOG.get_monster_definition(template_id).boss
+        )
+        spawn_ids = tuple(template_id for template_id in template_ids if template_id not in held_back_bosses)
         target_common_count = sum(
             not GAME_DATA_CATALOG.get_monster_definition(mid).boss for mid in template_ids
         ) if self.active_copy_id == 7 else 0
@@ -21533,31 +21571,15 @@ class FakeFlashSession:
         if not spawn_portals:
             return False
         spawn_positions = self._copy_wave_spawn_positions(
-            len(template_ids),
+            len(spawn_ids),
             spawn_portals,
             defence_routes,
         )
         for object_id in list(self.monsters):
             if self.monsters[object_id].hp <= 0:
                 self.monsters.pop(object_id, None)
-        edo_target: tuple[int, int] | None = None
-        if self.active_copy_id == 4 and self.current_map is not None:
-            naruto = next(
-                (
-                    npc
-                    for npc in self.current_map.npcs
-                    if npc.name == "鸣人" or npc.template_id == 63
-                ),
-                None,
-            )
-            if naruto is not None:
-                target_x, target_y, _ = self.current_map.ground_position(
-                    naruto.x,
-                    naruto.y,
-                    naruto.foothold,
-                )
-                edo_target = (target_x, target_y)
-        for offset, template_id in enumerate(template_ids):
+        edo_target = self._edo_tensei_target() if self.active_copy_id == EDO_TENSEI_COPY_ID else None
+        for offset, template_id in enumerate(spawn_ids):
             portal = spawn_portals[offset % len(spawn_portals)]
             spawn_x, spawn_y, spawn_foothold = spawn_positions[offset]
             object_id = 6_000 + next_index * 200 + offset
@@ -21606,6 +21628,7 @@ class FakeFlashSession:
             member.active_copy_wave_index = next_index
             member.active_copy_kills = 0
             member.active_copy_target_kills = target_count
+            member.edo_pending_bosses = held_back_bosses
             member.monsters = self.monsters
         if self.active_copy_id in {4, 7}:
             self._send_system_chat(
@@ -21613,6 +21636,48 @@ class FakeFlashSession:
                 f"敌人 {target_count} 个。"
             )
         return True
+
+    def _edo_tensei_target(self) -> tuple[int, int] | None:
+        """Where the 秽土转生 monsters head: the ground under Naruto, not the portal (a portal's y can sit off the floor)."""
+        if self.current_map is None:
+            return None
+        naruto = next((npc for npc in self.current_map.npcs if npc.name == "鸣人" or npc.template_id == 63), None)
+        if naruto is None:
+            return None
+        target_x, target_y, _ = self.current_map.ground_position(naruto.x, naruto.y, naruto.foothold)
+        return target_x, target_y
+
+    EDO_TENSEI_BOSS_OBJECT_OFFSET = 150
+
+    def _spawn_edo_tensei_wave_boss(self, members: list[FakeFlashSession]) -> None:
+        """The wave's ordinary monsters are down: its Boss walks in from the same direction, a little above his own strength."""
+        bosses, wave_index = self.edo_pending_bosses, self.active_copy_wave_index
+        for member in members:
+            member.edo_pending_bosses = ()
+        routes = self._copy_defence_routes(wave_index)
+        portals = [route[0] for route in routes] or [
+            portal for portal in (self.current_map.portals.values() if self.current_map else ()) if portal.name.startswith("msp")
+        ]
+        if not bosses or not portals:
+            return
+        wave_count = len(self.active_copy_waves)
+        x, y, foothold = self._copy_wave_spawn_positions(1, portals[:1], routes[:1])[0]
+        target = self._edo_tensei_target()
+        for offset, template_id in enumerate(bosses):
+            monster = self._spawn_copy_monster(
+                6_000 + wave_index * 200 + self.EDO_TENSEI_BOSS_OBJECT_OFFSET + offset, template_id, x, y, foothold,
+                immobile=False, copy_affinity=-1,
+            )
+            if monster is None:
+                continue
+            stats = edo_tensei_boss_stats(wave_index, wave_count)
+            monster.copy_attack_multiplier = stats
+            monster.max_hp = monster.hp = min(INT32_MAX, round(monster.max_hp * stats))
+            if target is not None:
+                monster.target_x, monster.target_y = target
+            elif routes:
+                monster.target_x, monster.target_y = routes[0][1].x, routes[0][1].y
+        self._send_system_chat(f"第 {wave_index + 1} 波的小怪已清光，BOSS出现了！")
 
     def _copy_defence_routes(
         self,
@@ -21635,6 +21700,8 @@ class FakeFlashSession:
         rounds = spec.get("rounds", {}) if isinstance(spec, dict) else {}
         round_row = rounds.get(f"round{wave_index}", {}) if isinstance(rounds, dict) else {}
         line_count = max(1, self._safe_int(round_row.get("lineCount"), len(routes)))
+        if self.active_copy_id == EDO_TENSEI_COPY_ID:
+            line_count = EDO_TENSEI_ROUTES_PER_WAVE
         if routes:
             offset = wave_index % len(routes)
             routes = routes[offset:] + routes[:offset]
@@ -21747,6 +21814,13 @@ class FakeFlashSession:
         )
         for member in members:
             member.active_copy_kills = new_count
+        if (
+            self.active_copy_id == EDO_TENSEI_COPY_ID
+            and self.edo_pending_bosses
+            and not any(monster.hp > 0 for monster in self.monsters.values())
+        ):
+            self._spawn_edo_tensei_wave_boss(members)
+            return
         if new_count >= self.active_copy_target_kills:
             has_next_wave = self.active_copy_wave_index + 1 < len(self.active_copy_waves)
             if has_next_wave and self.active_copy_id in {3, 4}:
@@ -30729,12 +30803,18 @@ class FakeFlashSession:
         self._send_pve_status()
         self._send_system_chat("百炼忍传的所有关卡已解锁。")
 
+    def _pve_clearing_monsters(self) -> list[MonsterState]:
+        """The monsters that must fall to clear the floor: its Boss(es), or every monster on a floor that has no Boss."""
+        monsters = list(self.monsters.values())
+        bosses = [monster for monster in monsters if GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss]
+        return bosses or monsters
+
     def _complete_active_pve_if_ready(self) -> None:
         if (
             not self.active_pve_level
             or self.active_pve_finished
             or not self.monsters
-            or any(monster.hp > 0 for monster in tuple(self.monsters.values()))
+            or any(monster.hp > 0 for monster in self._pve_clearing_monsters())
         ):
             return
         level_number = self.active_pve_level
@@ -48580,7 +48660,8 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(
                 monster, self._boss_reel_card_rows(), drop_batch_positions,
             )
-        if self.active_copy_id == EDO_TENSEI_COPY_ID and definition.boss:
+        if (self.active_copy_id == EDO_TENSEI_COPY_ID and definition.boss
+                and (self.active_copy_wave_index + 1) % EDO_TENSEI_BOSS_WAVE_EVERY == 0):
             self._spawn_monster_drop_overrides(
                 monster, self._album_card_rows(EDO_TENSEI_BOSS_CARD_COUNT), drop_batch_positions,
             )
