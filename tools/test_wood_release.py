@@ -35,6 +35,13 @@ class WoodReleaseTests(unittest.TestCase):
         self.assertEqual([{9476, 9477} <= {attack.skill_id for attack in CATALOG.get_monster_definition(boss).attacks}
                           for boss in MADARA_BOSSES], [True] * 4)
 
+    def test_the_golem_drains_twenty_percent_of_attack_defence_and_chakra(self):
+        golem_skills = {attack.skill_id for attack in CATALOG.get_monster_definition(game.WOOD_GOLEM_ID).attacks}
+        drains = [(CATALOG.get_skill_definition(skill).effect_type, CATALOG.get_skill_definition(skill).effect_value(1))
+                  for skill in (9479, 9480, 9481)]
+        self.assertEqual(({9479, 9480, 9481} <= golem_skills, drains),
+                         (True, [('lose_eq_atk', 20.0), ('lose_eq_def', 20.0), ('suck_mp', 20.0)]))
+
     def test_the_dragon_is_a_drain_of_ten_percent_held_for_three_seconds(self):
         dragon = CATALOG.get_skill_definition(9476)
         self.assertEqual((dragon.effect_type, dragon.effect_value(1), dragon.effect_duration_ms(1)), ('suck_mp', 10.0, 3_000))
