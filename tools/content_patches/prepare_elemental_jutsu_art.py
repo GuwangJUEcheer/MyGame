@@ -54,7 +54,24 @@ EFFECTS = {
         "several long sharp spears of glowing green-gold energy thrusting forward in a fan, faint wood-grain light, leaf-shaped sparks"),
     "wood-chain": (9522, "木遁·木之锁",
         "thick glowing green vine-like roots whipping out and coiling tightly around a point like chains, leaf-shaped sparks"),
-}
+    # 土遁 (added after the first twenty)
+    "earth-wall": (9523, "土遁·土流壁",
+        "a thick wall of rock and packed earth rising up out of the ground, glowing amber cracks and floating dust particles, bright sparks along the top edge"),
+    "earth-dragon": (9524, "土遁·土龙弹",
+        "a long dragon head made of swirling mud and glowing rock spitting forward, orange-brown glowing core, flying earth chunks and sparkling dust, no scales, no solid body"),
+    "earth-split": (9525, "土遁·地割",
+        "the ground splitting open in a long jagged crack that glows with bright amber light, rock fragments flying up, dust particles, seen from the side"),
+    "rock-rain": (9526, "土遁·岩雨",
+        "a shower of large glowing boulders falling from above, each trailing amber sparks and dust, with a burst of golden dust where they land"),
+    "earth-prison": (9527, "土遁·土牢堂无",
+        "a rounded dome-shaped cell of rock closing in from all sides around a point, glowing amber seams, dust particles, small chains of light"),
+    "earth-spikes": (9528, "土遁·土陵返",
+        "a row of sharp rock spikes thrusting up out of the ground in a wave, glowing amber tips, flying debris and golden dust"),}
+# the element of every picture, for choosing the style references: the first twenty come four to an element, the rest are 土遁
+ELEMENT_ORDER = ('fire', 'water', 'wind', 'thunder', 'wood')
+ELEMENT_OF_STEM = {stem: (ELEMENT_ORDER[index // 4] if index < 20 else 'earth') for index, stem in enumerate(EFFECTS)}
+
+
 def main():
     (ART / "prompts").mkdir(parents=True, exist_ok=True)
     (ART / "originals").mkdir(exist_ok=True)
@@ -72,6 +89,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 

@@ -10,7 +10,7 @@ import sys
 import urllib.request
 
 from build_effect_reference_library import references_for
-from prepare_elemental_jutsu_art import ART, EFFECTS
+from prepare_elemental_jutsu_art import ART, EFFECTS, ELEMENT_OF_STEM
 
 ENDPOINT = 'https://ark.ap-southeast.bytepluses.com/api/v3/images/generations'
 MODEL = 'seedream-4-0-250828'
@@ -24,16 +24,15 @@ PROMPT = (
     'No character, no person.'
 )
 # the game's own effects, as style references: the biggest pictures of the element from the reference library
-# (build_effect_reference_library.py), a different skill each; the five elements in the order of EFFECTS, four jutsu each
-ELEMENT_ORDER = ('fire', 'water', 'wind', 'thunder', 'wood')
+# (build_effect_reference_library.py), a different skill each
 REFERENCES_PER_JUTSU = 3
 
 
-def reference_images(element: int) -> list[str]:
-    pictures = references_for(ELEMENT_ORDER[element], REFERENCES_PER_JUTSU)
+def reference_images(element: str) -> list[str]:
+    pictures = references_for(element, REFERENCES_PER_JUTSU)
     return ['data:image/png;base64,' + base64.b64encode(path.read_bytes()).decode() for path in pictures]
 
-def request_image(prompt: str, api_key: str, element: int) -> bytes:
+def request_image(prompt: str, api_key: str, element: str) -> bytes:
     body = {'model': MODEL, 'image': reference_images(element), 'sequential_image_generation': 'disabled', 'prompt': prompt, 'size': '2048x2048', 'response_format': 'b64_json', 'watermark': False}
     request = urllib.request.Request(ENDPOINT, data=json.dumps(body).encode(),
                                      headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'})
@@ -44,17 +43,18 @@ def request_image(prompt: str, api_key: str, element: int) -> bytes:
 def main(stems: list[str]) -> None:
     api_key = os.environ['ARK_API_KEY']
     (ART / 'singles').mkdir(parents=True, exist_ok=True)
-    for index, (stem, (_, name, design)) in enumerate(EFFECTS.items()):
+    for stem, (_, name, design) in EFFECTS.items():
         target = ART / 'singles' / f'{stem}.png'
         if (stems and stem not in stems) or target.exists():
             continue
         prompt = PROMPT.format(name=name, design=design.split('; about')[0])
-        target.write_bytes(request_image(prompt, api_key, index // 4))
+        target.write_bytes(request_image(prompt, api_key, ELEMENT_OF_STEM[stem]))
         print('Generated', target.name, flush=True)
 
 
 if __name__ == '__main__':
     main(sys.argv[1:])
+
 
 
 

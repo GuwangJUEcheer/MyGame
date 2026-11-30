@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Standard-library local game server with persistent accounts and multiplayer worlds."""
 
 from __future__ import annotations
@@ -366,6 +366,7 @@ ELEMENTAL_JUTSU_DAMAGE_PERCENT = {
     9_511: 150, 9_512: 130, 9_513: 140, 9_514: 170,      # 风遁: 风之镰, 大突破, 旋风, 螺旋刃
     9_515: 190, 9_516: 150, 9_517: 230, 9_518: 200,      # 雷遁: 雷兽追牙, 蛇雷, 雷龙, 落雷
     9_519: 120, 9_520: 170, 9_521: 160, 9_522: 110,      # 木遁: 四柱牢之术, 花树界降诞, 木枪, 木之锁
+    9_523: 130, 9_524: 190, 9_525: 150, 9_526: 200, 9_527: 120, 9_528: 160,      # 土遁: 土流壁, 土龙弹, 地割, 岩雨, 土牢堂无, 土陵返
 }
 # Seconds between attacks of the bosses that swing faster than the others (1.25).
 FAST_BOSS_ATTACK_SECONDS = {NEJI_ID: 0.8, SAGE_NARUTO_CLONE_ID: 0.7, SHADOW_CLONE_BODY_ID: 0.7, DEMO_DUMMY_ID: 1.0}
@@ -2152,6 +2153,7 @@ ELEMENTAL_JUTSU_ELEMENTS = ("fire", "water", "wind", "thunder", "wood")
 ATTACK_ELEMENT_BY_SKILL_ID = {
     3_120: "earth", 8_016: "thunder", 8_017: "thunder",
     **{9_503 + index: ELEMENTAL_JUTSU_ELEMENTS[index // 4] for index in range(20)},
+    **{skill_id: "earth" for skill_id in range(9_523, 9_529)},         # 土遁 (add_earth_jutsu.py)
 }
 SHIELD_CONTROL_IMMUNE_ABOVE_LEVEL = 25
 SHIELD_REVERSE_COUNTER_ABOVE_LEVEL = 50
@@ -67266,3 +67268,4 @@ def serve_forever() -> None:
 
 if __name__ == "__main__":
     serve_forever()
+

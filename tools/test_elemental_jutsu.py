@@ -31,7 +31,7 @@ class ElementalJutsuTests(unittest.TestCase):
         self.assertEqual(lacking, [])
 
     def test_every_jutsu_has_its_own_damage_and_the_big_ones_hit_hardest(self):
-        damage = {stem: CATALOG.get_skill_definition(skill_id).damage_percent(1) for stem, skill_id in IDS.items()}
+        damage = {jutsu.stem: CATALOG.get_skill_definition(IDS[jutsu.stem]).damage_percent(1) for jutsu in plan.JUTSU}
         self.assertEqual((len(damage), damage['thunder-dragon'], damage['great-annihilation'], damage['wood-chain']), (20, 230, 220, 110))
 
     def test_each_jutsu_text_names_its_element_kind_and_counters(self):
@@ -69,6 +69,7 @@ class ElementalJutsuTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
 
 
 

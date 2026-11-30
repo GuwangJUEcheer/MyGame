@@ -21,7 +21,7 @@ import add_shield_ninjutsu as shields
 import build_fire_temple_gameplay as story
 import build_iwagakure_art as art
 from patch_tsuchikage_model import fields, obj, put, unpack
-from prepare_elemental_jutsu_art import ART, EFFECTS
+from prepare_elemental_jutsu_art import ART, EFFECTS, ELEMENT_OF_STEM
 
 LIVE = story.LIVE
 MARKER = 'elemental-jutsu-v1'
@@ -29,12 +29,13 @@ HUGE, LARGE, MEDIUM = 900, 760, 620      # the picture's longest side in pixels:
 # how big each jutsu is drawn (the rest are MEDIUM)
 SIZE_OF = {
     'great-annihilation': HUGE, 'fire-dragon': HUGE, 'water-collision': HUGE, 'thunder-dragon': HUGE,
+    'earth-dragon': HUGE, 'earth-wall': LARGE, 'earth-split': LARGE, 'rock-rain': LARGE, 'earth-prison': LARGE,
     'shark-bomb': LARGE, 'thunder-strike': LARGE, 'flowering-world': LARGE, 'four-pillar-prison': LARGE, 'whirlwind': LARGE,
     'great-breakthrough': LARGE, 'lightning-hound': LARGE, 'snake-thunder': LARGE, 'water-trumpet': LARGE, 'wood-spear': LARGE,
 }
 FEET_MARGIN = 8
 # pictures the model painted right up to a straight edge: their edges thin out instead of ending in a cut line
-FEATHERED = {'great-annihilation': 0.22, 'water-collision': 0.2}
+FEATHERED = {'great-annihilation': 0.22, 'water-collision': 0.2, 'earth-wall': 0.18, 'earth-split': 0.18}
 # ten frames: it gathers, bursts out past full size with a white flash, holds swelling a little, then thins out
 SCALES = (0.3, 0.6, 0.95, 1.12, 1.06, 1.0, 1.03, 1.0, 0.94, 0.8)
 ALPHAS = (0.75, 1, 1, 1, 1, 1, 1, 0.9, 0.55, 0.2)
@@ -84,8 +85,10 @@ ELEMENTS = ('火遁', '水遁', '风遁', '雷遁', '木遁')      # four jutsu 
 # element -> (beats, beaten by) as the server settles it (fake_flash_server: ELEMENT_BEATS, ELEMENT_BEATEN_ALSO_BY)
 COUNTERS = {
     '火遁': ('风遁、木遁', '水遁'), '水遁': ('火遁', '土遁'), '风遁': ('雷遁', '火遁'), '雷遁': ('土遁', '风遁'), '木遁': ('土遁', '火遁'),
+    '土遁': ('水遁', '雷遁、木遁'),
 }
-BIG_DAMAGE = ('great-annihilation', 'fire-dragon', 'shark-bomb', 'lightning-hound', 'thunder-dragon', 'thunder-strike')
+ELEMENT_NAME = {'fire': '火遁', 'water': '水遁', 'wind': '风遁', 'thunder': '雷遁', 'wood': '木遁', 'earth': '土遁'}
+BIG_DAMAGE = ('great-annihilation', 'fire-dragon', 'shark-bomb', 'lightning-hound', 'thunder-dragon', 'thunder-strike', 'earth-dragon', 'rock-rain')
 
 
 def kind_of(jutsu: Jutsu) -> str:
@@ -97,7 +100,7 @@ def kind_of(jutsu: Jutsu) -> str:
 
 def described(index: int, jutsu: Jutsu) -> str:
     """The skill text: its element and kind, what it does, and how the elements counter it."""
-    element = ELEMENTS[index // 4]
+    element = ELEMENT_NAME[ELEMENT_OF_STEM[jutsu.stem]]
     beats, beaten_by = COUNTERS[element]
     return f'【{element}·{kind_of(jutsu)}】{jutsu.text}克制{beats}（伤害+30%），被{beaten_by}克制（伤害-30%）。'
 
@@ -237,5 +240,7 @@ def main() -> None:
 
 if __name__ == '__main__':
     main()
+
+
 
 
