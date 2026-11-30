@@ -375,9 +375,12 @@ class BossBehavior:
 
     engages_on_sight: bool = False        # goes for any player who comes near, as the public world bosses do
     attack_seconds: float | None = None   # seconds between its attacks; None keeps the common boss rate (BOSS_ATTACK_INTERVAL_SECONDS)
+    chases_across_floors: bool = False    # follows its target to another platform, and jumps to it when no path leads there (even a plain monster)
+    teleport_cooldown_seconds: float = 12.0   # how seldom it may jump to a target it cannot walk to
 
 
 ON_SIGHT = BossBehavior(engages_on_sight=True)
+CHASER = BossBehavior(chases_across_floors=True)
 BOSS_BEHAVIORS: dict[int, BossBehavior] = {
     **dict.fromkeys((*range(2_100_138, 2_100_145), 2_100_147), ON_SIGHT),             # the Tailed Beasts arc: they stand in the open
     **dict.fromkeys(range(2_100_180, 2_100_188), ON_SIGHT),                           # the 木叶崩溃 arc (add_konoha_crush_arc.py)
@@ -386,6 +389,7 @@ BOSS_BEHAVIORS: dict[int, BossBehavior] = {
     DEMO_DUMMY_ID: BossBehavior(engages_on_sight=True, attack_seconds=1.0),
     SAGE_NARUTO_CLONE_ID: BossBehavior(attack_seconds=0.7),                           # he hunts the players who carry crime: CRIMINAL_HUNTER_TEMPLATES
     SHADOW_CLONE_BODY_ID: BossBehavior(attack_seconds=0.7),
+    WOOD_GOLEM_ID: CHASER,                                                            # a summoned body: it must reach the players wherever they stand
     **dict.fromkeys((2_100_080, 2_100_081, 2_100_083), BossBehavior(attack_seconds=0.6)),   # the fast world Kage 纲手, 我爱罗, 雷影
 }
 
@@ -12410,7 +12414,6 @@ class FakeFlashSession:
     BOSS_ATTACK_INTERVAL_SECONDS = 1.25                 # every boss swings twice as fast as it once did (2.5 s)
     MONSTER_CHASE_DISTANCE = 320
     BOSS_CHASE_DISTANCE = 1_600
-    BOSS_CHASE_TELEPORT_COOLDOWN_SECONDS = 12.0
     WORLD_BOSS_CHASE_MULTIPLIER = 2
     WILD_BOSS_FRENZY_MARKER = EliteAffix(op(EliteAttribute.VIOLENT), 1, 10_000)
     COPY1_MONSTER_CHASE_DISTANCE = 2_500
@@ -40184,7 +40187,7 @@ class FakeFlashSession:
                 monster.template_id in CRIMINAL_HUNTER_TEMPLATES
                 and any(player.character.crime > 0 for player in players)
             )
-            pursuing_boss = pve_boss or event_boss or hunts_criminals
+            pursuing_boss = pve_boss or event_boss or hunts_criminals or boss_behavior(monster.template_id).chases_across_floors
             world_boss = (
                 definition.boss and not pursuing_boss
                 and self.active_copy_id is None and self.active_hero_copy_id is None
@@ -40531,7 +40534,7 @@ class FakeFlashSession:
                         target_floor.foothold_id,
                     )
                     if path_edge is None:
-                        if not definition.boss and not copy1_trainer:
+                        if not definition.boss and not copy1_trainer and not pursuing_boss:
                             target = None
                             monster.target_character_id = 0
                             monster.returning_home = True
@@ -40540,7 +40543,7 @@ class FakeFlashSession:
                         if current < monster.next_chase_teleport_at:
                             self._broadcast_server_monster_stop(monster, current)
                             continue
-                        monster.next_chase_teleport_at = current + self.BOSS_CHASE_TELEPORT_COOLDOWN_SECONDS
+                        monster.next_chase_teleport_at = current + boss_behavior(monster.template_id).teleport_cooldown_seconds
                         destination_x = self._clamp_monster_walk_x(
                             target_floor,
                             target.x
