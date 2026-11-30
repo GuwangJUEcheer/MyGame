@@ -2784,6 +2784,37 @@ def missing_plus_attributes(aptitude: int, stage: int, current_count: int) -> in
     return max(0, wanted - current_count)
 
 
+RING_PACK_KINDS = 10                                         # kinds of gift pack paid at each ring milestone
+DAILY_RING_YUANBAO = 5_000                                   # paid when the day's 20 rings are done
+WEEKLY_RING_BATCH, WEEKLY_RING_YUANBAO = 20, 3_000           # paid at every 20 of the week's rings
+WEEKLY_RING_FINAL_CARDS = 5                                  # ultimate transform cards paid when all 100 are done
+
+
+@functools.lru_cache(maxsize=1)
+def ring_gift_pack_ids() -> tuple[int, ...]:
+    """Every gift pack (礼包) the ring milestones may pay, the 成长礼包 aside."""
+    catalog = GAME_DATA_CATALOG
+    definitions = ((int(item_id), catalog.get_item_definition(int(item_id))) for item_id in catalog.raw_item_sections["LiBao"])
+    return tuple(item_id for item_id, definition in definitions if definition and "礼包" in definition.name and "成长" not in definition.name)
+
+
+@functools.lru_cache(maxsize=1)
+def ring_ultimate_card_ids() -> tuple[int, ...]:
+    """Every permanent ultimate transform card (终极…变身卡, not the timed ones)."""
+    catalog = GAME_DATA_CATALOG
+    definitions = ((int(item_id), catalog.get_item_definition(int(item_id))) for item_id in catalog.raw_item_sections["ZhuangBei"])
+    return tuple(item_id for item_id, definition in definitions
+                 if definition and definition.name.startswith("终极") and definition.name.endswith("变身卡"))
+
+
+@dataclass(frozen=True)
+class RingMilestoneReward:
+    """What finishing the day's rings, or every 20 of the week's, pays on top of the quest's own reward."""
+
+    items: tuple[tuple[int, int], ...]
+    yuanbao: int
+
+
 @dataclass
 class InventoryItem:
     """One persisted bag or equipment slot."""
@@ -61331,6 +61362,28 @@ class FakeFlashSession:
             ]
         return self.random.choice(available) if available else None
 
+    def _ring_milestone_on_completion(self, mode: str) -> RingMilestoneReward | None:
+        """The extra reward for the ring about to be completed: the day's 20th, or every 20th of the week's (the 100th adds cards)."""
+        if mode == "daily":
+            completed = min(20, self.store.state.ring_daily_count + 1)
+            if completed < 20:
+                return None
+            yuanbao, card_count = DAILY_RING_YUANBAO, 0
+        else:
+            completed = min(100, self.store.state.ring_weekly_count + 1)
+            if completed % WEEKLY_RING_BATCH:
+                return None
+            yuanbao = WEEKLY_RING_YUANBAO
+            card_count = WEEKLY_RING_FINAL_CARDS if completed == 100 else 0
+        packs = self.random.sample(ring_gift_pack_ids(), RING_PACK_KINDS)
+        cards = self.random.sample(ring_ultimate_card_ids(), card_count)
+        return RingMilestoneReward(items=tuple((item_id, 1) for item_id in (*packs, *cards)), yuanbao=yuanbao)
+
+    def _announce_ring_milestone(self, mode: str, milestone: RingMilestoneReward) -> None:
+        names = "、".join(GAME_DATA_CATALOG.get_item_definition(item_id).name for item_id, _ in milestone.items)
+        title = "今日二十环全部完成" if mode == "daily" else "周环又完成了二十环"
+        self._send_system_chat(f"{title}，额外奖励：{names}，元宝 {milestone.yuanbao}。")
+
     def _start_daily_ring_quest(self) -> bool:
         """Compatibility wrapper for tests and older internal callers."""
         return self._start_ring_quest("daily")
@@ -61753,6 +61806,8 @@ class FakeFlashSession:
         is_family_quest = definition.quest_id == 8101
         if is_family_quest:
             self._refresh_family_quest_period()
+        if is_ring_quest:
+            self._refresh_ring_quest_periods()
         reward_multiplier = (
             max(1, min(5, progress.rich_degree)) if is_ring_quest else 1
         )
@@ -61761,11 +61816,12 @@ class FakeFlashSession:
             for reward in definition.item_rewards
             if reward.job in (0, self.character.job)
         ]
+        milestone = self._ring_milestone_on_completion(ring_mode) if is_ring_quest else None
+        if milestone is not None:
+            reward_specs.extend(milestone.items)
         if not self._has_inventory_capacity(reward_specs):
             self._send_system_chat("背包空间不足，无法领取任务奖励。")
             return
-        if is_ring_quest:
-            self._refresh_ring_quest_periods()
         inventory_updates: list[tuple[InventoryItem, bool]] = []
         reward_updates: list[tuple[InventoryItem, bool]] = []
         next_ring_quest_id = 0
@@ -61850,6 +61906,8 @@ class FakeFlashSession:
             self.store.state.money += (
                 definition.reward_money * reward_multiplier + family_gold
             )
+            if milestone is not None:
+                self.store.state.cash_money += milestone.yuanbao
             self._add_zq(definition.reward_zq * reward_multiplier)
             for item_id, count in reward_specs:
                 reward_updates.append(self._add_inventory_item(item_id, count))
@@ -61870,6 +61928,9 @@ class FakeFlashSession:
         )
         updates = {StatType.MONEY: self.store.state.money, StatType.ZQ: self.character.zq}
         self._send_stats(updates)
+        if milestone is not None:
+            self.handle_cash_money("")
+            self._announce_ring_milestone(ring_mode, milestone)
         if is_family_quest:
             self.send_text(
                 f"{op(ServerOpcode.BANGHUI)}:20:"
