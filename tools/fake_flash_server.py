@@ -337,18 +337,18 @@ FIVE_KAGE_THEMED_PRIZES = {
         (11_010_023, 1, 10_000), (11_000_351, 1, 10_000), (15_038_001, 1, 10_000), (1_210_321, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
         (65_000_011, 1, 500), (1_210_207, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
-    2_100_075: ((11_000_292, 1, 10_000), (1_210_517, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_516, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (16_000_184, 3, 10_000)),
+    2_100_075: ((11_000_292, 1, 10_000), (1_210_517, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_516, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
     OBITO_ORANGE_ID: (
         (12_100_023, 1, 10_000), (1_210_253, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_306, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (8_000_129, 1, 10_000), (11_000_423, 1, 10_000),
-        (16_000_184, 3, 10_000), (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
+        (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
     OBITO_WHITE_ID: (
         (12_100_023, 1, 10_000), (1_210_540, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_520, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_521, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (8_000_129, 1, 10_000),
-        (12_100_053, 1, 10_000), (16_000_184, 4, 10_000), (1_210_641, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
+        (12_100_053, 1, 10_000), (1_210_641, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
     OBITO_SIX_PATHS_ID: (
         (12_100_023, 1, 10_000), (12_100_074, 1, 10_000), (12_100_054, 1, 10_000), (1_410_011, 1, 10_000), (13_200_009, 5, 10_000),
-        (8_000_129, 1, 10_000), (16_000_184, 5, 10_000), (1_210_697, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
+        (8_000_129, 1, 10_000), (1_210_697, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
 }
 # the shared pool the rest of the 70-80 kinds is drawn from: (item, count)
@@ -365,7 +365,7 @@ FIVE_KAGE_PRIZE_POOL = (
     *((item, 5) for item in (15_009_003, 15_009_004, 15_009_005)),                                        # essence dew
     *((item, 10) for item in (16_000_012, 16_000_014, 16_000_015)),                                       # stage / aptitude / luck charms
     *((item, 3) for item in (15_011_001, 15_017_001, 15_024_001, 15_039_001, 16_000_556, 15_010_010)),   # rare charms
-    (15_029_001, 10), (16_000_184, 3),                                                                    # forging stones
+    (15_029_001, 10),                                                                                     # forging stones
     *((item, 2) for item in range(13_200_000, 13_200_010)),                                               # tail-beast badge stones
     *((item, 10) for item in (16_000_150, 16_000_151, 16_000_152, 16_000_178, *range(16_000_210, 16_000_215))),   # tail-beast souls
     *((item, 1) for item in (8_000_034, 8_000_035, 8_000_036)),                                           # forbidden scrolls
@@ -961,7 +961,6 @@ NINE_TAILS_EXTRA_DROPS = (
     (15_023_001, 20), (15_023_002, 10), (15_023_003, 10), (15_023_004, 10),  # 通灵潜力符 and the small ones
     (13_200_008, 5),                                             # 九尾徽章打造石
     (15_029_001, 10),                                            # 传说装备打造石
-    (16_000_184, 3, 5_000),                                      # 神话装备打造石: 50%
     (15_040_001, 10),                                            # 梦幻灵珠
     (15_009_005, 5),                                             # 终极精华露
     (15_011_001, 3), (15_017_001, 3), (15_024_001, 3),           # 超级资质符 / 超级悟性符 / 梦幻属性符
@@ -12411,6 +12410,8 @@ class FakeFlashSession:
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
         self._normalize_top_quality_plus_attributes()
+        self._retire_myth_equipment()
+        self._cap_six_paths_plus_attributes()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
         self._grant_best_wills_once()
@@ -15705,6 +15706,8 @@ class FakeFlashSession:
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
         self._normalize_top_quality_plus_attributes()
+        self._retire_myth_equipment()
+        self._cap_six_paths_plus_attributes()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
         self._grant_best_wills_once()
@@ -51688,27 +51691,6 @@ class FakeFlashSession:
         )
         return total
 
-    def _equipped_myth_attribute_rate(self, attribute_type: EquipmentAttribute) -> int:
-        """Sum equipped myth attributes, which the client displays as percentages."""
-        equipped_positions = {op(position) for position in CHARACTER_EQUIPPED_POSITIONS}
-        return sum(
-            values[1]
-            for item in self.store.state.inventory.values()
-            if item.slot in equipped_positions
-            and item.crash_time <= 0
-            and (item.max_endure < 0 or item.endure > 0)
-            for values in item.myth_attributes
-            if len(values) >= 2 and values[0] == op(attribute_type)
-        )
-
-    def _apply_equipped_myth_rate(
-        self,
-        value: int,
-        attribute_type: EquipmentAttribute,
-    ) -> int:
-        rate = self._equipped_myth_attribute_rate(attribute_type)
-        return max(1, round(value * max(0, 100 + rate) / 100))
-
     def _active_item_parameter(self, name: str, *, effect_type: str = "shuxing") -> int:
         """Sum one parameter from currently active, persisted item effects."""
         now = int(time.time())
@@ -51835,7 +51817,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.ATTACK),
             self._equipped_attribute_bonus(EquipmentAttribute.ATTACK_RATE),
             self._active_item_parameter("atk_rate"),
             self._family_flag_attr_rates().get("atk_rate", 0),
@@ -51864,7 +51845,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.DEFENCE),
             self._active_item_parameter("def_rate"),
             self._family_flag_attr_rates().get("def_rate", 0),
             skill_rate,
@@ -51887,7 +51867,6 @@ class FakeFlashSession:
         ) - self._active_skill_buff_value(CombatBuffType.REDUCE_BSK)
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.CRITICAL),
             self._active_item_parameter("bsk_rate"),
             skill_rate,
             self._sage_stat_rate(),
@@ -51912,7 +51891,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.EVASION),
             self._active_item_parameter("avd_rate"),
             skill_rate,
             self._sage_stat_rate(),
@@ -51997,7 +51975,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.MAX_HP),
             self._active_item_parameter("maxhp_rate"),
             self._family_flag_attr_rates().get("maxhp_rate", 0),
             self._active_skill_buff_value(CombatBuffType.REDUCE_AVD_ADD_MAXHP),
@@ -52016,7 +51993,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.MAX_MP),
             self._active_item_parameter("maxmp_rate"),
         ) + self._editor_buff_bonus("查克拉上限")
 
@@ -58351,28 +58327,7 @@ class FakeFlashSession:
             ItemChangeAction.RESET_MYTH_WUXING,
             ItemChangeAction.RESET_MYTH_FORGE,
         }:
-            item = self.store.state.inventory.get(slot)
-            definition = (
-                GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
-                if item is not None
-                else None
-            )
-            if (
-                item is None
-                or definition is None
-                or not self._supports_standard_equipment_forge(definition)
-            ):
-                self._send_system_chat("请先放入可进行神话锻造的普通角色装备。")
-                return
-            if action == ItemChangeAction.WASH_MYTH_ATTRIBUTES:
-                quality = self._safe_int(fields[2], 0) if len(fields) > 2 else 0
-                self._forge_myth_attribute(item, quality)
-            elif action == ItemChangeAction.SELECT_MYTH_ATTRIBUTES:
-                self._send_myth_attribute_result(item, ForgeResult.SUCCESS)
-            elif action == ItemChangeAction.RESET_MYTH_WUXING:
-                self._reset_myth_wuxing(item)
-            else:
-                self._reset_myth_forge(item)
+            self._send_system_chat("神话装备已经取消。")
             return
         if action in (ItemChangeAction.INLAY, ItemChangeAction.INLAY_JADE) and len(fields) > 2:
             self._inlay_equipment_stone(slot, self._safe_int(fields[2], 0))
@@ -58426,130 +58381,6 @@ class FakeFlashSession:
             self._send_system_chat("该装备只支持自身专属玩法，不能使用普通装备打造。")
             return
         handler(item, definition, fields)
-
-    def _send_myth_attribute_result(
-        self,
-        item: InventoryItem,
-        result: ForgeResult,
-    ) -> None:
-        attributes = "@".join(
-            f"{values[0]}&{values[1]}"
-            for values in item.myth_attributes
-            if len(values) >= 2
-        ) or "-"
-        self.send_text(
-            f"{op(ServerOpcode.WASH_MYTH_ATTRIBUTE_RESULT)}:{item.slot}:"
-            f"{op(result)}:{attributes}:{item.myth_forge_count}:"
-            f"{item.myth_forge_type}:{item.myth_skill_id}:"
-            f"{item.myth_skill_level}:{item.myth_wuxing}:"
-            f"{item.myth_wuxing_level}"
-        )
-
-    def _forge_myth_attribute(self, item: InventoryItem, quality: int) -> None:
-        """Settle the five-step myth forge contract exposed by the Nya client."""
-        material_ids = {1: 16_000_185, 2: 16_000_186, 3: 16_000_187}
-        value_ranges = {1: (2, 5), 2: (5, 10), 3: (10, 18)}
-        material_id = material_ids.get(quality, 0)
-        if material_id <= 0:
-            self._send_system_chat("请先选择普通、精良或完美锻造品质。")
-            return
-        if item.myth_forge_count >= 5:
-            self._send_system_chat("该装备的五条神话属性已经锻造完成。")
-            self._send_myth_attribute_result(item, ForgeResult.FAILURE)
-            return
-        if self._inventory_item_quantity(material_id) < 1:
-            self._send_system_chat("神话属性锻造石不足。")
-            return
-        gold_cost = 5_000_000
-        if self.store.state.money < gold_cost:
-            self._send_system_chat("金币不足，需要5000000金币。")
-            return
-        success_rates = (100, 80, 60, 40, 20)
-        success_rate = success_rates[item.myth_forge_count]
-        with self.store.lock:
-            changes = self._consume_inventory_quantity(material_id, 1)
-            self.store.state.money -= gold_cost
-            succeeded = self.random.randrange(100) < success_rate
-            if succeeded:
-                used_types = {
-                    values[0]
-                    for values in item.myth_attributes
-                    if len(values) >= 2
-                }
-                candidates = [
-                    int(attribute_type)
-                    for attribute_type in (
-                        EquipmentAttribute.MAX_HP,
-                        EquipmentAttribute.MAX_MP,
-                        EquipmentAttribute.ATTACK,
-                        EquipmentAttribute.DEFENCE,
-                        EquipmentAttribute.CRITICAL,
-                        EquipmentAttribute.EVASION,
-                    )
-                    if int(attribute_type) not in used_types
-                ]
-                attribute_type = self.random.choice(candidates or [int(EquipmentAttribute.ATTACK)])
-                value_min, value_max = value_ranges[quality]
-                item.myth_attributes.append(
-                    [attribute_type, self.random.randint(value_min, value_max)]
-                )
-                item.myth_forge_count += 1
-                item.myth_forge_type = (item.myth_forge_type * 10 + quality) % 100_000
-                if item.myth_wuxing <= 0:
-                    item.myth_wuxing = self.random.randint(1, 5)
-                item.myth_wuxing_level = max(item.myth_wuxing_level, quality)
-                if item.myth_forge_count >= 3 and item.myth_skill_id <= 0:
-                    item.myth_skill_id = self.random.choice(
-                        (101, 102, 103, 104, 105, 201, 202, 203, 301, 302)
-                    )
-                if item.myth_skill_id > 0:
-                    item.myth_skill_level = max(item.myth_skill_level, quality)
-            self._finish_forge(item, changes, succeeded)
-        result = ForgeResult.SUCCESS if succeeded else ForgeResult.FAILURE
-        self._send_myth_attribute_result(item, result)
-        if succeeded:
-            self._send_all_stats()
-        else:
-            self._send_system_chat("神话属性锻造失败，本次锻造次数不增加。")
-
-    def _reset_myth_wuxing(self, item: InventoryItem) -> None:
-        material_id = 16_000_189
-        if item.myth_forge_count <= 0 or item.myth_wuxing <= 0:
-            self._send_system_chat("该装备还没有可重置的神话五行。")
-            return
-        if self._inventory_item_quantity(material_id) < 1 or self.store.state.money < 5_000_000:
-            self._send_system_chat("神话五行重置石或金币不足。")
-            return
-        candidates = [value for value in range(1, 6) if value != item.myth_wuxing]
-        with self.store.lock:
-            changes = self._consume_inventory_quantity(material_id, 1)
-            self.store.state.money -= 5_000_000
-            item.myth_wuxing = self.random.choice(candidates)
-            self._finish_forge(item, changes, True)
-        self._send_myth_attribute_result(item, ForgeResult.SUCCESS)
-        self._send_all_stats()
-
-    def _reset_myth_forge(self, item: InventoryItem) -> None:
-        material_id = 16_000_188
-        if item.myth_forge_count <= 0:
-            self._send_system_chat("该装备还没有可重置的神话锻造成果。")
-            return
-        if self._inventory_item_quantity(material_id) < 1 or self.store.state.money < 5_000_000:
-            self._send_system_chat("神话锻造重置石或金币不足。")
-            return
-        with self.store.lock:
-            changes = self._consume_inventory_quantity(material_id, 1)
-            self.store.state.money -= 5_000_000
-            item.myth_attributes = []
-            item.myth_forge_count = 0
-            item.myth_forge_type = 0
-            item.myth_skill_id = 0
-            item.myth_skill_level = 0
-            item.myth_wuxing = 0
-            item.myth_wuxing_level = 0
-            self._finish_forge(item, changes, True)
-        self._send_myth_attribute_result(item, ForgeResult.SUCCESS)
-        self._send_all_stats()
 
     def _swap_transform_card_attributes(
         self,
@@ -59758,6 +59589,53 @@ class FakeFlashSession:
                         changed = self._top_up_plus_attributes(item) or changed
             if changed:
                 self.store.save()
+
+    MYTH_STONE_IDS = range(16_000_184, 16_000_190)
+    SIX_PATHS_PLUS_STAGES = (11, 12)
+
+    def _retire_myth_equipment(self) -> None:
+        """神话 forging is gone: wipe what it left on equipment and take its stones out of the bag and warehouse."""
+        changed = False
+        with self.store.lock:
+            for container in (self.store.state.inventory, self.store.state.storage):
+                for slot in [slot for slot, item in container.items() if item.item_id in self.MYTH_STONE_IDS]:
+                    del container[slot]
+                    changed = True
+                for item in container.values():
+                    if item.myth_attributes or item.myth_forge_count or item.myth_wuxing or item.myth_skill_id:
+                        item.myth_attributes, item.myth_forge_type, item.myth_forge_count = [], 0, 0
+                        item.myth_wuxing = item.myth_wuxing_level = item.myth_skill_id = item.myth_skill_level = 0
+                        changed = True
+            if changed:
+                self.store.save()
+
+    def _cap_six_paths_plus_attributes(self) -> None:
+        """Pull the extra attributes of 准六道 and 六道 pieces rolled under the old, ten times larger table down to its top."""
+        changed = False
+        with self.store.lock:
+            for container in (self.store.state.inventory, self.store.state.storage):
+                for item in container.values():
+                    changed = self._cap_plus_attribute_values(item) or changed
+            if changed:
+                self.store.save()
+
+    def _cap_plus_attribute_values(self, item: InventoryItem) -> bool:
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+        if definition is None or definition.stage not in self.SIX_PATHS_PLUS_STAGES:
+            return False
+        rows = GAME_DATA_CATALOG.get_equipment_system_config("plus").get(f"stage{definition.stage}", {}).get(definition.type_name, {})
+        top_by_attribute: dict[int, int] = {}
+        for row in rows.values():
+            attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(row.get("type") or "").lower())
+            if attribute is not None:
+                top_by_attribute[int(attribute)] = max(top_by_attribute.get(int(attribute), 0), self._safe_int(row.get("valueTo"), 0))
+        changed = False
+        for line in item.plus_attributes:
+            top = top_by_attribute.get(line[0]) if len(line) >= 2 else None
+            if top and line[1] > top:
+                line[1] = top
+                changed = True
+        return changed
 
     def _generate_plus_attributes(
         self,

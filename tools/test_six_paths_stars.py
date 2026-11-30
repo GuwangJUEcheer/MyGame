@@ -70,14 +70,14 @@ class SixPathsStatsDataTests(unittest.TestCase):
         steps = [after - before for before, after in zip(values, values[1:])]
         self.assertTrue(all(step > definition.base_attr_value * 4 for step in steps), steps)
 
-    def test_the_ten_extra_attributes_are_tens_of_thousands_to_hundreds_of_thousands_for_attack_and_hundreds_to_thousands_for_crit(self):
+    def test_the_ten_extra_attributes_are_thousands_to_tens_of_thousands_for_attack_and_tens_to_hundreds_for_crit(self):
         for part in ('EquipA', 'EquipC', 'EquipL'):
             rows = list(CATALOG.get_equipment_system_config('plus')['stage11'][part].values())
             self.assertEqual(len(rows), 10, part)
             attack = [row for row in rows if row['type'] == 'atk']
             crit = [row for row in rows if row['type'] == 'bsk']
-            self.assertTrue(all(10_000 <= row['valueFrom'] and row['valueTo'] <= 300_000 for row in attack), part)
-            self.assertTrue(all(100 <= row['valueFrom'] and row['valueTo'] <= 3_000 for row in crit), part)
+            self.assertTrue(all(3_000 <= row['valueFrom'] and row['valueTo'] <= 30_000 for row in attack), part)
+            self.assertTrue(all(30 <= row['valueFrom'] and row['valueTo'] <= 300 for row in crit), part)
 
     def test_the_star_rows_run_to_25_with_beads_for_the_strengthening_and_a_hammer_for_the_refining(self):
         rows = CATALOG.get_equipment_system_config('strength')
