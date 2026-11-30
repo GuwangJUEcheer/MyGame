@@ -2815,6 +2815,38 @@ class RingMilestoneReward:
     yuanbao: int
 
 
+MONSTER_YUANBAO_CHANCE_PER_10K = 500          # an ordinary monster's kill pays yuanbao this often (5%)
+MONSTER_YUANBAO_LEVEL_STEP = 15               # every 15 monster levels the payout range moves up by one step
+MONSTER_YUANBAO_STEP = 5                      # 1-15: 1..5, 16-30: 5..10, 31-45: 10..15 ...
+MONSTER_YUANBAO_MUTANT_MULTIPLIER = 5
+BOSS_BOOK_CHANCE_PER_10K = 1_000              # a world / elite-copy Boss drops a 世界忍术 book, and a 家族忍术 book, each at 10%
+BOSS_FORBIDDEN_BOOK_CHANCE_PER_10K = 100      # and an 奥义禁书 at 1%
+WORLD_SKILL_IDS = (*range(2_000, 2_015), *range(3_000, 3_008))
+FAMILY_SKILL_IDS = range(3_100, 3_300)        # skill ids whose hundreds are 31 and 32, as in SkillDefinition.upgrade_requirements
+
+
+@functools.lru_cache(maxsize=1)
+def boss_book_pools() -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+    """The skill books a Boss may drop: (世界忍术, 家族忍术, 奥义禁书); the forbidden ones are left out of the other two."""
+    catalog = GAME_DATA_CATALOG
+
+    def books_of(skill_ids) -> tuple[int, ...]:
+        found = []
+        for skill_id in skill_ids:
+            skill = catalog.get_skill_definition(skill_id)
+            book = catalog.get_item_definition(skill.book_item_id) if skill and skill.book_item_id else None
+            if book is not None and book.section == "JiNengShu":
+                found.append(skill.book_item_id)
+        return tuple(found)
+
+    forbidden = tuple(sorted(AUTO_SELL_PROTECTED_SKILL_BOOKS))
+    return (
+        tuple(book for book in books_of(WORLD_SKILL_IDS) if book not in forbidden),
+        tuple(book for book in books_of(FAMILY_SKILL_IDS) if book not in forbidden),
+        forbidden,
+    )
+
+
 @dataclass
 class InventoryItem:
     """One persisted bag or equipment slot."""
@@ -48134,6 +48166,8 @@ class FakeFlashSession:
                     pet_experience,
                     defer_save=copy1_common,
                 )
+        if not definition.boss and not tower_enemy:
+            self._grant_monster_yuanbao(monster, definition, defer_save=copy1_common)
         self._trigger_editor_events(
             "击杀怪物",
             {
@@ -48495,6 +48529,8 @@ class FakeFlashSession:
                 + self._named_boss_extra_rows(monster, definition),
                 drop_batch_positions,
             )
+            if boss_reward_source or self._is_hero_copy_boss(monster, definition):
+                self._spawn_monster_drop_overrides(monster, self._boss_skill_book_rows(), drop_batch_positions)
         if monster.summoned_by_boss_reel:
             self._spawn_monster_drop_overrides(
                 monster, self._boss_reel_card_rows(), drop_batch_positions,
@@ -48986,6 +49022,39 @@ class FakeFlashSession:
             self.active_hero_copy_id is not None
             and definition.boss
             and monster.template_id == self.active_hero_boss_id
+        )
+
+    def _roll_monster_yuanbao(self, monster: MonsterState, definition: MonsterDefinition) -> int:
+        """Yuanbao an ordinary monster's kill pays, 0 most of the time: 1-5 up to level 15, then the range rises by 5 every 15 levels; mutants pay 5x."""
+        if definition.boss or self.random.randrange(10_000) >= MONSTER_YUANBAO_CHANCE_PER_10K:
+            return 0
+        step = max(0, definition.level - 1) // MONSTER_YUANBAO_LEVEL_STEP
+        amount = self.random.randint(max(1, step * MONSTER_YUANBAO_STEP), (step + 1) * MONSTER_YUANBAO_STEP)
+        return amount * MONSTER_YUANBAO_MUTANT_MULTIPLIER if monster.elite_affixes else amount
+
+    def _grant_monster_yuanbao(self, monster: MonsterState, definition: MonsterDefinition, *, defer_save: bool = False) -> None:
+        """Pay the yuanbao straight to the purse and show it as a yellow +N, with no drop on the ground."""
+        amount = self._roll_monster_yuanbao(monster, definition)
+        if amount <= 0:
+            return
+        with self.store.lock:
+            self.store.state.cash_money += amount
+            if not defer_save:
+                self.store.save()
+        self.handle_cash_money("")
+        self.send_text(f"{op(ServerOpcode.CHAT_MESSAGE)}:1:512:+{amount}元宝:系统:0:0:-::0:0:0")
+
+    def _boss_skill_book_rows(self) -> tuple[dict[str, Any], ...]:
+        """One roll each for a 世界忍术 book, a 家族忍术 book (10% each) and an 奥义禁书 (1%)."""
+        world, family, forbidden = boss_book_pools()
+        return tuple(
+            {"itemId": self.random.choice(books), "count": 1, "prob10000": chance, "bind": False}
+            for books, chance in (
+                (world, BOSS_BOOK_CHANCE_PER_10K),
+                (family, BOSS_BOOK_CHANCE_PER_10K),
+                (forbidden, BOSS_FORBIDDEN_BOOK_CHANCE_PER_10K),
+            )
+            if books
         )
 
     def _send_yuanbao_pickup_effect(self) -> None:
