@@ -12223,7 +12223,9 @@ class FakeFlashSession:
     COPY1_SEAL_ATTACK_WEIGHT_WITH_FOREST = 100
     COPY1_FOREST_ATTACK_WEIGHT = 100
     COPY1_DARK_SENBON_ATTACK_WEIGHT = 60
-    COPY1_SKILLED_ATTACK_INTERVAL_SECONDS = 1.2
+    COPY1_SKILLED_ATTACK_INTERVAL_SECONDS = 2.0       # a trainee that knows a jutsu swings no faster than an ordinary monster
+    COPY1_ATTACK_SLOT_SECONDS = 0.3                   # the whole arena starts at most one trainee attack per this long, so the client is not drawing a dozen at once
+    COPY1_JUTSU_SLOT_SECONDS = 1.2                    # and at most one distant jutsu (the 五行封印 among them) per this long
     BOSS_ATTACK_INTERVAL_SECONDS = 1.25                 # every boss swings twice as fast as it once did (2.5 s)
     MONSTER_CHASE_DISTANCE = 320
     BOSS_CHASE_DISTANCE = 1_600
@@ -12232,7 +12234,7 @@ class FakeFlashSession:
     COPY1_MONSTER_CHASE_DISTANCE = 2_500
     COPY1_JUTSU_RANGE = 2_500  # a skilled trainee casts at a player anywhere along the arena
     # 第一演习场按击杀即时补充，限制同屏普通怪数量以降低 Flash 渲染压力。
-    COPY1_MOBS_ON_MAP = 50  # fewer, so an area skill does not clear the floor in one hit
+    COPY1_MOBS_ON_MAP = 30  # fewer trainees on screen, so the client draws and animates less
     COPY1_NEXT_BOSS_DELAY_SECONDS = 2.5
     COPY1_LEVEL_SPAN = 3  # trainees run from player level -3 up to +3 over the whole arena
     COPY1_SPREAD = 0.9  # share of the authored width the trainees occupy, around the middle
@@ -12699,6 +12701,8 @@ class FakeFlashSession:
         self.pending_combat_save_at = 0.0
         self.pending_combat_save_started_at = 0.0
         self._auto_sell_next_check_at = time.monotonic() + AUTO_SELL_CHECK_INTERVAL_SECONDS
+        self.copy1_next_attack_slot_at = 0.0
+        self.copy1_next_jutsu_slot_at = 0.0
         self._auto_pickup_next_at = 0.0
         self._activity_gift_next_check_at = 0.0
         self._activity_gifts_pushed: frozenset[int] = frozenset()
@@ -38960,6 +38964,16 @@ class FakeFlashSession:
                 30, self.COPY1_DARK_SENBON_SKILL_ID, level, 600, self.COPY1_DARK_SENBON_ATTACK_WEIGHT))
         return tuple(extra)
 
+    def _claim_copy1_attack_slot(self, monster: MonsterState, current: float, *, jutsu: bool) -> bool:
+        """Let the first arena start only so many trainee attacks (and fewer jutsu) per second; a trainee refused tries again a moment later."""
+        if current >= self.copy1_next_attack_slot_at and (not jutsu or current >= self.copy1_next_jutsu_slot_at):
+            self.copy1_next_attack_slot_at = current + self.COPY1_ATTACK_SLOT_SECONDS
+            if jutsu:
+                self.copy1_next_jutsu_slot_at = current + self.COPY1_JUTSU_SLOT_SECONDS
+            return True
+        monster.next_attack_at = current + self.random.uniform(0.1, 0.3)
+        return False
+
     def _monster_attack_interval(self, monster: MonsterState) -> float:
         """Seconds between a monster's attacks: bosses swing faster than ordinary monsters, the fast world Kage and frenzied ones faster still."""
         definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
@@ -40152,7 +40166,9 @@ class FakeFlashSession:
                     abs(delta_x) <= self.MONSTER_ATTACK_DISTANCE
                     and abs(delta_y) <= self.MONSTER_ATTACK_DISTANCE
                 ):
-                    if current >= monster.next_attack_at:
+                    if current >= monster.next_attack_at and (
+                        not copy1_trainer or self._claim_copy1_attack_slot(monster, current, jutsu=False)
+                    ):
                         attack_slow = self._monster_status_value(
                             monster,
                             "reduce_atk_speed",
@@ -40171,6 +40187,7 @@ class FakeFlashSession:
                     and current >= monster.next_attack_at
                     and abs(delta_x) <= self.COPY1_JUTSU_RANGE
                     and self._copy1_extra_attacks(monster, definition)
+                    and self._claim_copy1_attack_slot(monster, current, jutsu=True)
                 ):
                     # Trainees that know a jutsu cast it at a distant player instead of walking up.
                     monster.next_attack_at = current + (
