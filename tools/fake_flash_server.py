@@ -604,6 +604,15 @@ SHIKI_FUJIN_MARK_DURATION_MS = 30_000
 # not hit a newcomer); players of SPARE_EXEMPT_LEVEL and above are never spared.
 SPARE_ATTACK_RATIO = 10
 SPARE_EXEMPT_LEVEL = 70
+# The world Boss 宇智波斑 never attacks a player below this level, whatever their attack.
+MADARA_MIN_TARGET_LEVEL = 30
+
+
+def players_below_madara_level(players_by_id: dict) -> set[int]:
+    return {
+        character_id for character_id, player in players_by_id.items()
+        if player.character.level < MADARA_MIN_TARGET_LEVEL
+    }
 TAIL_BEAST_EVENT_KEY = "monster-event:7"
 AKATSUKI_EVENT_KEY = "monster-event:13"      # 晓组织出没: a random 晓 member in a random map, several times a day
 # Events whose boss is chosen at random for each round (the same for everyone) and announced to all when the round starts.
@@ -40156,6 +40165,8 @@ class FakeFlashSession:
                 character_id for character_id, attack in spareable_attacks.items()
                 if attack * SPARE_ATTACK_RATIO < monster_attack_power
             }
+            if monster.template_id == self.WORLD_BOSS_TEMPLATE_ID:
+                spared_ids |= players_below_madara_level(players_by_id)
             can_attack = not self._is_wealth_mouse_family(monster.template_id)
             chase_distance = self._monster_chase_distance(definition, monster)
             if copy1_trainer:
