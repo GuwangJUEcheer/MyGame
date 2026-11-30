@@ -34,6 +34,11 @@ class AiSkillArtTests(unittest.TestCase):
         self.assertEqual((CATALOG.skill_names.get(9475), 9475 in skills_of(2_100_073), 9475 in skills_of(2_100_081),
                           (SKILL_DIR / 'Skill_000_skill_0009475_hit_0.swf').exists()), ('沙漠送葬', True, True, True))
 
+    def test_only_日向宁次_uses_回天(self):
+        users = [template for template in (2_100_124, 2_100_135, 5_400_099) if 9478 in skills_of(template)]
+        self.assertEqual((CATALOG.skill_names.get(9478), users, (SKILL_DIR / 'Skill_000_skill_0009478_effect.swf').exists()),
+                         ('回天', [2_100_124], True))
+
     def test_加具土命_is_a_forbidden_jutsu_with_its_book_and_both_pictures(self):
         skill, book = CATALOG.get_skill_definition(3206), CATALOG.get_item_definition(6_000_135)
         world, family, forbidden = game.boss_book_pools()
