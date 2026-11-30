@@ -1,4 +1,4 @@
-"""连斩: a player of level 100 or lower counts every monster; a higher player counts monsters of level 100 or more."""
+"""连斩: a player of level 100 or lower counts monsters of his level minus 15 or more; a higher player counts monsters of level 100 or more."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -23,14 +23,18 @@ CARD_POOL = set(game.GAME_DATA_CATALOG.collection_card_candidates())
 def counts(player_level, monster_level):
     session = game.FakeFlashSession
     player = SimpleNamespace(character=SimpleNamespace(level=player_level),
-                             LIANZHAN_ALL_MONSTERS_UP_TO_PLAYER_LEVEL=session.LIANZHAN_ALL_MONSTERS_UP_TO_PLAYER_LEVEL,
+                             LIANZHAN_LOW_LEVEL_PLAYER_UP_TO=session.LIANZHAN_LOW_LEVEL_PLAYER_UP_TO,
+                             LIANZHAN_LEVEL_MARGIN=session.LIANZHAN_LEVEL_MARGIN,
                              LIANZHAN_HIGH_LEVEL_MONSTER_FROM=session.LIANZHAN_HIGH_LEVEL_MONSTER_FROM)
     return game.FakeFlashSession._counts_for_lianzhan(player, monster_level)
 
 
 class LianzhanTests(unittest.TestCase):
-    def test_a_player_of_level_100_or_lower_counts_every_monster(self):
-        self.assertEqual([counts(player, monster) for player, monster in ((10, 1), (15, 3), (60, 20), (100, 1), (100, 99))], [True] * 5)
+    def test_a_player_of_level_100_or_lower_counts_monsters_of_his_level_minus_15_or_more(self):
+        self.assertEqual([counts(player, monster) for player, monster in ((45, 30), (45, 45), (45, 90), (100, 85), (100, 99), (10, 1))], [True] * 6)
+
+    def test_a_player_of_level_100_or_lower_does_not_count_monsters_more_than_15_below(self):
+        self.assertEqual([counts(player, monster) for player, monster in ((45, 29), (45, 1), (100, 84), (60, 20))], [False] * 4)
 
     def test_a_player_above_level_100_counts_monsters_of_level_100_or_more(self):
         self.assertEqual([counts(150, level) for level in (100, 101, 149, 170, 300)], [True] * 5)
