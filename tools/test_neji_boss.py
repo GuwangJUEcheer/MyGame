@@ -18,6 +18,9 @@ class NejiBossTests(unittest.TestCase):
         definition = CATALOG.get_monster_definition(NEJI)
         self.assertEqual((definition.level, definition.boss), (100, True))
 
+    def test_he_uses_only_黑球炮_八卦六十四掌_and_回天(self):
+        self.assertEqual({attack.skill_id for attack in CATALOG.get_monster_definition(NEJI).attacks}, {9425, 9446, 9478})
+
     def test_he_goes_for_players_and_swings_faster_than_other_bosses(self):
         session = SimpleNamespace(BOSS_ATTACK_INTERVAL_SECONDS=1.25, MONSTER_ATTACK_INTERVAL_SECONDS=2.5,
                                   _copy1_extra_attacks=lambda monster, definition: False)

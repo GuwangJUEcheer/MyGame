@@ -299,10 +299,9 @@ TAILED_BOSS_LEVELS = {
 }
 # These Tailed Beasts arc bosses stand in the open and go for any player who comes near, as the public world bosses do.
 TAILED_ARC_BOSS_IDS = frozenset((2_100_138, 2_100_139, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_147))
-# 日向宁次 stands in the 忍者学校试炼场, goes for any player who comes near and swings every 0.8 seconds (other bosses every 1.25).
+# 日向宁次 stands in the 忍者学校试炼场 and goes for any player who comes near (he swings faster too: FAST_BOSS_ATTACK_SECONDS).
 NEJI_ID = 2_100_124
 AGGRESSIVE_ARC_BOSS_IDS = frozenset((NEJI_ID,))
-NEJI_ATTACK_SECONDS = 0.8
 # The five 晓 members of the 晓组织出没 event (2100148-2100152) pay like the story bosses of their level.
 AKATSUKI_BOSS_LEVELS = {2_100_148: 188, 2_100_149: 187, 2_100_150: 186, 2_100_151: 189, 2_100_152: 192}
 for _boss_id, _level in AKATSUKI_BOSS_LEVELS.items():
@@ -354,6 +353,12 @@ KAGE_KILL_CRIME_TEMPLATES = frozenset({
 # suck_mp: it drains a share of the target's chakra and holds it still (stunned) for the skill's duration.
 WOOD_GOLEM_SKILL_ID, WOOD_GOLEM_ID, WOOD_GOLEM_LIMIT = 9_477, 2_100_172, 1
 WOOD_GOLEM_OFFSETS = (-340, 340)
+# 【四战】鸣人影分身 casts 影分身之术 (9482): four copies of himself (2100173, his numbers and picture, without the skill) stand beside him
+# until they fall.
+SHADOW_CLONE_SKILL_ID, SHADOW_CLONE_BODY_ID = 9_482, 2_100_173
+SHADOW_CLONE_OFFSETS = (-420, -210, 210, 420)
+# Seconds between attacks of the bosses that swing faster than the others (1.25).
+FAST_BOSS_ATTACK_SECONDS = {NEJI_ID: 0.8, SAGE_NARUTO_CLONE_ID: 0.7, SHADOW_CLONE_BODY_ID: 0.7}
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
 SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘笈 ... 空天秘笈: each adds progress to one 柔拳 stage
 NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388
@@ -38959,6 +38964,9 @@ class FakeFlashSession:
         if attack.skill_id == WOOD_GOLEM_SKILL_ID:
             self._raise_wood_golem(monster)
             return
+        if attack.skill_id == SHADOW_CLONE_SKILL_ID:
+            self._raise_shadow_clones(monster)
+            return
         target._apply_server_monster_damage(
             monster,
             attack_action=attack.action,
@@ -38973,6 +38981,14 @@ class FakeFlashSession:
             return
         self._spawn_second_phase_body(WOOD_GOLEM_ID, caster, WOOD_GOLEM_OFFSETS[standing % len(WOOD_GOLEM_OFFSETS)])
         self._broadcast_scrolling_announcement("宇智波斑结印——木遁·木人之术！一尊巨大的木人从地下升了起来！")
+
+    def _raise_shadow_clones(self, caster: MonsterState) -> None:
+        """影分身之术: four copies of the caster stand beside him, unless some of them still stand."""
+        if any(other.template_id == SHADOW_CLONE_BODY_ID and other.hp > 0 for other in self.monsters.values()):
+            return
+        for offset in SHADOW_CLONE_OFFSETS:
+            self._spawn_second_phase_body(SHADOW_CLONE_BODY_ID, caster, offset)
+        self._broadcast_scrolling_announcement("鸣人影分身结印——影分身之术！四个一模一样的鸣人出现在了他的身边！")
 
     @synchronized_world_combat
     def _broadcast_server_monster_attack_clone(
@@ -39208,8 +39224,7 @@ class FakeFlashSession:
             base = min(base, self.COPY1_SKILLED_ATTACK_INTERVAL_SECONDS)
         if monster.template_id in FAST_WORLD_KAGE_IDS:
             base = FAST_WORLD_KAGE_ATTACK_SECONDS
-        if monster.template_id == NEJI_ID:
-            base = NEJI_ATTACK_SECONDS
+        base = FAST_BOSS_ATTACK_SECONDS.get(monster.template_id, base)
         return base / max(1.0, monster.frenzy_speed_multiplier)
 
     @synchronized_world_combat
