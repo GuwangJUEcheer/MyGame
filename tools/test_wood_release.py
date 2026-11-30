@@ -1,4 +1,4 @@
-"""木遁 of the 宇智波斑 bosses: 木龙 drains 10% of the chakra and holds, 木人之术 raises up to two 木人."""
+"""木遁 of the 宇智波斑 bosses: 木龙 drains 10% of the chakra and holds, 木人之术 raises one 木人 at a time."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -54,7 +54,7 @@ class WoodReleaseTests(unittest.TestCase):
         call = self.session._apply_timed_skill_buff.call_args.kwargs
         self.assertEqual((self.session.character.mp, call['effect_type'], call['duration_ms']), (maximum - round(maximum * 0.10), 'stun', 3_000))
 
-    def test_no_more_than_two_golems_stand_at_once(self):
+    def test_no_more_than_one_golem_stands_at_once(self):
         self.session._spawn_second_phase_body = Mock()
         self.session._broadcast_scrolling_announcement = Mock()
         self.session.monsters = {}
@@ -63,7 +63,7 @@ class WoodReleaseTests(unittest.TestCase):
             self.session._raise_wood_golem(caster)
             if self.session._spawn_second_phase_body.call_count > len(self.session.monsters):
                 self.session.monsters[len(self.session.monsters) + 10] = SimpleNamespace(template_id=game.WOOD_GOLEM_ID, hp=1)
-        self.assertEqual(self.session._spawn_second_phase_body.call_count, 2)
+        self.assertEqual(self.session._spawn_second_phase_body.call_count, 1)
 
 
 if __name__ == '__main__':

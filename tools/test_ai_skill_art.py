@@ -39,6 +39,11 @@ class AiSkillArtTests(unittest.TestCase):
         self.assertEqual((CATALOG.skill_names.get(9478), users, (SKILL_DIR / 'Skill_000_skill_0009478_effect.swf').exists()),
                          ('回天', [2_100_124], True))
 
+    def test_日向宁次_stands_in_the_忍者学校试炼场_and_in_no_story_arc_map(self):
+        standing = {map_id: [spawn.template_id for spawn in CATALOG.get_map(map_id).monsters].count(2_100_124)
+                    for map_id in (100_010_000, 115_360_000, 115_390_000)}
+        self.assertEqual(standing, {100_010_000: 1, 115_360_000: 0, 115_390_000: 0})
+
     def test_加具土命_is_a_forbidden_jutsu_with_its_book_and_both_pictures(self):
         skill, book = CATALOG.get_skill_definition(3206), CATALOG.get_item_definition(6_000_135)
         world, family, forbidden = game.boss_book_pools()

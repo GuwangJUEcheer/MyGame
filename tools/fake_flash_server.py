@@ -346,9 +346,9 @@ KAGE_KILL_CRIME_TEMPLATES = frozenset({
     2_100_075, 2_100_085, 2_100_024,        # 土影: arena, 四战, the ladder world Boss
     2_100_074, 2_100_082,                   # 风影·我爱罗 dies as the 一尾·守鹤 he turns into: arena, 四战
 })
-# 宇智波斑's 木遁: 木遁·木人之术 (9477) raises a 【木遁】木人 beside him, two at a time at most; 木遁·木龙 (9476) is a skill of effect type
+# 宇智波斑's 木遁: 木遁·木人之术 (9477) raises a 【木遁】木人 beside him, one at a time at most; 木遁·木龙 (9476) is a skill of effect type
 # suck_mp: it drains a share of the target's chakra and holds it still (stunned) for the skill's duration.
-WOOD_GOLEM_SKILL_ID, WOOD_GOLEM_ID, WOOD_GOLEM_LIMIT = 9_477, 2_100_172, 2
+WOOD_GOLEM_SKILL_ID, WOOD_GOLEM_ID, WOOD_GOLEM_LIMIT = 9_477, 2_100_172, 1
 WOOD_GOLEM_OFFSETS = (-340, 340)
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
 BOSS_RANDOM_DROPS = {                                      # template -> ((item, count, per 10,000), ...), rolled on every kill
