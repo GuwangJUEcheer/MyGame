@@ -36,6 +36,7 @@ from typing import Any, Callable, Iterable
 import eye_mastery
 import max_equipment
 import sage_mode
+import world_npc
 
 from multiplayer_backend import (
     ACCOUNT_SERVICE,
@@ -415,6 +416,7 @@ BOSS_RANDOM_DROPS = {                                      # template -> ((item,
     2_100_113: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬
     2_100_152: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬·晓
     NEJI_ID: NEJI_PRIZES,                                  # 日向宁次
+    **dict.fromkeys(world_npc.TEMPLATE_IDS, world_npc.PRIZES),   # the wandering ninja NPCs
 }
 FIVE_KAGE_THEMED_PRIZES = {
     2_100_070: ((11_010_101, 1, 10_000), (16_000_156, 1, 10_000), (1_210_354, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (11_010_099, 1, 10_000), (1_210_353, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
@@ -21629,6 +21631,26 @@ class FakeFlashSession:
             spawned += 1
         return spawned
 
+    def _tick_world_npcs(self, now: float) -> None:
+        """The wandering ninja NPCs of the player's map: now and then one swings at the air or says a line from world_npc_lines.json."""
+        if not self.entered_game or (self.hub is not None and not self.hub.claim_monster_control(self)):
+            return
+        routine = self.__dict__.setdefault('_npc_routine', world_npc.Routine(self.random))
+        for monster in tuple(self.monsters.values()):
+            if monster.template_id not in world_npc.TEMPLATE_IDS or monster.hp <= 0 or not self._monster_is_active(monster):
+                continue
+            for activity in routine.due(monster.object_id, now):
+                if activity == 'say':
+                    self._npc_say(monster, routine.line_for(monster.object_id))
+                elif not monster.target_character_id:
+                    attacks = GAME_DATA_CATALOG.get_monster_definition(monster.template_id).attacks
+                    if attacks:
+                        self._broadcast_server_monster_action(monster, attacks[0].action, now)
+
+    def _npc_say(self, monster: MonsterState, line: str) -> None:
+        definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        self._send_visible(f"{op(ServerOpcode.CHAT_MESSAGE)}:3:8:{line}:{definition.name}:{monster.object_id}:{definition.level}:-::0:0:0")
+
     def _flush_copy1_refill(self) -> None:
         """Refill the slot of every trainee killed since the last tick; bring the next instructor."""
         if (
@@ -37739,6 +37761,7 @@ class FakeFlashSession:
                 self._refresh_monster_if_due()
                 self._tick_server_monsters(now)
                 self._flush_copy1_refill()
+                self._tick_world_npcs(now)
                 self._complete_active_pve_if_ready()
             return
         self._flush_pending_tutorials()
@@ -37762,6 +37785,7 @@ class FakeFlashSession:
         self._refresh_monster_if_due()
         self._tick_server_monsters()
         self._flush_copy1_refill()
+        self._tick_world_npcs(now)
         self._complete_active_pve_if_ready()
         self._tick_hero_copy(now)
         self._tick_copy_objectives(now)
@@ -47906,6 +47930,13 @@ class FakeFlashSession:
         } if isinstance(raw_maps, dict) else set()
         return self.character.map_id in unprotected_maps
 
+    def _add_innocent_kill_crime(self, name: str) -> None:
+        """Killing a wandering ninja NPC costs as much crime as an open-world player kill."""
+        rules = GAME_DATA_CATALOG.pvp_open_config().get("crime")
+        gain = max(0, self._safe_int(rules.get("crimeAddByPlayer"), 0)) if isinstance(rules, dict) else 0
+        if gain and self._change_crime(gain):
+            self._send_character_notice(f"你击杀了无辜的{name}，罪恶值增加了{gain}点。")
+
     def _add_player_kill_crime(self, victim: FakeFlashSession) -> None:
         """Apply the authored crime gain for a normal open-world player kill."""
         if victim._is_pvp_death_penalty_exempt(self):
@@ -48393,7 +48424,10 @@ class FakeFlashSession:
             self._clear_boss_teleport_locks_after_kill(monster)
         if definition.boss:
             self._advance_six_paths_on_boss_kill()
-        self._reduce_crime_for_monster(definition.level)
+        if monster.template_id in world_npc.TEMPLATE_IDS:
+            self._add_innocent_kill_crime(definition.name)
+        else:
+            self._reduce_crime_for_monster(definition.level)
         if monster.template_id in KAGE_KILL_CRIME_TEMPLATES:
             self._change_crime(KAGE_KILL_CRIME)
         respawn_delay = self._monster_respawn_delay(monster, definition)
