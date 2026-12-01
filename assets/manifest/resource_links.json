@@ -22921,6 +22921,29 @@
 },
 {
 "object_type": "M_Char",
+"object_id": "10000092",
+"swf": "Char_10000092",
+"roles": [
+"alert.body",
+"attack.body",
+"dead.body",
+"hit.body",
+"info.portrait",
+"jump.body",
+"ladder.body",
+"rope.body",
+"sit0.body",
+"sit1.body",
+"stab1.body",
+"stab2.body",
+"stab3.body",
+"stand.body",
+"walk.body"
+],
+"evidence": "gamedata:swfName"
+},
+{
+"object_type": "M_Char",
 "object_id": "10000095",
 "swf": "Char_10000095",
 "roles": [

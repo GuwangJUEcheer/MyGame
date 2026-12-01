@@ -1,0 +1,61 @@
+"""A player picks which 须佐 form the avatar shows with the 写轮眼 panel's effect switch: stage 6/7/8 shows the form, a lower stage shows none."""
+from unittest.mock import Mock
+import unittest
+
+import fake_flash_server as game
+from test_monster_rewards import session
+
+BONES, BODY, COMPLETE = game.SUSANOO_FACES
+FOLLOW_ACTUAL = 0
+
+
+def session_at(stage):
+    result = session()
+    result.store.state.progression.stages["写轮眼"] = stage
+    result.character.ling_face = 0
+    result.store.state.progression.effect_xielunyan_stage = FOLLOW_ACTUAL
+    result._send_effect_switch_state = Mock()
+    result._broadcast_xielunyan_status = Mock()
+    result._send_character_look = Mock()
+    return result
+
+
+def pick_effect_stage(result, stage):
+    result.handle_effect_switch(f"{game.op(game.ClientOpcode.EFFECT_SWITCH)}:1:{stage}")
+
+
+def shown_face(result):
+    return result._current_ling_face()
+
+
+class FaceForStageTests(unittest.TestCase):
+    def test_no_form_before_the_first_stage(self):
+        self.assertEqual(game.susanoo_face_for_stage(5), 0)
+
+    def test_each_stage_shows_its_form_and_later_stages_keep_the_newest(self):
+        self.assertEqual([game.susanoo_face_for_stage(stage) for stage in (6, 7, 8, 11)], [BONES, BODY, COMPLETE, COMPLETE])
+
+
+class EffectSwitchTests(unittest.TestCase):
+    def test_following_the_actual_stage_shows_the_newest_form(self):
+        self.assertEqual(shown_face(session_at(8)), COMPLETE)
+
+    def test_picking_an_earlier_susanoo_stage_shows_that_form_and_refreshes_the_look(self):
+        result = session_at(8)
+        pick_effect_stage(result, 6)
+        self.assertEqual((shown_face(result), result._send_character_look.called), (BONES, True))
+
+    def test_picking_a_stage_below_the_susanoo_stages_shows_none(self):
+        result = session_at(8)
+        pick_effect_stage(result, 5)
+        self.assertEqual(shown_face(result), 0)
+
+    def test_following_the_actual_stage_again_brings_the_newest_form_back(self):
+        result = session_at(8)
+        pick_effect_stage(result, 5)
+        pick_effect_stage(result, FOLLOW_ACTUAL)
+        self.assertEqual(shown_face(result), COMPLETE)
+
+
+if __name__ == "__main__":
+    unittest.main()

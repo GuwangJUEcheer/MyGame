@@ -2,6 +2,7 @@
 from pathlib import Path
 import struct
 import tempfile
+import os
 import unittest
 
 import amf3
@@ -70,7 +71,10 @@ class ManifestTests(unittest.TestCase):
 
     def test_rewritten_swf_is_reported_as_changed(self):
         self.refresh()
-        (self.paths.swf_root / "Mob" / "Mob_1.swf").write_bytes(tiny_swf(frames=2))
+        swf = self.paths.swf_root / "Mob" / "Mob_1.swf"
+        swf.write_bytes(tiny_swf(frames=2))
+        later = swf.stat().st_mtime + 10        # a quick rewrite can keep the same timestamp, which the scan cache would take as unchanged
+        os.utime(swf, (later, later))
         _, scan = self.refresh()
         self.assertEqual(scan.changed, ["Mob/Mob_1.swf"])
 

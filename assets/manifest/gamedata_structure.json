@@ -1,6 +1,6 @@
 {
  "file": "GameData.dat",
- "size": 3425018,
+ "size": 3425547,
  "encrypted_header_XGD2": false,
  "section_count": 56,
  "stored_kinds": {
@@ -96,8 +96,8 @@
    "items": 652
   },
   "M_Char": {
-   "stored": "object[120 keys]",
-   "items": 120
+   "stored": "object[121 keys]",
+   "items": 121
   },
   "GongGao": {
    "stored": "object[1 keys]",

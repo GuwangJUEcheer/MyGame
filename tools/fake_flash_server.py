@@ -151,17 +151,15 @@ TOTSUKA_BLADE_FORMS = frozenset({20_100_001, 20_200_001})
 KUSANAGI_SWORD_ITEM_ID = 17_100_001
 KUSANAGI_SHARINGAN_FACE_ID = 10_000_097
 KUSANAGI_SHARINGAN_REQUIRED_STAGE = 9
-# 须佐能乎 shows on its own once the 写轮眼 reaches the stage: the purple 十拳剑
-# effect for 须佐一/二阶段, and the purple gourd-sword body for 完全体须佐能乎 onward.
-SUSANOO_FIRST_STAGE, SUSANOO_COMPLETE_STAGE = 6, 8
-SUSANOO_STAGE_FACE = 10_000_091  # 2.5x copy of 10_000_039; the original stays the equippable 十拳剑 effect
-SUSANOO_COMPLETE_FACE = 10_000_090
+# 须佐能乎 shows on its own once the 写轮眼 reaches the stage: one form per stage from SUSANOO_FIRST_STAGE on (the skeleton 一阶, the muscled
+# 二阶, the armoured 完全体). It follows the 写轮眼 panel's own effect switch (跟随实际 or any stage), so a player picks a form, or none by picking a stage below 6.
+SUSANOO_FACES = (10_000_091, 10_000_092, 10_000_090)
+SUSANOO_FIRST_STAGE = 6
 
 
-def susanoo_face_for_stage(sharingan_stage: int) -> int:
-    if sharingan_stage >= SUSANOO_COMPLETE_STAGE:
-        return SUSANOO_COMPLETE_FACE
-    return SUSANOO_STAGE_FACE if sharingan_stage >= SUSANOO_FIRST_STAGE else 0
+def susanoo_face_for_stage(shown_stage: int) -> int:
+    form = min(len(SUSANOO_FACES), shown_stage - SUSANOO_FIRST_STAGE + 1)
+    return SUSANOO_FACES[form - 1] if form > 0 else 0
 
 
 def resolve_ling_face(
@@ -169,6 +167,7 @@ def resolve_ling_face(
     ling_item_id: int | None,
     kusanagi_item_id: int | None,
     sharingan_stage: int,
+    shown_stage: int | None = None,
 ) -> int:
     """The avatar's effect face: Kusanagi's, an equipped 十拳剑's, else the stage's 须佐."""
     selected_face = max(0, selected_face)
@@ -180,7 +179,7 @@ def resolve_ling_face(
         return selected_face if owns_kusanagi else 0
     if ling_item_id in TOTSUKA_BLADE_FORMS:
         return selected_face or GAME_DATA_CATALOG.ling_qi_advance_face(ling_item_id)
-    return susanoo_face_for_stage(sharingan_stage)
+    return susanoo_face_for_stage(sharingan_stage if shown_stage is None else shown_stage)
 
 
 @dataclass(frozen=True)
@@ -18915,7 +18914,12 @@ class FakeFlashSession:
             ling_item.item_id if ling_item is not None else None,
             kusanagi.item_id if kusanagi is not None else None,
             int(self.store.state.progression.stages.get("写轮眼", 0)),
+            self._shown_xielunyan_stage(),
         )
+
+    def _shown_xielunyan_stage(self) -> int:
+        progression = self.store.state.progression
+        return progression.effect_xielunyan_stage or int(progression.stages.get("写轮眼", 0))
 
     def _base_character_face(self) -> int:
         """Select the original naked, sub-40, or level-40 body for current equipment."""
@@ -29027,6 +29031,7 @@ class FakeFlashSession:
         self._send_effect_switch_state(effect_type, confirm=True)
         if effect_type == 1:
             self._broadcast_xielunyan_status()
+            self._send_character_look()
         else:
             self._broadcast_display_skill_level()
 
@@ -31041,6 +31046,7 @@ class FakeFlashSession:
             ling_item.item_id if ling_item is not None else None,
             kusanagi.item_id if kusanagi is not None else None,
             int(state.progression.stages.get("写轮眼", 0)),
+            state.progression.effect_xielunyan_stage or int(state.progression.stages.get("写轮眼", 0)),
         )
         equipped_look = tuple(
             (item.slot, item.item_id)
