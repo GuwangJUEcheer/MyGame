@@ -43,7 +43,7 @@ class StageDataTests(unittest.TestCase):
         self.assertNotIn(b'stage7', body)
 
 
-class BreakthroughTests(unittest.TestCase):
+class SessionCase(unittest.TestCase):
     def setUp(self):
         self.patch = patch.object(game, 'GAME_DATA_CATALOG', CATALOG)
         self.patch.start()
@@ -88,6 +88,8 @@ class BreakthroughTests(unittest.TestCase):
         progression.stages[sage_mode.LEVEL_KEY] = 1
         progression.stage_progress[sage_mode.ACTIVE_KEY] = 1
 
+
+class BreakthroughTests(SessionCase):
     def test_without_the_sage_mode_active_there_is_no_breakthrough(self):
         self.break_through()
         self.assertEqual((self.stage(), self.session._inventory_item_quantity(STAKE)), (7, 9_999))
@@ -120,6 +122,51 @@ class BreakthroughTests(unittest.TestCase):
         self.store.state.progression.stage_progress['手里剑'] = 100_000
         self.break_through()
         self.assertEqual(self.stage(), 8)
+
+
+class ThrowTests(SessionCase):
+    """What a thrown 仙法螺旋手里剑 does: 5x attack on the hit, then 5x attack every second for 6 seconds, only with 仙人模式 on."""
+    ATTACK = 1_000
+
+    def setUp(self):
+        super().setUp()
+        s = self.session
+        self.store.state.progression.stages['手里剑'] = 8
+        self.store.state.progression.stage_progress['手里剑:开启'] = 1
+        self.monster = game.MonsterState(object_id=2001, max_hp=10 ** 9, hp=10 ** 9)
+        s.monsters = {2001: self.monster}
+        s._current_attack = lambda: self.ATTACK
+        s._player_hit_chance = lambda *args: 100
+        s._apply_copy_damage_rules = lambda monster, damage: damage
+        s._send_visible = self.sent_visible = Mock()
+        for name in ('_record_world_boss_damage', '_record_xiulian_damage', '_send_an_qi_state', '_handle_monster_killed'):
+            setattr(s, name, Mock())
+        s.hub = None
+
+    def throw(self):
+        targets = ['0'] * 15 + ['2001']
+        self.session._apply_an_qi_damage(':'.join([str(game.op(game.ClientOpcode.PLAYER_ATTACK)), *targets]))
+
+    def lost(self):
+        return 10 ** 9 - self.monster.hp
+
+    def test_the_hit_does_five_times_the_attack(self):
+        self.activate_sage_mode()
+        self.throw()
+        self.assertEqual(self.lost(), 5 * self.ATTACK)
+
+    def test_each_second_after_the_hit_takes_five_times_the_attack_again(self):
+        self.activate_sage_mode()
+        self.throw()
+        start = self.monster.skill_statuses['poison']['next_tick_at'] - 1.0
+        for second in range(1, 7):
+            self.session._tick_monster_skill_statuses(start + second)
+        self.assertEqual(self.lost(), 30 * self.ATTACK)
+
+    def test_without_the_sage_mode_it_throws_as_the_rasen_shuriken(self):
+        self.throw()
+        stage_seven = CATALOG.get_cultivation_stage('AnQi', 7)['levels']['4']['atk_rate']
+        self.assertEqual((self.lost(), self.monster.skill_statuses), (self.ATTACK * stage_seven // 100, {}))
 
 
 if __name__ == '__main__':

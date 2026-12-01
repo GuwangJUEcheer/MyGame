@@ -2414,6 +2414,12 @@ COPY_FIXED_ITEM_COUNTS = {
 }
 AN_QI_MAX_STAGE = 8            # 手里剑: the eighth is 仙法螺旋手里剑 ...
 SAGE_SHURIKEN_STAGE = 8        # ... which only a player with 仙人模式 active can break through to
+# 仙法螺旋手里剑 only works while 仙人模式 is on (else the shuriken acts as stage 7). The hit does 5x attack, then for 6 seconds the target takes
+# 5x attack every second (the hit itself is the first of six beats): 30x attack in all.
+SAGE_SHURIKEN_IMPACT_TIMES = 5
+SAGE_SHURIKEN_BLEED_TIMES = 5
+SAGE_SHURIKEN_BLEED_SECONDS = 6
+SAGE_SHURIKEN_BLEED_ICON_SKILL = 9100
 CLONE_ROAM_RADIUS = 700     # how far sideways a 多重影分身 clone goes from the spot its owner used the skill at ...
 CLONE_ROAM_HEIGHT = 400     # ... and how far up or down
 CLONE_POST_OFFSETS = (-240, -100, 100, 240)    # where the four clones stand at first: two to the left, two to the right
@@ -38828,9 +38834,10 @@ class FakeFlashSession:
                     continue
                 payload["next_tick_at"] = now + 1.0
                 value = max(0.0, float(payload.get("value") or 0))
+                flat_damage = int(payload.get("flat_damage") or 0)
                 damage = self._monster_damage_amount(
                     monster,
-                    max(1, round(monster.max_hp * value / 100.0)),
+                    max(1, flat_damage or round(monster.max_hp * value / 100.0)),
                 )
                 caster = (
                     self.hub.session_for_character(
@@ -47246,12 +47253,14 @@ class FakeFlashSession:
         if not self.store.state.progression.stage_progress.get("手里剑:开启", 1):
             return
         stage = self._cultivation_stage("手里剑", AN_QI_MAX_STAGE)
+        sage_shuriken = stage == SAGE_SHURIKEN_STAGE and self._sage_active()
+        shown_stage = SAGE_SHURIKEN_STAGE - 1 if stage == SAGE_SHURIKEN_STAGE and not sage_shuriken else stage
         level = self._an_qi_level()
-        stage_config = GAME_DATA_CATALOG.get_cultivation_stage("AnQi", stage)
+        stage_config = GAME_DATA_CATALOG.get_cultivation_stage("AnQi", shown_stage)
         levels = stage_config.get("levels") if isinstance(stage_config.get("levels"), dict) else {}
         level_data = levels.get(str(level), {}) if isinstance(levels, dict) else {}
         attack = stage_config.get("attack") if isinstance(stage_config.get("attack"), dict) else {}
-        damage_rate = max(1, self._safe_int(level_data.get("atk_rate"), 1))
+        damage_rate = SAGE_SHURIKEN_IMPACT_TIMES * 100 if sage_shuriken else max(1, self._safe_int(level_data.get("atk_rate"), 1))
         target_limit = max(1, self._safe_int(attack.get("target"), 1))
         hits: list[tuple[MonsterState, int]] = []
         successful_hits = 0
@@ -47293,6 +47302,8 @@ class FakeFlashSession:
             monster.hp -= damage
             hits.append((monster, damage))
             successful_hits += 1
+            if sage_shuriken and monster.hp > 0:
+                self._apply_sage_shuriken_bleed(monster)
             if len(hits) >= target_limit:
                 break
         if not hits:
@@ -47300,7 +47311,7 @@ class FakeFlashSession:
         encoded_hits = "@".join(f"{monster.object_id}&{damage}" for monster, damage in hits)
         self._send_visible(
             f"{op(ServerOpcode.AN_QI)}:{op(CultivationResponseAction.RESULT)}:"
-            f"{self.character.character_id}:{stage}:{level}:{fields[5]}:{fields[6]}:{fields[7]}:"
+            f"{self.character.character_id}:{shown_stage}:{level}:{fields[5]}:{fields[6]}:{fields[7]}:"
             f"-:{encoded_hits}"
         )
         for monster, damage in hits:
@@ -47321,6 +47332,22 @@ class FakeFlashSession:
                     self.store.state.progression.stage_progress["手里剑"] = mastery
                 self.store.save()
             self._send_an_qi_state()
+
+    def _apply_sage_shuriken_bleed(self, monster: MonsterState) -> None:
+        """After a 仙法螺旋手里剑 hit the target takes the attack's damage again every second for a few seconds (shown with the poison icon)."""
+        now = time.monotonic()
+        payload: dict[str, int | float] = {
+            "skill_id": SAGE_SHURIKEN_BLEED_ICON_SKILL,
+            "skill_level": 1,
+            "value": 0,
+            "value2": 0,
+            "flat_damage": self._current_attack() * SAGE_SHURIKEN_BLEED_TIMES,
+            "caster_id": self.character.character_id,
+            "expires_at": now + SAGE_SHURIKEN_BLEED_SECONDS,
+            "next_tick_at": now + 1.0,
+        }
+        monster.skill_statuses["poison"] = payload
+        self._send_monster_status(monster, "poison", payload)
 
     @classmethod
     def _monster_damage_amount(cls, monster: MonsterState, requested_damage: int) -> int:
