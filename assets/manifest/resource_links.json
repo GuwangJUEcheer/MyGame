@@ -40141,6 +40141,31 @@
 },
 {
 "object_type": "Mob",
+"object_id": "2100200",
+"swf": "Mob_2000024",
+"roles": [
+"attack1",
+"attack2",
+"attack3",
+"die1",
+"hit1",
+"jump",
+"move",
+"stand"
+],
+"evidence": "gamedata:swfName"
+},
+{
+"object_type": "Mob",
+"object_id": "2100200",
+"swf": "Mob_2100022_info_portrait",
+"roles": [
+"info.portrait"
+],
+"evidence": "gamedata:swfName"
+},
+{
+"object_type": "Mob",
 "object_id": "2200001",
 "swf": "Mob_2000021",
 "roles": [
@@ -77961,6 +77986,33 @@
 "object_type": "ZhuangBei",
 "object_id": "01210699",
 "swf": "ZhuangBei_01210699_info",
+"roles": [
+"info.icon"
+],
+"evidence": "gamedata:swfName"
+},
+{
+"object_type": "ZhuangBei",
+"object_id": "01210700",
+"swf": "ZhuangBei_01210700_info",
+"roles": [
+"info.icon"
+],
+"evidence": "gamedata:swfName"
+},
+{
+"object_type": "ZhuangBei",
+"object_id": "01210701",
+"swf": "ZhuangBei_01210701_info",
+"roles": [
+"info.icon"
+],
+"evidence": "gamedata:swfName"
+},
+{
+"object_type": "ZhuangBei",
+"object_id": "01210702",
+"swf": "ZhuangBei_01210702_info",
 "roles": [
 "info.icon"
 ],

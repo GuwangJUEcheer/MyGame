@@ -194720,6 +194720,102 @@
   ]
  },
  {
+  "resource_id": "01210700",
+  "numeric_ids": [
+   "01210700"
+  ],
+  "category": "ZhuangBei",
+  "name": "ZhuangBei_01210700_info",
+  "base_name": "ZhuangBei_01210700_info",
+  "is_variant": false,
+  "path": "ZhuangBei/ZhuangBei_01210700_info.swf",
+  "size_bytes": 2519,
+  "sha1": "8467dceb9296d0c53ac761a71d1087d2c5020c73",
+  "format": "swf",
+  "signature": "CWS",
+  "version": 9,
+  "uncompressed_size": 3274,
+  "width_px": 550,
+  "height_px": 400,
+  "frame_rate": 40.0,
+  "frames": 1,
+  "bitmaps": 1,
+  "sprites": 0,
+  "shapes": 0,
+  "morph_shapes": 0,
+  "fonts": 0,
+  "texts": 0,
+  "has_abc_code": true,
+  "exported_symbols": 1,
+  "symbol_sample": [
+   "ZhuangBei_01210700_info_icon"
+  ]
+ },
+ {
+  "resource_id": "01210701",
+  "numeric_ids": [
+   "01210701"
+  ],
+  "category": "ZhuangBei",
+  "name": "ZhuangBei_01210701_info",
+  "base_name": "ZhuangBei_01210701_info",
+  "is_variant": false,
+  "path": "ZhuangBei/ZhuangBei_01210701_info.swf",
+  "size_bytes": 2924,
+  "sha1": "508c469b7d0693605b76ab12f3d00d286fc420d9",
+  "format": "swf",
+  "signature": "CWS",
+  "version": 9,
+  "uncompressed_size": 3680,
+  "width_px": 550,
+  "height_px": 400,
+  "frame_rate": 40.0,
+  "frames": 1,
+  "bitmaps": 1,
+  "sprites": 0,
+  "shapes": 0,
+  "morph_shapes": 0,
+  "fonts": 0,
+  "texts": 0,
+  "has_abc_code": true,
+  "exported_symbols": 1,
+  "symbol_sample": [
+   "ZhuangBei_01210701_info_icon"
+  ]
+ },
+ {
+  "resource_id": "01210702",
+  "numeric_ids": [
+   "01210702"
+  ],
+  "category": "ZhuangBei",
+  "name": "ZhuangBei_01210702_info",
+  "base_name": "ZhuangBei_01210702_info",
+  "is_variant": false,
+  "path": "ZhuangBei/ZhuangBei_01210702_info.swf",
+  "size_bytes": 2924,
+  "sha1": "afbd7fa670530b1df3daaeec91291469070569cf",
+  "format": "swf",
+  "signature": "CWS",
+  "version": 9,
+  "uncompressed_size": 3680,
+  "width_px": 550,
+  "height_px": 400,
+  "frame_rate": 40.0,
+  "frames": 1,
+  "bitmaps": 1,
+  "sprites": 0,
+  "shapes": 0,
+  "morph_shapes": 0,
+  "fonts": 0,
+  "texts": 0,
+  "has_abc_code": true,
+  "exported_symbols": 1,
+  "symbol_sample": [
+   "ZhuangBei_01210702_info_icon"
+  ]
+ },
+ {
   "resource_id": "01310001",
   "numeric_ids": [
    "01310001"

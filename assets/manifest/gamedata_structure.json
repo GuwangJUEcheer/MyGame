@@ -1,6 +1,6 @@
 {
  "file": "GameData.dat",
- "size": 3422723,
+ "size": 3425167,
  "encrypted_header_XGD2": false,
  "section_count": 56,
  "stored_kinds": {
@@ -104,8 +104,8 @@
    "items": 1
   },
   "Mob": {
-   "stored": "object[1928 keys]",
-   "items": 1928
+   "stored": "object[1929 keys]",
+   "items": 1929
   },
   "Map1": {
    "stored": "object[117 keys]",
@@ -132,8 +132,8 @@
    "items": 5
   },
   "ZhuangBei": {
-   "stored": "object[777 keys]",
-   "items": 777
+   "stored": "object[780 keys]",
+   "items": 780
   },
   "Map4": {
    "stored": "object[115 keys]",
