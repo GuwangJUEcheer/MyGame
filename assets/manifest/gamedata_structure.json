@@ -1,0 +1,235 @@
+{
+ "file": "GameData.dat",
+ "size": 3422723,
+ "encrypted_header_XGD2": false,
+ "section_count": 56,
+ "stored_kinds": {
+  "object": 56
+ },
+ "sections": {
+  "Spirit": {
+   "stored": "object[2 keys]",
+   "items": 2
+  },
+  "Gift": {
+   "stored": "object[7 keys]",
+   "items": 7
+  },
+  "Skill": {
+   "stored": "object[9 keys]",
+   "items": 9
+  },
+  "Vip": {
+   "stored": "object[1 keys]",
+   "items": 1
+  },
+  "JiNengCanJuan": {
+   "stored": "object[66 keys]",
+   "items": 66
+  },
+  "Back": {
+   "stored": "object[80 keys]",
+   "items": 80
+  },
+  "BuffWuPin": {
+   "stored": "object[21 keys]",
+   "items": 21
+  },
+  "BuffHeCheng": {
+   "stored": "object[2 keys]",
+   "items": 2
+  },
+  "Pet": {
+   "stored": "object[51 keys]",
+   "items": 51
+  },
+  "Npc": {
+   "stored": "object[82 keys]",
+   "items": 82
+  },
+  "JinghuaCost": {
+   "stored": "object[1 keys]",
+   "items": 1
+  },
+  "CaiLiao": {
+   "stored": "object[225 keys]",
+   "items": 225
+  },
+  "XiaoHao": {
+   "stored": "object[13 keys]",
+   "items": 13
+  },
+  "BaoShi": {
+   "stored": "object[430 keys]",
+   "items": 430
+  },
+  "Quest": {
+   "stored": "object[220 keys]",
+   "items": 220
+  },
+  "HunJie": {
+   "stored": "object[24 keys]",
+   "items": 24
+  },
+  "Pk": {
+   "stored": "object[2 keys]",
+   "items": 2
+  },
+  "Mai": {
+   "stored": "object[6 keys]",
+   "items": 6
+  },
+  "WarWorldcup": {
+   "stored": "object[5 keys]",
+   "items": 5
+  },
+  "String": {
+   "stored": "object[25 keys]",
+   "items": 25
+  },
+  "Pve": {
+   "stored": "object[2 keys]",
+   "items": 2
+  },
+  "LiBao": {
+   "stored": "object[652 keys]",
+   "items": 652
+  },
+  "M_Char": {
+   "stored": "object[120 keys]",
+   "items": 120
+  },
+  "GongGao": {
+   "stored": "object[1 keys]",
+   "items": 1
+  },
+  "Mob": {
+   "stored": "object[1928 keys]",
+   "items": 1928
+  },
+  "Map1": {
+   "stored": "object[117 keys]",
+   "items": 117
+  },
+  "BangHui": {
+   "stored": "object[18 keys]",
+   "items": 18
+  },
+  "Tutor": {
+   "stored": "object[3 keys]",
+   "items": 3
+  },
+  "XiuXing": {
+   "stored": "object[2 keys]",
+   "items": 2
+  },
+  "RenJu": {
+   "stored": "object[13 keys]",
+   "items": 13
+  },
+  "LingQi": {
+   "stored": "object[5 keys]",
+   "items": 5
+  },
+  "ZhuangBei": {
+   "stored": "object[777 keys]",
+   "items": 777
+  },
+  "Map4": {
+   "stored": "object[115 keys]",
+   "items": 115
+  },
+  "FuZhuWuPin": {
+   "stored": "object[214 keys]",
+   "items": 214
+  },
+  "Map5": {
+   "stored": "object[7 keys]",
+   "items": 7
+  },
+  "Etc": {
+   "stored": "object[48 keys]",
+   "items": 48
+  },
+  "War3V3": {
+   "stored": "object[6 keys]",
+   "items": 6
+  },
+  "War": {
+   "stored": "object[7 keys]",
+   "items": 7
+  },
+  "ChengJiu": {
+   "stored": "object[5 keys]",
+   "items": 5
+  },
+  "ShenQi": {
+   "stored": "object[5 keys]",
+   "items": 5
+  },
+  "TeShuWuPin": {
+   "stored": "object[284 keys]",
+   "items": 284
+  },
+  "Buff": {
+   "stored": "object[7 keys]",
+   "items": 7
+  },
+  "Pvp": {
+   "stored": "object[1 keys]",
+   "items": 1
+  },
+  "ReturnActivity": {
+   "stored": "object[1 keys]",
+   "items": 1
+  },
+  "Obj": {
+   "stored": "object[8 keys]",
+   "items": 8
+  },
+  "JiNengShu": {
+   "stored": "object[110 keys]",
+   "items": 110
+  },
+  "Box": {
+   "stored": "object[3 keys]",
+   "items": 3
+  },
+  "RenWuWuPin": {
+   "stored": "object[9 keys]",
+   "items": 9
+  },
+  "Tile": {
+   "stored": "object[16 keys]",
+   "items": 16
+  },
+  "UIBmp": {
+   "stored": "object[11 keys]",
+   "items": 11
+  },
+  "Huodong": {
+   "stored": "object[27 keys]",
+   "items": 27
+  },
+  "BaoXiang": {
+   "stored": "object[3 keys]",
+   "items": 3
+  },
+  "Card": {
+   "stored": "object[9 keys]",
+   "items": 9
+  },
+  "Huoyuedu": {
+   "stored": "object[2 keys]",
+   "items": 2
+  },
+  "LocalPk": {
+   "stored": "object[2 keys]",
+   "items": 2
+  },
+  "MuyeBattle": {
+   "stored": "object[1 keys]",
+   "items": 1
+  }
+ }
+}
