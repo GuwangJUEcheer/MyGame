@@ -40,6 +40,21 @@ PICTURES = {
              'A translucent half-sphere dome of blue-white chakra standing on the ground like a bubble, big enough to swallow a whole person, pale see-through sky-blue '
              'glass-like surface with bright rim light as the sphere in the reference, and inside it hundreds of thin white needles flying in every direction. '
              'Seen from the front, the flat bottom of the half-sphere at the lower edge of the picture. '),
+    'big_ball_small': (('big_ball.png',),
+                       'The same swirling blue-white chakra sphere as the reference, drawn in the same style, but SMALL: a third of its size, just forming, centred, with a few '
+                       'white wind streaks being drawn inward toward it. '),
+    'big_ball_mid': (('big_ball.png',),
+                     'The same swirling blue-white chakra sphere as the reference, drawn in the same style, but two thirds of its size and still growing, centred, white wind '
+                     'streaks spiralling inward toward it. '),
+    'big_ball_burst': (('big_ball.png',),
+                       'The moment the sphere of the reference hits its target and explodes: a huge blinding white flash in the middle, a bright translucent blue-white shockwave ring '
+                       'expanding outward, thin white wind streaks radiating in every direction, same style and colours as the reference, centred. '),
+    'dome_small': (('dome.png',),
+                   'The same translucent half-sphere dome as the reference, in the same style, but SMALL, a third of its size, just rising from a bright white flash on the ground, '
+                   'a few needles inside, flat bottom at the lower edge. '),
+    'dome_mid': (('dome.png',),
+                 'The same translucent half-sphere dome as the reference, in the same style, but two thirds of its size and still growing, with needles inside it, flat bottom '
+                 'at the lower edge. '),
     'dome_burst': (('ref-a.png',),
                    'The end of a chakra explosion: a fading translucent blue-white half-sphere dome whose surface is cracking open while hundreds of thin white needles '
                    'shoot out of it in every direction, leaving thin streaks. Pale and see-through, as the sphere in the reference. Flat bottom of the half-sphere at the lower edge. '),
@@ -48,6 +63,8 @@ PICTURES = {
 
 def reference(name: str) -> str:
     path = ART / 'refs' / name
+    if not path.exists() and (ART / 'originals' / name).exists():
+        path = ART / 'originals' / name         # an already painted picture is a reference too
     if not path.exists():
         Image.open(path.with_suffix('.webp')).convert('RGB').save(path)
     return 'data:image/png;base64,' + base64.b64encode(path.read_bytes()).decode()

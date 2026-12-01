@@ -65647,6 +65647,24 @@
 },
 {
 "object_type": "Skill",
+"object_id": "0009202",
+"swf": "Skill_000_skill_0009202_ball",
+"roles": [
+"ball"
+],
+"evidence": "gamedata:swfName"
+},
+{
+"object_type": "Skill",
+"object_id": "0009202",
+"swf": "Skill_000_skill_0009202_hit_0",
+"roles": [
+"hit"
+],
+"evidence": "gamedata:swfName"
+},
+{
+"object_type": "Skill",
 "object_id": "0009301",
 "swf": "Skill_000_skill_0009301",
 "roles": [
