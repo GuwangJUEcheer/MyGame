@@ -930,6 +930,9 @@ SPIRIT_DROP_ITEM_IDS = frozenset((*SHARINGAN_SPIRIT_ITEM_IDS, 15_036_001))
 SPIRIT_DROP_COUNT_RANGE = (1, 5)
 FIRE_TEMPLE_HIDAN_ID = 2_100_026
 MICE_BOSS_COPY_ID = 20_001
+RAIKAGE_AY_ID = 2_100_200                                        # 雷影·艾, sometimes stands in 大蛇丸秘密基地
+RAIKAGE_AY_CHANCE_PER_10K = 5_000
+RAIKAGE_AY_CARD_IDS = (1_210_700, 1_210_701, 1_210_702)          # Q版宇智波斑 / 黄色小忍者 / 大号黄色小忍者 变身卡; he drops one
 MICE_BOSS_PORTAL_ID = 32_000
 TREASURE_CAVE_EXIT_PORTAL_ID = 32_001
 TREASURE_CAVE_EXIT_OBJECT_ID = 910_000_001
@@ -20475,6 +20478,22 @@ class FakeFlashSession:
                 )
                 object_id += 1
 
+    def _spawn_raikage_ay(self, sources: tuple[MonsterState, ...], index: int) -> None:
+        """雷影·艾 joins the Boss line-up of 大蛇丸秘密基地 where one of the map's own monsters stands."""
+        source = sources[index % len(sources)] if sources else None
+        x, y, foothold = self.current_map.ground_position(
+            source.x if source else self.x + (index + 1) * 120,
+            source.y if source else self.y,
+            source.foothold if source else self.character.foothold,
+        )
+        self._spawn_copy_monster(6_900 + index, RAIKAGE_AY_ID, x, y, foothold)
+        self._send_system_chat("雷影·艾出现在大蛇丸秘密基地里，击败他有机会获得变身卡！")
+
+    def _raikage_ay_card_rows(self) -> tuple[dict[str, Any], ...]:
+        """One of his three transform cards, every time."""
+        card_id = self.random.choice(RAIKAGE_AY_CARD_IDS)
+        return ({"itemId": card_id, "count": 1, "prob10000": 10_000, "bind": False},)
+
     def _configure_hidden_copy_map(self, config: dict[str, Any]) -> None:
         """Build Boss, money, or chest treasure caves from FuBen_Hide."""
         self.chests.clear()
@@ -20503,6 +20522,8 @@ class FakeFlashSession:
                         6_900 + index, self.random.choice(candidates), x, y, foothold,
                     )
                     index += 1
+            if self.random.randrange(10_000) < RAIKAGE_AY_CHANCE_PER_10K:
+                self._spawn_raikage_ay(sources, index)
             self._send_system_chat("已进入大蛇丸秘密基地，击败真正的首领获得奖励。")
             return
         if copy_type == 100:
@@ -48768,6 +48789,8 @@ class FakeFlashSession:
             and self.random.randrange(10_000) < self.WORLD_BOSS_MUTANT_CHANCE_PER_10K
         ):
             self._spawn_world_boss_mutant(monster)
+        if monster.template_id == RAIKAGE_AY_ID:
+            self._spawn_monster_drop_overrides(monster, self._raikage_ay_card_rows(), drop_batch_positions)
         if fake_world_template is not None:
             self._spawn_monster_drop_overrides(
                 monster,

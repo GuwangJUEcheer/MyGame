@@ -641,6 +641,7 @@ class RewardTests(unittest.TestCase):
         other._enter_mice_boss_portal()
         self.assertFalse(other._enter_copy_instance.call_args.kwargs['initialize_instance'])
 
+    @patch.object(game, "RAIKAGE_AY_CHANCE_PER_10K", 0)  # these two count the usual three; 雷影·艾 has his own tests
     def test_secret_base_spawns_one_real_and_two_fake_bosses(self):
         result = session()
         config = game.GAME_DATA_CATALOG.hidden_copy_config(game.MICE_BOSS_COPY_ID)
@@ -653,6 +654,7 @@ class RewardTests(unittest.TestCase):
         self.assertEqual(len(ids), 3)
         self.assertEqual(sum(str(mid) in config["raw"]["realBossList"].split(",") for mid in ids), 1)
 
+    @patch.object(game, "RAIKAGE_AY_CHANCE_PER_10K", 0)
     def test_real_instance_entry_exit_and_reentry_preserve_boss_state(self):
         result = session(1)
         result.copy_instance_id = 0
