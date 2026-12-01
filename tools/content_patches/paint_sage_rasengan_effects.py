@@ -93,6 +93,9 @@ def shuriken_frames() -> list[Image.Image]:
 
 DOME_SIZE, DOME_SCALE, DOME_DELAY = 280, 280 / 2048, 90
 DOME_BASE = 0.8                     # where the dome's flat bottom is on the canvas (share of its height)
+HIT_RAISE = 30                      # the client draws a shuriken hit 30 pixels above the target's feet (SkillDataTool.getHitPosYOffset of skill 0)
+RIM_HALF = 6                        # half the height of the dome's elliptical bottom edge: its middle line, not its lowest pixel, stands on the ground
+DOME_ORIGIN_Y = round(DOME_SIZE * DOME_BASE) - HIT_RAISE - RIM_HALF
 
 
 def dome_frames() -> list[Image.Image]:
@@ -139,7 +142,7 @@ def patch(raw: bytes, manifest: dict):
     swfs[f'swf/Skill/{ball_bundle}.swf'] = bundles.compile_swf(ball_bundle, pictures)
 
     hit_bundle = f'Skill_000_skill_{SHURIKEN_SKILL}_hit_0'
-    hit, pictures = animation(hit_bundle, dome_frames(), (DOME_SIZE // 2, round(DOME_SIZE * DOME_BASE)), DOME_DELAY)
+    hit, pictures = animation(hit_bundle, dome_frames(), (DOME_SIZE // 2, DOME_ORIGIN_Y), DOME_DELAY)
     swfs[f'swf/Skill/{hit_bundle}.swf'] = bundles.compile_swf(hit_bundle, pictures)
 
     table.dynamic.append((SHURIKEN_SKILL, obj(ball=ball, hit=obj(**{'0': hit}))))
