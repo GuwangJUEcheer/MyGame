@@ -17,7 +17,7 @@ class PetExperienceCapTests(unittest.TestCase):
             session.send_text = Mock()
             pet = game.PetState(unique_id=1, item_id=1, name='宠物')
             pet.level, pet.experience = game.PET_MAX_LEVEL, game.INT32_MAX - 5
-            session._grant_pet_experience(pet, 1_000, defer_save=True)
+            session._grant_pet_experience(pet, 1_000)
             self.assertEqual(pet.experience, game.INT32_MAX - 5)
             store.flush_background_writes()
             session._outbound_stop.set()

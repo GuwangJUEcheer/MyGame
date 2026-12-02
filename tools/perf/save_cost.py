@@ -39,14 +39,15 @@ def main() -> None:
         for index in range(extra):
             session._add_inventory_item(10_000_000 + index if False else 15_012_001, 1, can_trade=bool(index % 2))
         store = session.store
-        payload, generation = store._snapshot_payload()
+        payload = store._snapshot_payload()
         indented, compact = json.dumps(payload, ensure_ascii=False, indent=2), json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
         print(f"bag items {len(store.state.inventory)}: state {len(compact) / 1024:.0f} KB compact, {len(indented) / 1024:.0f} KB indented")
-        print('  snapshot (state.to_dict)      ', timed(store._snapshot_payload, rounds), 'ms')
-        print('  json.dumps indented / compact ', timed(lambda: json.dumps(payload, ensure_ascii=False, indent=2), rounds), '/', timed(lambda: json.dumps(payload, ensure_ascii=False, separators=(',', ':')), rounds), 'ms')
-        generations = iter(range(10 ** 9, 2 * 10 ** 9))
-        print('  write file (compact / indented)', timed(lambda: store._write_payload(payload, next(generations), pretty=False), rounds), '/', timed(lambda: store._write_payload(payload, next(generations), pretty=True), rounds), 'ms')
-        print('  store.save() as the server does', timed(store.save, rounds), 'ms')
+        print('  snapshot (state.to_dict)               ', timed(store._snapshot_payload, rounds), 'ms')
+        print('  json.dumps indented / compact          ', timed(lambda: json.dumps(payload, ensure_ascii=False, indent=2), rounds), '/', timed(lambda: json.dumps(payload, ensure_ascii=False, separators=(',', ':')), rounds), 'ms')
+        print('  json.dump (the old writer) compact     ', timed(lambda: json.dump(payload, io.StringIO(), ensure_ascii=False, separators=(',', ':')), rounds), 'ms')
+        print('  one background write (snapshot..fsync..replace)', timed(store.save_now, rounds), 'ms')
+        print('  store.save() as the game calls it      ', timed(store.save, rounds * 50), 'ms')
+        store.flush_background_writes()
     world.close()
 
 

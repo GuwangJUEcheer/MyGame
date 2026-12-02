@@ -39,6 +39,7 @@ import max_equipment
 import sage_mode
 import world_npc
 
+from save_persistence import SAVE_SERVICE, SaveFile
 from multiplayer_backend import (
     ACCOUNT_SERVICE,
     TUTOR_LEVEL,
@@ -811,7 +812,6 @@ UNHANDLED_OPCODE_COOLDOWN_SECONDS = 30.0
 _UNHANDLED_OPCODE_LAST_SEEN: dict[tuple[int | None, str], float] = {}
 _UNHANDLED_OPCODE_LOG_LOCK = threading.Lock()
 _SAVE_PATH_LOCKS: dict[str, threading.RLock] = {}
-_SAVE_PATH_WRITE_LOCKS: dict[str, threading.Lock] = {}
 _SAVE_PATH_LOCKS_GUARD = threading.Lock()
 
 
@@ -820,13 +820,6 @@ def _save_path_lock(path: Path) -> threading.RLock:
     key = os.path.normcase(str(path.resolve()))
     with _SAVE_PATH_LOCKS_GUARD:
         return _SAVE_PATH_LOCKS.setdefault(key, threading.RLock())
-
-
-def _save_path_write_lock(path: Path) -> threading.Lock:
-    """Serialize atomic replacements without keeping live character state locked."""
-    key = os.path.normcase(str(path.resolve()))
-    with _SAVE_PATH_LOCKS_GUARD:
-        return _SAVE_PATH_WRITE_LOCKS.setdefault(key, threading.Lock())
 
 
 def _load_simplified_translation() -> dict[int, str]:
@@ -6144,98 +6137,20 @@ class InventoryCapacityError(RuntimeError):
 
 
 class SinglePlayerStore:
-    """Thread-safe JSON persistence using a temporary file and atomic replacement."""
+    """A character's in-memory state and its save file.
+
+    While the server runs the state in memory is the truth. `save()` records that it changed and the save writer (save_persistence.py)
+    writes it within the merge interval; `save_now()` is for the few places that need the file current when they return.
+    """
 
     def __init__(self, path: Path = SAVE_PATH):
         """Load the local save or create a first-run state."""
         self.path = path.resolve()
-        self.skill_cooldown_path = self.path.with_name(
-            self.path.name + ".skill-cooldowns.json"
-        )
         self.lock = _save_path_lock(self.path)
-        self._background_lock = threading.Lock()
-        self._generation_lock = threading.Lock()
-        self._save_generation = 0
-        self._last_written_generation = 0
-        self._save_requested = False
-        self._save_worker: threading.Thread | None = None
-        self._cooldown_save_requested = False
-        self._cooldown_save_worker: threading.Thread | None = None
+        SAVE_SERVICE.flush_path(self.path)      # another store of this character may not have reached the disk yet
         with self.lock:
             self.state = self._load()
-            self._load_skill_cooldowns()
-
-    def _load_skill_cooldowns(self) -> None:
-        """Overlay the small cast journal so reconnects cannot erase cooldowns."""
-        if not self.skill_cooldown_path.exists():
-            return
-        try:
-            with self.skill_cooldown_path.open("r", encoding="utf-8") as handle:
-                payload = json.load(handle)
-            raw_cooldowns = payload.get("skill_cooldowns") if isinstance(payload, dict) else None
-            if not isinstance(raw_cooldowns, dict):
-                raise ValueError("skill cooldown journal must be an object")
-            now_ms = int(time.time() * 1_000)
-            self.state.skill_cooldowns = {
-                int(skill_id): int(expires_at)
-                for skill_id, expires_at in raw_cooldowns.items()
-                if str(skill_id).isdigit() and int(expires_at or 0) > now_ms
-            }
-        except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            print(f"[save] ignored invalid skill cooldown journal: {exc}", flush=True)
-
-    def persist_skill_cooldowns(self) -> None:
-        """Atomically persist only cooldown deadlines on the latency-sensitive cast path."""
-        with self.lock:
-            payload = {
-                "skill_cooldowns": {
-                    str(skill_id): int(expires_at)
-                    for skill_id, expires_at in sorted(
-                        self.state.skill_cooldowns.items()
-                    )
-                }
-            }
-        self.skill_cooldown_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path = self.skill_cooldown_path.with_name(
-            f".{self.skill_cooldown_path.name}.{os.getpid()}."
-            f"{threading.get_ident()}.{secrets.token_hex(4)}.tmp"
-        )
-        with _save_path_write_lock(self.skill_cooldown_path):
-            try:
-                with temporary_path.open("w", encoding="utf-8") as handle:
-                    json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
-                    handle.flush()
-                temporary_path.replace(self.skill_cooldown_path)
-            finally:
-                temporary_path.unlink(missing_ok=True)
-
-    def request_cooldown_save(self) -> None:
-        """Coalesce cooldown journal writes away from the combat handler."""
-        with self._background_lock:
-            self._cooldown_save_requested = True
-            if (
-                self._cooldown_save_worker is not None
-                and self._cooldown_save_worker.is_alive()
-            ):
-                return
-            self._cooldown_save_worker = threading.Thread(
-                target=self._run_cooldown_save_worker,
-                name=f"cooldown-save-{self.path.stem}",
-                daemon=True,
-            )
-            self._cooldown_save_worker.start()
-
-    def _run_cooldown_save_worker(self) -> None:
-        while True:
-            with self._background_lock:
-                if not self._cooldown_save_requested:
-                    self._cooldown_save_worker = None
-                    return
-                self._cooldown_save_requested = False
-            try:
-                self.persist_skill_cooldowns()
-            except OSError as exc:
-                print(f"[save] background cooldown write failed: {exc}", flush=True)
+        self.file = SaveFile(self.path, self._snapshot_payload)
 
     def _load(self) -> SinglePlayerState:
         """Read the save file and fall back safely when it is absent or malformed."""
@@ -6251,107 +6166,23 @@ class SinglePlayerStore:
             print(f"[save] ignored invalid save: {exc}", flush=True)
             return SinglePlayerState.default()
 
-    def _snapshot_payload(self) -> tuple[dict[str, Any], int]:
-        """Take one coherent state snapshot while holding the character lock briefly."""
+    def _snapshot_payload(self) -> dict[str, Any]:
+        """One coherent copy of the state, taken while holding the character lock briefly."""
         with self.lock:
             self.state.normalize_item_quantities()
-            payload = self.state.to_dict()
-            with self._generation_lock:
-                self._save_generation += 1
-                generation = self._save_generation
-        return payload, generation
-
-    def _write_payload(
-        self,
-        payload: dict[str, Any],
-        generation: int,
-        *,
-        pretty: bool,
-    ) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path = self.path.with_name(
-            f".{self.path.name}.{os.getpid()}.{threading.get_ident()}."
-            f"{secrets.token_hex(4)}.tmp"
-        )
-        with _save_path_write_lock(self.path):
-            with self._generation_lock:
-                if generation < self._last_written_generation:
-                    return
-            try:
-                with temporary_path.open("w", encoding="utf-8") as handle:
-                    json.dump(
-                        payload,
-                        handle,
-                        ensure_ascii=False,
-                        indent=2 if pretty else None,
-                        separators=None if pretty else (",", ":"),
-                    )
-                    handle.flush()
-                last_error: OSError | None = None
-                for attempt in range(5):
-                    try:
-                        temporary_path.replace(self.path)
-                        last_error = None
-                        break
-                    except PermissionError as exc:
-                        last_error = exc
-                        if attempt < 4:
-                            time.sleep(0.02 * (attempt + 1))
-                if last_error is not None:
-                    raise last_error
-                with self._generation_lock:
-                    self._last_written_generation = max(
-                        self._last_written_generation,
-                        generation,
-                    )
-            finally:
-                temporary_path.unlink(missing_ok=True)
+            return self.state.to_dict()
 
     def save(self) -> None:
-        """Snapshot under the state lock, then format and write outside it."""
-        payload, generation = self._snapshot_payload()
-        self._write_payload(payload, generation, pretty=True)
+        """The state changed: it is written in the background within the merge interval."""
+        self.file.mark_changed()
 
-    def request_save(self) -> None:
-        """Queue and coalesce a compact full save for latency-sensitive paths."""
-        with self._background_lock:
-            self._save_requested = True
-            if self._save_worker is not None and self._save_worker.is_alive():
-                return
-            self._save_worker = threading.Thread(
-                target=self._run_save_worker,
-                name=f"character-save-{self.path.stem}",
-                daemon=True,
-            )
-            self._save_worker.start()
-
-    def _run_save_worker(self) -> None:
-        while True:
-            time.sleep(0.08)
-            with self._background_lock:
-                if not self._save_requested:
-                    self._save_worker = None
-                    return
-                self._save_requested = False
-            try:
-                payload, generation = self._snapshot_payload()
-                self._write_payload(payload, generation, pretty=False)
-            except OSError as exc:
-                print(f"[save] background character write failed: {exc}", flush=True)
+    def save_now(self) -> None:
+        """The state changed and the file must be current when this returns (trades between characters, GM edits, logout)."""
+        self.file.write_now()
 
     def flush_background_writes(self) -> None:
-        """Wait for queued writes before the final disconnect save."""
-        while True:
-            with self._background_lock:
-                workers = tuple(
-                    worker
-                    for worker in (self._save_worker, self._cooldown_save_worker)
-                    if worker is not None and worker.is_alive()
-                )
-            if not workers:
-                return
-            for worker in workers:
-                worker.join()
+        """Write whatever is pending now (before the file is read from disk or the process leaves)."""
+        self.file.write_if_changed()
 
 
 class GameDataCatalog:
@@ -12271,7 +12102,6 @@ class FakeFlashSession:
     PVE_LATE_IMPACT_SUPPRESS_SECONDS = 3.0
     COMBAT_PACKET_DEDUPE_SECONDS = 0.15
     COMBAT_CAST_WINDOW_SECONDS = 2.5
-    COMBAT_SAVE_DELAY_SECONDS = 0.20
     COMBAT_SAVE_MAX_DELAY_SECONDS = 3.0
     PVP_REWIND_WINDOW_SECONDS = 0.75
     PVP_POSITION_HISTORY_SECONDS = 1.25
@@ -12829,8 +12659,6 @@ class FakeFlashSession:
         self.double_meditation_started_at = 0.0
         self.pending_social_replay_at = 0.0
         self.pending_peer_snapshot_at = 0.0
-        self.pending_combat_save_at = 0.0
-        self.pending_combat_save_started_at = 0.0
         self._auto_sell_next_check_at = time.monotonic() + AUTO_SELL_CHECK_INTERVAL_SECONDS
         self.copy1_next_attack_slot_at = 0.0
         self.copy1_next_jutsu_slot_at = 0.0
@@ -13141,11 +12969,10 @@ class FakeFlashSession:
                         progression.arena_return_y = 0
                 if self.entered_game:
                     self._begin_offline_biguan_period()
-                self.store.flush_background_writes()
                 with self.store.lock:
                     self.character.x = self.x
                     self.character.y = self.y
-                    self.store.save()
+                self.store.save_now()
                 if self.account_id:
                     self.accounts.update_character_summary(
                         self.character.character_id,
@@ -15823,7 +15650,7 @@ class FakeFlashSession:
             account_map_id = int(character.get("mapId", 0) or 0)
             if account_map_id and saved_character.map_id == DEFAULT_MAP_ID:
                 saved_character.map_id = account_map_id
-            self.store.save()
+            self.store.save_now()
         created_at = max(0, int(character.get("createdAt", 0) or 0))
         if (
             existed
@@ -15863,7 +15690,7 @@ class FakeFlashSession:
             self.character.mp = self._current_max_mp()
             self.store.state.progression.biguan_seconds = 0
             self.store.state.progression.biguan_updated_at = 0
-            self.store.save()
+            self.store.save_now()
         self._normalize_initial_character_state()
         self._normalize_level_attribute_baseline()
         self.selected_character_id = self.character.character_id
@@ -15889,7 +15716,7 @@ class FakeFlashSession:
             with self.store.lock:
                 (self.character.map_id, self.character.x, self.character.y,
                  self.character.foothold) = channel_position
-                self.store.save()
+                self.store.save_now()
         self.current_map = GAME_DATA_CATALOG.get_map(self.character.map_id)
         if self.current_map is None:
             self._place_character_at_default_spawn()
@@ -19988,7 +19815,7 @@ class FakeFlashSession:
             return
         with self.store.lock:
             self.character.hp -= reflected
-        self._schedule_combat_save(now)
+        self.store.save()
         self.send_text(
             f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:0:false:{reflected}:0:{monster.object_id}:0:0"
         )
@@ -20016,7 +19843,7 @@ class FakeFlashSession:
                 if reflected > 0:
                     with self.store.lock:
                         self.character.hp -= reflected
-                    self._schedule_combat_save(now)
+                    self.store.save()
                     self.send_text(
                         f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:"
                         f"0:false:{reflected}:0:{monster.object_id}:0:0"
@@ -23895,7 +23722,7 @@ class FakeFlashSession:
                         password_hash=_hash_second_level_secret(password)
                     )
                     self.second_level_password_unlocked = False
-                    self.store.save()
+                    self.store.save_now()
                 self._send_second_level_password_response(0, int(success))
                 return
 
@@ -23909,7 +23736,7 @@ class FakeFlashSession:
                 )
                 if success:
                     state.contact_configured = True
-                    self.store.save()
+                    self.store.save_now()
                 self._send_second_level_password_response(3, int(success))
                 return
 
@@ -23930,7 +23757,7 @@ class FakeFlashSession:
                     state.question2 = question2.strip()
                     state.answer2_hash = _hash_second_level_secret(answer2)
                     state.questions_confirmed = False
-                    self.store.save()
+                    self.store.save_now()
                 self._send_second_level_password_response(1, int(success))
                 return
 
@@ -23947,7 +23774,7 @@ class FakeFlashSession:
                     state.questions_confirmed = True
                     state.update_attempts_remaining = SECOND_LEVEL_PASSWORD_ATTEMPTS
                     state.delete_attempts_remaining = SECOND_LEVEL_PASSWORD_ATTEMPTS
-                    self.store.save()
+                    self.store.save_now()
                 self._send_second_level_password_response(4, int(success))
                 return
 
@@ -23978,7 +23805,7 @@ class FakeFlashSession:
                         0, state.delete_attempts_remaining - 1
                     )
                     remaining = state.delete_attempts_remaining
-                self.store.save()
+                self.store.save_now()
                 self._send_second_level_password_response(9, int(success), remaining)
                 return
 
@@ -23998,7 +23825,7 @@ class FakeFlashSession:
                     state.update_attempts_remaining = max(
                         0, state.update_attempts_remaining - 1
                     )
-                self.store.save()
+                self.store.save_now()
                 self._send_second_level_password_response(
                     6,
                     int(success),
@@ -24403,7 +24230,7 @@ class FakeFlashSession:
         if not reports:
             return
         self.store.state.pending_money_sell_reports.clear()
-        self.store.save()
+        self.store.save_now()
         for report in reports:
             self.send_text(
                 f"{op(ServerOpcode.MONEY_SELL)}:1:"
@@ -24455,7 +24282,7 @@ class FakeFlashSession:
                 value=value,
                 created_at=int(time.time()),
             )
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_money_sell_listings()
         self._send_all_stats()
         self._send_money_sell_list(is_jingbi, price_index, 0, 8)
@@ -24513,7 +24340,7 @@ class FakeFlashSession:
                 }
                 if seller_online is None:
                     seller_store.state.pending_money_sell_reports.append(report)
-                self.store.save()
+                self.store.save_now()
                 seller_store.save()
             self.hub.money_sell_listings.pop(sn, None)
             self.hub.persist_money_sell_listings()
@@ -24943,7 +24770,7 @@ class FakeFlashSession:
             else:
                 inventory_changes = self._consume_inventory_quantity(item_id, item_cost)
             self.store.state.progression.flower_sent += count
-            self.store.save()
+            self.store.save_now()
         if count == 1:
             self._send_stats({StatType.MONEY: self.store.state.money})
         for changed_item, removed in inventory_changes:
@@ -25191,7 +25018,7 @@ class FakeFlashSession:
                 proposer.store.state.inventory.pop(proposer_half.slot, None)
                 proposer_half.slot = -50
                 proposer.store.state.inventory[-50] = proposer_half
-                proposer.store.save()
+                proposer.store.save_now()
             with self.store.lock:
                 receiver_half, receiver_half_created = self._add_inventory_item(
                     item_id + 2,
@@ -25201,7 +25028,7 @@ class FakeFlashSession:
                 self.store.state.inventory.pop(receiver_half.slot, None)
                 receiver_half.slot = -50
                 self.store.state.inventory[-50] = receiver_half
-                self.store.save()
+                self.store.save_now()
             if pair_removed:
                 proposer._send_inventory_clear(pair_item.slot, InventoryType.BAG)
             else:
@@ -25294,7 +25121,7 @@ class FakeFlashSession:
                 removed = current.quantity <= 0
                 if removed:
                     self.store.state.inventory.pop(current.slot, None)
-                self.store.save()
+                self.store.save_now()
             if removed:
                 self._send_inventory_clear(current.slot, InventoryType.BAG)
             else:
@@ -25977,8 +25804,8 @@ class FakeFlashSession:
                         f"{op(PetResponseAction.CREATE)}:"
                         f"{target._encode_pet_update(pet)}"
                     )
-                first.store.save()
-                second.store.save()
+                first.store.save_now()
+                second.store.save_now()
         first._send_stats({StatType.MONEY: first.store.state.money})
         second._send_stats({StatType.MONEY: second.store.state.money})
         first.send_text(
@@ -26201,7 +26028,7 @@ class FakeFlashSession:
                 item_count=quantity,
                 item=escrow,
             )
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_auctions()
         if removed:
             self._send_inventory_clear(bag_slot, InventoryType.BAG)
@@ -26236,7 +26063,7 @@ class FakeFlashSession:
             previous_bid = lot.current_bid
             with self.store.lock:
                 self.store.state.cash_money -= debit
-                self.store.save()
+                self.store.save_now()
             if previous_id > 0 and not same_bidder:
                 previous_store, previous_online = self._character_store_for_id(previous_id)
                 if previous_store is not None:
@@ -26283,7 +26110,7 @@ class FakeFlashSession:
             else:
                 self._send_dynamic_info("当前没有可领取的竞拍资产。")
                 return
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_auctions()
         if changed_item is not None:
             if created:
@@ -26316,7 +26143,7 @@ class FakeFlashSession:
                         previous_store.state.cash_money += lot.current_bid
                         previous_store.save()
             self.hub.auction_lots.pop(lot_id, None)
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_auctions()
         if created:
             self._send_inventory_add(changed_item, from_drop=0)
@@ -27128,7 +26955,7 @@ class FakeFlashSession:
                 anonymous=anonymous,
                 reward_items=escrow_items,
             )
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_bounties()
         for slot, current in changed_items:
             if current is None:
@@ -27172,7 +26999,7 @@ class FakeFlashSession:
             entry.acceptor_id = self.character.character_id
             entry.acceptor_name = self.character.name
             entry.kill_count = 0
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_bounties()
         self.send_text(f"{op(ServerOpcode.CASH_MONEY)}:{self.store.state.cash_money}")
         self._send_bounty_result(0, bounty_id, "悬赏接取成功。")
@@ -27205,7 +27032,7 @@ class FakeFlashSession:
             self.store.state.cash_money += entry.yb
             entry.status = 3
             entry.claimed = True
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_bounties()
         for item, created in restored:
             if item is not None:
@@ -27253,7 +27080,7 @@ class FakeFlashSession:
             else:
                 self._send_bounty_result(-1, bounty_id, "当前没有可领取的悬赏资产。")
                 return
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_bounties()
         for item, created in restored:
             if item is not None:
@@ -27409,7 +27236,7 @@ class FakeFlashSession:
                     self.store.state.inventory.pop(bag_slot)
                 else:
                     current.quantity -= quantity
-                self.store.save()
+                self.store.save_now()
             stall.listings[listing.uid] = listing
             self.hub.persist_stalls()
             if bag_slot not in self.store.state.inventory:
@@ -27448,7 +27275,7 @@ class FakeFlashSession:
                 if self.store.state.pets.get(pet_uid) is not pet:
                     return
                 self.store.state.pets.pop(pet_uid)
-                self.store.save()
+                self.store.save_now()
             stall.listings[listing.uid] = listing
             self.hub.persist_stalls()
             self.send_text(
@@ -27504,7 +27331,7 @@ class FakeFlashSession:
                     if self.store.state.cash_money < offered:
                         return
                     self.store.state.cash_money -= offered
-                self.store.save()
+                self.store.save_now()
             stall.listings[listing.uid] = listing
             self.hub.persist_stalls()
             if is_gold:
@@ -27531,7 +27358,7 @@ class FakeFlashSession:
                     restored.__dict__.update(asdict(item))
                     restored.slot = target_slot
                     self.store.state.inventory[target_slot] = restored
-                self.store.save()
+                self.store.save_now()
             if created:
                 self._send_inventory_add(restored, from_drop=0)
             else:
@@ -27548,7 +27375,7 @@ class FakeFlashSession:
                     unique_id += 1
                 pet.unique_id = unique_id
                 self.store.state.pets[unique_id] = pet
-                self.store.save()
+                self.store.save_now()
             self.send_text(
                 f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.CREATE)}:"
                 f"{self._encode_pet_update(pet)}"
@@ -27559,7 +27386,7 @@ class FakeFlashSession:
                 self.store.state.money += listing.money_gold
             else:
                 self.store.state.cash_money += listing.money_cash
-            self.store.save()
+            self.store.save_now()
         if listing.money_is_gold:
             self._send_stats({StatType.MONEY: self.store.state.money})
         else:
@@ -27779,8 +27606,8 @@ class FakeFlashSession:
                 stall.logs.append(
                     f"{self.character.name}购买了{item_name}×{quantity}"
                 )
-                self.store.save()
-                seller.store.save()
+                self.store.save_now()
+                seller.store.save_now()
                 self.hub.persist_stalls()
         self._send_stats(
             {
@@ -27836,8 +27663,8 @@ class FakeFlashSession:
                 seller.store.state.cash_money += listing.cash_price
                 stall.listings.pop(listing.uid, None)
                 stall.logs.append(f"{self.character.name}购买了{pet.name}")
-                self.store.save()
-                seller.store.save()
+                self.store.save_now()
+                seller.store.save_now()
                 self.hub.persist_stalls()
         self.send_text(
             f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.CREATE)}:"
@@ -27877,8 +27704,8 @@ class FakeFlashSession:
                     item_name = f"元宝×{listing.money_cash}"
                 stall.listings.pop(listing.uid, None)
                 stall.logs.append(f"{self.character.name}购买了{item_name}")
-                self.store.save()
-                seller.store.save()
+                self.store.save_now()
+                seller.store.save_now()
                 self.hub.persist_stalls()
         self._refresh_stall_balances(seller)
         self._publish_stall_sale(seller, stall, listing, item_name)
@@ -30809,7 +30636,7 @@ class FakeFlashSession:
                 self._send_system_chat("元宝不足。")
                 return False
             self.store.state.cash_money -= cost
-            self.store.save()
+            self.store.save_now()
         self.handle_cash_money("")
         return True
 
@@ -31791,7 +31618,7 @@ class FakeFlashSession:
         damage = min(damage, self.character.hp)
         with self.store.lock:
             self.character.hp -= damage
-        self._schedule_combat_save()
+        self.store.save()
         self.send_text(
             f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:"
             f"{skill_id}:false:{damage}:{attack_action}:"
@@ -32217,7 +32044,7 @@ class FakeFlashSession:
                 return
             self.character.fame -= total_price
             item, created = self._add_inventory_item(item_id, quantity)
-            self.store.save()
+            self.store.save_now()
         if created:
             self._send_inventory_add(item, from_drop=0)
         else:
@@ -35262,7 +35089,7 @@ class FakeFlashSession:
                 return
             with self.store.lock:
                 self.store.state.progression.family_joined = True
-                self.store.save()
+                self.store.save_now()
             # The client must know its family id before action 7 requests member data.
             self._send_family_info()
             self.send_text(
@@ -35363,7 +35190,7 @@ class FakeFlashSession:
                     changes.extend(self._consume_inventory_quantity(item_id, 1))
                 self.store.state.money -= 666
                 progression.family_flag_level = next_level
-                self.store.save()
+                self.store.save_now()
             for item, removed in changes:
                 if removed:
                     self._send_inventory_clear(item.slot, InventoryType.BAG)
@@ -35470,7 +35297,7 @@ class FakeFlashSession:
             if consumed is None:
                 return
             self.character.name = str(renamed["name"])
-            self.store.save()
+            self.store.save_now()
         if removed:
             self._send_inventory_clear(consumed.slot, InventoryType.BAG)
         else:
@@ -35524,7 +35351,7 @@ class FakeFlashSession:
                 self.send_text(f"{op(ServerOpcode.BANGHUI)}:2:0:0")
                 return True
             self.store.state.progression.family_joined = True
-            self.store.save()
+            self.store.save_now()
             self.send_text(
                 f"{op(ServerOpcode.BANGHUI)}:2:1:{family['id']}"
             )
@@ -35537,7 +35364,7 @@ class FakeFlashSession:
             )
             if status == "joined" and family is not None:
                 self.store.state.progression.family_joined = True
-                self.store.save()
+                self.store.save_now()
                 self._send_family_info()
                 self._send_family_flag_identity(visible=True)
                 self.send_text(
@@ -35563,7 +35390,7 @@ class FakeFlashSession:
         if action == 6:
             self.accounts.leave_family(self.account_id)
             self.store.state.progression.family_joined = False
-            self.store.save()
+            self.store.save_now()
             self._send_family_flag_clear(visible=True)
             self.send_text(
                 f"{op(ServerOpcode.BANGHUI)}:14:{self.character.character_id}:"
@@ -35609,7 +35436,7 @@ class FakeFlashSession:
             joined = self.accounts.join_family(self.account_id, family_id)
             if joined is not None:
                 self.store.state.progression.family_joined = True
-                self.store.save()
+                self.store.save_now()
                 self._send_family_info()
                 self._send_family_flag_identity(visible=True)
                 for member in self._family_online_sessions(joined):
@@ -35700,7 +35527,7 @@ class FakeFlashSession:
                     )
                     if applicant_session is not None:
                         applicant_session.store.state.progression.family_joined = True
-                        applicant_session.store.save()
+                        applicant_session.store.save_now()
                         applicant_session._send_family_info()
                         applicant_session._send_family_flag_identity(visible=True)
             return True
@@ -35722,7 +35549,7 @@ class FakeFlashSession:
             if target_session is not None:
                 if accepted:
                     target_session.store.state.progression.family_joined = True
-                    target_session.store.save()
+                    target_session.store.save_now()
                     target_session._send_family_info()
                     target_session._send_family_flag_identity(visible=True)
                     for member in self._family_online_sessions(family):
@@ -35773,7 +35600,7 @@ class FakeFlashSession:
                     )
                 if target_session is not None:
                     target_session.store.state.progression.family_joined = False
-                    target_session.store.save()
+                    target_session.store.save_now()
                     target_session._send_family_flag_clear(visible=True)
             return True
         if action == 5 and is_leader:
@@ -35783,7 +35610,7 @@ class FakeFlashSession:
                 member = self.hub.sessions_by_account.get(member_account_id)
                 if member is not None:
                     member.store.state.progression.family_joined = False
-                    member.store.save()
+                    member.store.save_now()
                     member._send_family_flag_clear(visible=True)
                     member.send_text(
                         f"{op(ServerOpcode.BANGHUI)}:13:{family_id}"
@@ -36222,7 +36049,7 @@ class FakeFlashSession:
             progression.family_fund += money
             progression.family_contribution += gained
             progression.family_weekly_contribution += gained
-            self.store.save()
+            self.store.save_now()
         if self.hub is not None and self.account_id:
             account = self.accounts.account_by_id(self.account_id)
             family = (
@@ -36276,7 +36103,7 @@ class FakeFlashSession:
         with self.store.lock:
             progression.family_contribution -= price
             item, created = self._add_inventory_item(item_id, count)
-            self.store.save()
+            self.store.save_now()
         if created:
             self._send_inventory_add(item, from_drop=0)
         else:
@@ -37430,20 +37257,6 @@ class FakeFlashSession:
         self.last_combat_at = time.monotonic()
         self._stop_healing(send_state=True)
 
-    def _schedule_combat_save(self, now: float | None = None) -> None:
-        """Coalesce hot-path HP/MP/position writes without risking logout data loss."""
-        current = time.monotonic() if now is None else now
-        if not self.pending_combat_save_at:
-            self.pending_combat_save_started_at = current
-            self.pending_combat_save_at = current + self.COMBAT_SAVE_DELAY_SECONDS
-        else:
-            # Keep the first deadline: a burst is written once after 0.2s
-            # instead of extending the save on every additional hit.
-            self.pending_combat_save_at = min(
-                self.pending_combat_save_at,
-                current + self.COMBAT_SAVE_DELAY_SECONDS,
-            )
-
     def _accept_combat_packet(
         self,
         phase: str,
@@ -37632,10 +37445,6 @@ class FakeFlashSession:
                 for skill_id, expires_at in self.announced_skill_replay_acks.items()
                 if expires_at > now
             }
-        if self.pending_combat_save_at and now >= self.pending_combat_save_at:
-            self.pending_combat_save_at = 0.0
-            self.pending_combat_save_started_at = 0.0
-            self.store.request_save()
         if self.entered_game:
             self._flush_pending_drop_publications()
             self._expire_map_drops(now)
@@ -39437,7 +39246,7 @@ class FakeFlashSession:
                 curse_damage = self._advance_hidan_curse(monster, damage)
                 self.character.hp -= curse_damage
                 damage += curse_damage
-            self._schedule_combat_save()
+            self.store.save()
         attack_skill = GAME_DATA_CATALOG.get_skill_definition(attack_skill_id)
         status_triggered = False
         if damage > 0 and monster.hp > 0 and attack_skill is not None:
@@ -40081,7 +39890,7 @@ class FakeFlashSession:
         if damage > 0:
             with self.store.lock:
                 self.character.hp -= damage
-            self._schedule_combat_save()
+            self.store.save()
         self._send_visible(
             f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:{TAIL_BEAST_BOMB_SKILL}:false:{damage}:"
             f"0:{monster.object_id}:0:0"
@@ -40831,7 +40640,6 @@ class FakeFlashSession:
             with self.store.lock:
                 for skill_id in expired:
                     self.store.state.skill_cooldowns.pop(skill_id, None)
-                self.store.request_cooldown_save()
                 self.store.save()
         for skill_id, expires_at in sorted(self.store.state.skill_cooldowns.items()):
             remaining_ms = max(0, int(expires_at or 0) - now)
@@ -40879,7 +40687,7 @@ class FakeFlashSession:
         if damage > 0:
             with self.store.lock:
                 self.character.hp -= damage
-            self._schedule_combat_save()
+            self.store.save()
             self._mark_combat()
             self.send_text(
                 f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:0:false:"
@@ -42458,8 +42266,6 @@ class FakeFlashSession:
         self,
         pet: PetState,
         amount: int,
-        *,
-        defer_save: bool = False,
     ) -> None:
         """Persist pet experience and emit the original level-up/update packets."""
         if pet.level >= PET_MAX_LEVEL:
@@ -42471,10 +42277,7 @@ class FakeFlashSession:
             pet.level += 1
             leveled = True
         new_skills = self._auto_learn_pet_skills(pet) if leveled else []
-        if defer_save:
-            self._schedule_combat_save()
-        else:
-            self.store.save()
+        self.store.save()
         if leveled:
             self.send_text(
                 f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.LEVEL_UP)}:"
@@ -42789,7 +42592,7 @@ class FakeFlashSession:
                 self._send_system_chat("兑换码奖励发放失败（奖励物品无效）。")
                 return True
             record["usedBy"] = [*used_by, self.character.character_id]
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_redemption_codes()
         self._send_dynamic_info(f"兑换成功：{'、'.join(granted)}。")
         return True
@@ -44196,7 +43999,7 @@ class FakeFlashSession:
         )
         with self.store.lock:
             self.character.hp -= damage
-        self._schedule_combat_save(now)
+        self.store.save()
         if (
             damage > 0
             and skill_definition is not None
@@ -44269,7 +44072,7 @@ class FakeFlashSession:
                         attacker._current_max_hp(),
                         attacker.character.hp + recovered,
                     )
-                attacker._schedule_combat_save(now)
+                attacker.store.save()
                 attacker._send_stats({StatType.HP: attacker.character.hp})
         attacker._mark_combat()
         self._mark_combat()
@@ -44484,7 +44287,7 @@ class FakeFlashSession:
             return 0
         with attacker.store.lock:
             attacker.character.hp -= reflected
-        attacker._schedule_combat_save()
+        attacker.store.save()
         attacker._send_stats({StatType.HP: attacker.character.hp})
         attacker._send_visible(
             f"{op(ServerOpcode.PLAYER_HP)}:{attacker.character.character_id}:"
@@ -44716,10 +44519,7 @@ class FakeFlashSession:
                 self.store.state.skill_cooldowns[definition.skill_id] = (
                     now_ms + cooldown_ms
                 )
-                # A browser refresh creates a new store/session immediately;
-                # journal only the deadline before acknowledging the cast.
-                self.store.request_cooldown_save()
-        self._schedule_combat_save()
+        self.store.save()
         resource_updates = {StatType.MP: self.character.mp}
         if zq_cost:
             resource_updates[StatType.ZQ] = self.character.zq
@@ -46258,7 +46058,7 @@ class FakeFlashSession:
         )
         with target.store.lock:
             target.character.hp -= damage
-        target._schedule_combat_save()
+        target.store.save()
         target._mark_combat()
         self._mark_combat()
         target._send_visible(
@@ -46460,7 +46260,7 @@ class FakeFlashSession:
                 self.store.state.skill_cooldowns[
                     FLYING_RAIJIN_INSTANT_SKILL_ID
                 ] = int(time.time() * 1_000) + cooldown_ms
-                self.store.request_cooldown_save()
+                self.store.save()
             self.send_text(
                 f"{op(ServerOpcode.COOLDOWN)}:{FLYING_RAIJIN_INSTANT_SKILL_ID}:{cooldown_ms}"
             )
@@ -46835,7 +46635,7 @@ class FakeFlashSession:
             return 0
         with self.store.lock:
             self.character.hp -= recoil
-        self._schedule_combat_save()
+        self.store.save()
         self.send_text(
             f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:"
             f"4008:false:{recoil}:0:0:0:0"
@@ -48613,7 +48413,7 @@ class FakeFlashSession:
                 f"{op(MonsterRemovalAnimation.IMMEDIATE if copy1_common else MonsterRemovalAnimation.PLAY_DEATH)}"
             )
         if self._counts_for_lianzhan(definition.level):
-            self._advance_lianzhan_kill(defer_save=copy1_common)
+            self._advance_lianzhan_kill()
         base_experience = monster.experience
         if (self.active_copy_id in {10_001, 10_004, 10_007}
                 and monster.template_id in {5_700_002, 5_700_006, 5_700_010}):
@@ -48624,7 +48424,6 @@ class FakeFlashSession:
         self._grant_experience(
             character_experience,
             apply_item_effect=False,
-            defer_save=copy1_common,
         )
         pet_experience = max(1, int(character_experience * 1.5))
         for pet in self.store.state.pets.values():
@@ -48635,10 +48434,9 @@ class FakeFlashSession:
                 self._grant_pet_experience(
                     pet,
                     pet_experience,
-                    defer_save=copy1_common,
                 )
         if not definition.boss and not tower_enemy:
-            self._grant_monster_yuanbao(monster, definition, defer_save=copy1_common)
+            self._grant_monster_yuanbao(monster, definition)
         self._trigger_editor_events(
             "击杀怪物",
             {
@@ -49515,15 +49313,14 @@ class FakeFlashSession:
         amount = self.random.randint(max(1, step * MONSTER_YUANBAO_STEP), (step + 1) * MONSTER_YUANBAO_STEP) * self._snow_movie_multiplier()
         return amount * MONSTER_YUANBAO_MUTANT_MULTIPLIER if monster.elite_affixes else amount
 
-    def _grant_monster_yuanbao(self, monster: MonsterState, definition: MonsterDefinition, *, defer_save: bool = False) -> None:
+    def _grant_monster_yuanbao(self, monster: MonsterState, definition: MonsterDefinition) -> None:
         """Pay the yuanbao straight to the purse and show it as a yellow +N, with no drop on the ground."""
         amount = self._roll_monster_yuanbao(monster, definition)
         if amount <= 0:
             return
         with self.store.lock:
             self.store.state.cash_money += amount
-            if not defer_save:
-                self.store.save()
+            self.store.save()
         self.handle_cash_money("")
         self.send_text(f"{op(ServerOpcode.CHAT_MESSAGE)}:1:512:+{amount}元宝:系统:0:0:-::0:0:0")
 
@@ -50794,7 +50591,6 @@ class FakeFlashSession:
         amount: int,
         *,
         apply_item_effect: bool = True,
-        defer_save: bool = False,
     ) -> None:
         """Add experience, perform every crossed level-up, grow stats, and persist the result."""
         if amount <= 0 or self.character.level >= MAX_CHARACTER_LEVEL:
@@ -50822,10 +50618,7 @@ class FakeFlashSession:
                 # Level-up restores the derived limits, including cultivation and attached pet.
                 character.hp = self._current_max_hp()
                 character.mp = self._current_max_mp()
-            if defer_save:
-                self._schedule_combat_save()
-            else:
-                self.store.save()
+            self.store.save()
         updates: dict[StatType, int] = {}
         if leveled_up:
             account = self.accounts.account_by_id(self.account_id) if self.account_id else None
@@ -53576,7 +53369,7 @@ class FakeFlashSession:
             self.store.save()
             self._send_lianzhan_stage()
 
-    def _advance_lianzhan_kill(self, *, defer_save: bool = False) -> None:
+    def _advance_lianzhan_kill(self) -> None:
         now = time.monotonic()
         self._refresh_lianzhan(now)
         self.lianzhan_count = min(LIANZHAN_MAX_COUNT, self.lianzhan_count + 1)
@@ -53594,10 +53387,7 @@ class FakeFlashSession:
             self.store.state.progression.lianzhan_buff_expires_at = int(time.time()) + cooldown
             self._send_lianzhan_stage()
             self._send_character_notice(f"达成{self.lianzhan_count}连斩！")
-        if defer_save:
-            self._schedule_combat_save(now)
-        else:
-            self.store.save()
+        self.store.save()
         self.store.state.progression.lianzhan_best = max(
             self.store.state.progression.lianzhan_best,
             self.lianzhan_count,
@@ -61149,7 +60939,7 @@ class FakeFlashSession:
                 self.store.state.coupon_money -= total_price
             else:
                 self.store.state.cash_money -= total_price
-            self.store.save()
+            self.store.save_now()
         if created:
             self._send_inventory_add(item, from_drop=0)
         else:

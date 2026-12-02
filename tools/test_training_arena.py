@@ -276,7 +276,7 @@ class TrainingTests(unittest.TestCase):
         monster = enemies(result)[0]
         monster.hp = 0
         result._handle_monster_killed(monster)
-        result._advance_lianzhan_kill.assert_called_once_with(defer_save=True)
+        result._advance_lianzhan_kill.assert_called_once_with()
 
     def test_trainees_ignore_upstairs_player_but_follow_downstairs_player(self):
         result = arena()

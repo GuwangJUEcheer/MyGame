@@ -22,6 +22,7 @@ import copy
 import io
 import json
 import random
+import re
 import socket
 import subprocess
 import sys
@@ -29,7 +30,7 @@ import tempfile
 import threading
 import time
 import types
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parents[1]
@@ -38,7 +39,7 @@ sys.path.insert(0, str(TOOLS))
 MAP_ID, START_X = 101_030_000, 700                  # a snow field with many monsters
 BOSS_ID, BOSS_OBJECT_ID, BOSS_HP = 2_100_072, 9_001, 10 ** 12
 EXPERIENCE_ITEM = 15_012_001                         # 修炼灵符（小）, used from the bag
-REAL_SAVE = TOOLS.parent / 'save/multiplayer/characters/1024.json'    # a lived-in character (540 KB): its bag and card storage give every session a save of a real size
+REAL_SAVE = TOOLS.parent / 'save/multiplayer/characters/1015.json'    # the biggest lived-in character (815 KB indented on disk, ~430 KB compact): its bag and card storage give every session a save of a real size
 BAG_ITEMS = 150                                      # without that file, a bag of this many stacks of cheap items
 TICK_BUDGET_MS = 50.0
 PLAYER_HIT_SECONDS = 0.12
@@ -58,6 +59,27 @@ def load_server(ref: str):
     sys.modules['fake_flash_server'] = module
     exec(compile(source, module.__file__, 'exec'), module.__dict__)
     return module
+
+
+def process_memory_mb() -> float:
+    """Working set of this process, in MB (Windows; 0 where the call is not available)."""
+    if sys.platform != 'win32':
+        return 0.0
+    import ctypes
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD), ('PeakWorkingSetSize', ctypes.c_size_t), ('WorkingSetSize', ctypes.c_size_t),
+                    ('QuotaPeakPagedPoolUsage', ctypes.c_size_t), ('QuotaPagedPoolUsage', ctypes.c_size_t), ('QuotaPeakNonPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaNonPagedPoolUsage', ctypes.c_size_t), ('PagefileUsage', ctypes.c_size_t), ('PeakPagefileUsage', ctypes.c_size_t)]
+
+    counters = Counters()
+    counters.cb = ctypes.sizeof(counters)
+    kernel32, psapi = ctypes.WinDLL('kernel32'), ctypes.WinDLL('psapi')
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+    psapi.GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb)
+    return round(counters.WorkingSetSize / 2 ** 20, 1)
 
 
 def percentiles(values: list[float]) -> dict[str, float]:
@@ -203,25 +225,37 @@ class Bench:
         self.game.Amf3Reader.read_value = counted_parse
 
     def track_saves(self) -> None:
-        """Time every write of a character save, and note the ones made while the writer holds the hub or a store lock."""
-        store_class, bench = self.game.SinglePlayerStore, self
-        original = store_class._write_payload
+        """Time every write of a character save, and note the ones made while the writer holds the hub or a store lock.
 
-        def timed_write(store, *arguments, **keywords):
+        Before the save writer a write was `SinglePlayerStore._write_payload`; since then it is `SaveFile.write_if_changed` (counted when it wrote)."""
+        bench = self
+        if hasattr(self.game.SinglePlayerStore, '_write_payload'):
+            owner, name = self.game.SinglePlayerStore, '_write_payload'
+            store_of, wrote = (lambda target: target), (lambda target, before: True)
+        else:
+            import save_persistence
+            owner, name = save_persistence.SaveFile, 'write_if_changed'
+            store_of, wrote = (lambda target: target._take_snapshot.__self__), (lambda target, before: target._written_version != before)
+        original = getattr(owner, name)
+
+        def timed_write(target, *arguments, **keywords):
+            before = getattr(target, '_written_version', 0)
             started = time.perf_counter()
             try:
-                return original(store, *arguments, **keywords)
+                return original(target, *arguments, **keywords)
             finally:
                 elapsed = time.perf_counter() - started
-                locked = bench.hub.lock.held_by_me() or (hasattr(store.lock, 'held_by_me') and store.lock.held_by_me())
-                with bench.guard:
-                    bench.io['writes'] += 1
-                    bench.io['seconds'] += elapsed
-                    if locked:
-                        bench.io['under_lock'] += 1
-                        bench.io['under_lock_seconds'] += elapsed
+                store = store_of(target)
+                if wrote(target, before):
+                    locked = bench.hub.lock.held_by_me() or (hasattr(store.lock, 'held_by_me') and store.lock.held_by_me())
+                    with bench.guard:
+                        bench.io['writes'] += 1
+                        bench.io['seconds'] += elapsed
+                        if locked:
+                            bench.io['under_lock'] += 1
+                            bench.io['under_lock_seconds'] += elapsed
 
-        store_class._write_payload = timed_write
+        setattr(owner, name, timed_write)
 
     # --- the world ---------------------------------------------------------------------------
 
@@ -362,7 +396,7 @@ class Bench:
             for function, arguments in jobs:
                 threads.append(threading.Thread(target=function, args=(session, *arguments[1:]) if function == self.runtime else arguments, daemon=True))
         started = time.perf_counter()
-        cpu_started, blocks_started = time.process_time(), sys.getallocatedblocks()
+        cpu_started, blocks_started, memory_started = time.process_time(), sys.getallocatedblocks(), process_memory_mb()
         self.work.update(state_snapshots=0, game_data_parses=0)
         self.sampler.start()
         for thread in threads:
@@ -375,6 +409,8 @@ class Bench:
         elapsed = time.perf_counter() - started
         self.cpu_percent = round(100 * (time.process_time() - cpu_started) / elapsed, 1)
         self.blocks_growth = sys.getallocatedblocks() - blocks_started
+        self.memory_mb, self.memory_growth_mb = process_memory_mb(), round(process_memory_mb() - memory_started, 1)
+        self.threads = dict(Counter(re.sub(r'[-_ ]?\d+.*$', '', thread.name) or thread.name for thread in threading.enumerate()))
         for session in self.sessions:
             session.store.flush_background_writes()
         return self.report(elapsed)
@@ -382,8 +418,10 @@ class Bench:
     def report(self, elapsed: float) -> dict:
         outgoing = sum(session.outgoing for session in self.sessions)
         overruns = sum(1 for tick in self.ticks if tick * 1000 > TICK_BUDGET_MS)
+        scheduled = round(elapsed / self.game.FakeFlashSession.SOCKET_TICK_SECONDS) * len(self.sessions)
         return dict(seconds=round(elapsed, 1), players=len(self.sessions), counts=dict(self.counts), packets_sent=outgoing,
-                    cpu_percent=self.cpu_percent, allocated_blocks_growth=self.blocks_growth, tick_overruns=overruns,
+                    cpu_percent=self.cpu_percent, allocated_blocks_growth=self.blocks_growth, tick_overruns=overruns, memory_mb=self.memory_mb, memory_growth_mb=self.memory_growth_mb,
+                    threads=self.threads, thread_total=sum(self.threads.values()), ticks=dict(scheduled=scheduled, executed=len(self.ticks), overrun_share=round(overruns / max(1, len(self.ticks)), 4), per_session_ticks=True),
                     per_second=dict(save_writes=round(self.io['writes'] / elapsed, 1), state_snapshots=round(self.work['state_snapshots'] / elapsed, 1),
                                     game_data_parses=round(self.work['game_data_parses'] / elapsed, 1)),
                     saves_per_minute=round(self.io['writes'] / elapsed * 60), state_kb=round(len(json.dumps(self.sessions[0].store.state.to_dict(), ensure_ascii=False)) / 1024),
@@ -399,24 +437,33 @@ class Bench:
 
 
 def main() -> None:
+    global REAL_SAVE
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--seconds', type=float, default=20)
     parser.add_argument('--players', type=int, default=10)
     parser.add_argument('--seed', type=int, default=7)
     parser.add_argument('--server-ref', default='working')
     parser.add_argument('--scenario', choices=sorted(BOT_PACE), default='real')
-    parser.add_argument('--what-if-async-saves', action='store_true')
+    parser.add_argument('--what-if-async-saves', action='store_true', help='before the save writer only: every save() becomes the old coalesced request_save')
+    parser.add_argument('--save-interval', type=float, help="the save writer's merge interval in seconds (default: the server's)")
+    parser.add_argument('--real-save', type=Path, default=REAL_SAVE, help='the character save whose bag and card storage every session gets')
     parser.add_argument('--json', type=Path)
     arguments = parser.parse_args()
+    REAL_SAVE = arguments.real_save
     game = load_server(arguments.server_ref)
     if arguments.what_if_async_saves:
         game.SinglePlayerStore.save = game.SinglePlayerStore.request_save
+    if arguments.save_interval is not None:
+        import save_persistence
+        save_persistence.SAVE_SERVICE.interval_seconds = arguments.save_interval
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
         bench = Bench(game, arguments.players, arguments.seconds, arguments.seed, arguments.scenario)
         report = bench.run()
         bench.close()
     report['server_ref'] = arguments.server_ref + (' + async saves' if arguments.what_if_async_saves else '')
+    report['save_interval'] = arguments.save_interval
+    report['real_save'] = arguments.real_save.name
     report['scenario'] = arguments.scenario
     report['logged_failures'] = sum(1 for line in output.getvalue().splitlines() if any(word in line for word in ('failed', 'dropped maintenance', 'Traceback')))
     text = json.dumps(report, ensure_ascii=False, indent=2)

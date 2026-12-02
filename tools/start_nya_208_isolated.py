@@ -1527,6 +1527,7 @@ def main() -> None:
     os.environ["NARUTO_ADVERTISE_HOST"] = PUBLIC_HOST
     if LOCAL_ONLY:
         os.environ.setdefault("NARUTO_GM_PASSWORD", "123456")
+    os.environ["PICTO_FLUSH_REQUEST_FILE"] = str(PROJECT_ROOT / "logs" / "flush.request")   # local_package_server.ps1 -Action Stop asks for a final save through it
     os.environ["NARUTO_GAME_DATA_PATH"] = str(preview_root / "dat" / "GameData.dat")
     os.environ["NARUTO_SAVE_PATH"] = str(PROJECT_ROOT / "save" / SAVE_NAME)
     os.environ["NARUTO_PREVIEW_ASSET_PREFIX"] = PREVIEW_ROOT_NAME.rstrip("/") + "/"

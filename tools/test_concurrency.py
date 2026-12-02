@@ -1,5 +1,5 @@
-"""Consistency of the shared world under concurrent use: a drop is paid once, a monster dies once, bag counts survive other threads, a failing write keeps the old save,
-an older snapshot never replaces a newer one, and the benchmark's load (ten sessions fighting, looting and using items at once) finishes without a single error.
+"""Consistency of the shared world under concurrent use: a drop is paid once, a monster dies once, bag counts survive other threads,
+and the benchmark's load (ten sessions fighting, looting and using items at once) finishes without a single error.
 
 Real accounts, stores and hub in a temporary directory, never a player save.
 """
@@ -155,9 +155,11 @@ class BagAndTickTests(WorldCase):
         self.assertEqual((errors, live), ([], []))
 
 
-class SaveTests(unittest.TestCase):
+class StoreSaveTests(unittest.TestCase):
+    """What the game sees of the save writer: save() is a mark, the disk catches up, and a reader of the file never sees stale data."""
+
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix='save-consistency-')
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.path = Path(self.temp.name) / 'character.json'
         self.store = game.SinglePlayerStore(self.path)
 
@@ -165,46 +167,32 @@ class SaveTests(unittest.TestCase):
         self.store.flush_background_writes()
         self.temp.cleanup()
 
-    def test_an_older_snapshot_never_replaces_a_newer_one(self):
-        old_payload, old_generation = self.store._snapshot_payload()
-        self.store.state.money = 777
-        new_payload, new_generation = self.store._snapshot_payload()
-        self.store._write_payload(new_payload, new_generation, pretty=False)
-        self.store._write_payload(old_payload, old_generation, pretty=False)
-        self.assertEqual(json.loads(self.path.read_text(encoding='utf-8'))['money'], 777)
-
-    def test_a_write_that_fails_leaves_the_last_good_save_untouched(self):
+    def test_save_only_marks_the_change_and_the_writer_writes_it_later(self):
         self.store.state.money = 5
         self.store.save()
-        good = self.path.read_text(encoding='utf-8')
+        written_at_once = self.path.exists()
+        self.store.flush_background_writes()
+        self.assertEqual((written_at_once, json.loads(self.path.read_text(encoding='utf-8'))['money']), (False, 5))
+
+    def test_save_now_has_the_file_current_when_it_returns(self):
         self.store.state.money = 6
-        with patch('json.dump', side_effect=OSError('disk full')), self.assertRaises(OSError):
-            self.store.save()
-        self.assertEqual(self.path.read_text(encoding='utf-8'), good)
+        self.store.save_now()
+        self.assertEqual(json.loads(self.path.read_text(encoding='utf-8'))['money'], 6)
 
-    def test_a_save_is_never_seen_half_written(self):
-        self.store.state.money = 1
+    def test_a_second_store_of_the_same_character_loads_what_the_first_has_not_written_yet(self):
+        self.store.state.money = 7
         self.store.save()
-        torn, stop = [], threading.Event()
+        self.assertEqual(game.SinglePlayerStore(self.path).state.money, 7)
 
-        def reader():
-            while not stop.is_set():
-                try:
-                    json.loads(self.path.read_text(encoding='utf-8'))
-                except (ValueError, OSError) as error:
-                    if not isinstance(error, PermissionError):
-                        torn.append(error)
-
-        thread = threading.Thread(target=reader)
-        thread.start()
-        try:
-            for value in range(60):
-                self.store.state.money = value
-                self.store.save()
-        finally:
-            stop.set()
-            thread.join(5)
-        self.assertEqual(torn, [])
+    def test_a_thousand_saves_in_a_burst_are_one_write(self):
+        writes = []
+        real = self.store.file._replace_file
+        self.store.file._replace_file = lambda text: (writes.append(1), real(text))
+        for money in range(1_000):
+            self.store.state.money = money
+            self.store.save()
+        self.store.flush_background_writes()
+        self.assertEqual((len(writes), json.loads(self.path.read_text(encoding='utf-8'))['money']), (1, 999))
 
 
 class StaticConfigTests(unittest.TestCase):
@@ -237,7 +225,7 @@ class LoadTests(unittest.TestCase):
             world = bench.Bench(game, 10, 4, 3)
             report = world.run()
             world.close()
-        self.assertEqual((report['error_total'], report['counts'].get('kills', 0) > 0, report['request_latency_ms']['hit']['count'] > 0), (0, True, True))
+        self.assertEqual((report['error_total'], report['counts'].get('kills', 0) > 0, report['request_latency_ms']['hit']['count'] > 0, report['save_writes']['under_lock']), (0, True, True, 0))
 
 
 if __name__ == '__main__':

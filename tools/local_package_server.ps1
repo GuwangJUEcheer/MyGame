@@ -17,6 +17,16 @@ if ($Action -eq 'Stop') {
     $serverPid = [int](Get-Content -LiteralPath $pidPath -Raw)
     $process = Get-Process -Id $serverPid -ErrorAction SilentlyContinue
     if ($null -ne $process) {
+        # Saves are written in the background; ask the server to write what is pending before it is stopped.
+        $flushRequest = Join-Path $logPath 'flush.request'
+        New-Item -ItemType Directory -Path $logPath -Force | Out-Null
+        Set-Content -LiteralPath $flushRequest -Value 'flush'
+        $deadline = (Get-Date).AddSeconds(15)
+        while ((Test-Path -LiteralPath $flushRequest) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+        if (Test-Path -LiteralPath $flushRequest) {
+            Write-Host 'The server did not confirm the final save in 15 s; stopping it anyway.' -ForegroundColor Yellow
+            Remove-Item -LiteralPath $flushRequest -Force -ErrorAction SilentlyContinue
+        }
         Stop-Process -Id $serverPid -Force
         Write-Host "Local server stopped (PID $serverPid)."
     } else {

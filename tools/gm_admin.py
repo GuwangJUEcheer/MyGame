@@ -158,13 +158,13 @@ def _run_character_action_transaction(
                 store,
                 session,
             )
-            store.save()
+            store.save_now()
         return result
     except Exception as exc:
         try:
             with store.lock:
                 store.state = server.SinglePlayerState.from_dict(snapshot)
-                store.save()
+                store.save_now()
             server.ACCOUNT_SERVICE.update_character_summary(
                 character_id,
                 level=snapshot_level,
@@ -777,7 +777,7 @@ def grant_all_skills(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM skills grant",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
 
     if session is not None:
         for skill in updates:
@@ -843,7 +843,7 @@ def player_notifications(
                     changed = True
         if changed:
             store.state.gm_notifications = notifications
-            store.save()
+            store.save_now()
         unread = sum(
             1
             for notification in notifications
@@ -899,7 +899,7 @@ def change_currency(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM货币发放",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         _sync_player(session)
     _push_online_notification(session, notice_body)
@@ -926,7 +926,7 @@ def simulate_recharge(character_id: int, yuan: int) -> dict[str, Any]:
         store.state.recharge_total = recharge_total
         body = f"模拟充值 {yuan} 元成功，到账 {cash:,} 元宝，当前共有 {cash_money:,}。"
         _append_notification_locked(store, kind="currency", title="模拟充值", body=body)
-        store.save()
+        store.save_now()
     if session is not None:
         _sync_player(session)
         session._send_system_chat(body)
@@ -1040,7 +1040,7 @@ def grant_item(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM道具发放",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         if created:
             session._send_inventory_add(item, from_drop=0)
@@ -1102,7 +1102,7 @@ def clear_player_inventory(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM清空物品",
             body=f"GM 已清空：{'；'.join(summary_parts) or '无物品可清空'}。",
         )
-        store.save()
+        store.save_now()
     if session is not None:
         for slot in removed_bag:
             session._send_inventory_clear(slot, server.InventoryType.BAG)
@@ -1441,7 +1441,7 @@ def grant_highest_purple_job_set(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM职业紫装发放",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
 
     if session is not None:
         for item in granted:
@@ -1551,7 +1551,7 @@ def grant_highest_pet_equipment_set(payload: dict[str, Any]) -> dict[str, Any]:
         _append_notification_locked(
             store, kind="equipment", title="GM最高级宠物装备发放", body=notice_body
         )
-        store.save()
+        store.save_now()
     if session is not None:
         for item in granted:
             session._send_inventory_add(item, from_drop=0)
@@ -1625,7 +1625,7 @@ def apply_max_carve(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM满级刻印",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
 
     if session is not None:
         for item in sorted(targets, key=lambda value: value.slot):
@@ -1853,7 +1853,7 @@ def customize_additional_attributes(payload: dict[str, Any]) -> dict[str, Any]:
         _append_notification_locked(
             store, kind="equipment", title="GM自定义装备附加属性", body=notice_body
         )
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {
             id(item)
@@ -2111,7 +2111,7 @@ def set_equipment_special_attributes(payload: dict[str, Any]) -> dict[str, Any]:
         _append_notification_locked(
             store, kind="equipment", title="GM一键装备特性属性", body=notice_body
         )
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {id(item) for item, _definition, pet in targets if pet is not None}
         for item, _definition, _pet in targets:
@@ -2183,7 +2183,7 @@ def max_strength_equipment(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM装备满强化",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {id(item) for item, _definition, pet in targets if pet is not None}
         for item in sorted(items, key=lambda value: value.slot):
@@ -2282,7 +2282,7 @@ def max_inlay_equipment(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM装备满镶嵌",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {id(item) for item, _definition, pet in targets if pet is not None}
         for item in sorted(items, key=lambda value: value.slot):
@@ -2335,7 +2335,7 @@ def max_born_equipment(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM装备满天生",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {id(item) for item, _definition, pet in targets if pet is not None}
         for item in sorted(items, key=lambda value: value.slot):
@@ -2441,7 +2441,7 @@ def max_myth_attributes_equipment(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM装备满梦幻属性",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {id(item) for item, _definition, pet in targets if pet is not None}
         for item in sorted(items, key=lambda value: value.slot):
@@ -2497,7 +2497,7 @@ def max_refine_equipment(payload: dict[str, Any]) -> dict[str, Any]:
             f"（附加{maximum_ratio}%）。"
         )
         _append_notification_locked(store, kind="equipment", title="GM装备满精炼", body=notice_body)
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {id(item) for item, _definition, pet in targets if pet is not None}
         for item in sorted(items, key=lambda value: value.slot):
@@ -2553,7 +2553,7 @@ def evolve_legendary_equipment(payload: dict[str, Any]) -> dict[str, Any]:
             item.tale_attr_value = maximum_by_type.get(tale_type, 0)
         notice_body = f"GM已将您的{len(items)}件装备进化为传说品质，并赋予满值传说属性。"
         _append_notification_locked(store, kind="equipment", title="GM装备进化传说", body=notice_body)
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {id(item) for item, _definition, pet in targets if pet is not None}
         for item in sorted(items, key=lambda value: value.slot):
@@ -2612,7 +2612,7 @@ def customize_tale_attribute(payload: dict[str, Any]) -> dict[str, Any]:
         _append_notification_locked(
             store, kind="equipment", title="GM传说装备属性修改", body=notice_body
         )
-        store.save()
+        store.save_now()
     if session is not None:
         for item in sorted(targets, key=lambda value: value.slot):
             session._refresh_inventory_item(item)
@@ -2676,7 +2676,7 @@ def max_myth_forge_equipment(payload: dict[str, Any]) -> dict[str, Any]:
             f"附带9级{skill_name}。"
         )
         _append_notification_locked(store, kind="equipment", title="GM一键神话打造", body=notice_body)
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {id(item) for item, _definition, pet in targets if pet is not None}
         for item in sorted(items, key=lambda value: value.slot):
@@ -2740,7 +2740,7 @@ def set_myth_wuxing(payload: dict[str, Any]) -> dict[str, Any]:
         _append_notification_locked(
             store, kind="equipment", title="GM修改五行", body=notice_body
         )
-        store.save()
+        store.save_now()
     if session is not None:
         embedded_ids = {id(item) for item, _definition, pet in targets if pet is not None}
         for item in sorted(items, key=lambda value: value.slot):
@@ -2833,7 +2833,7 @@ def grant_max_spirit(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM满级意志发放",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
 
     if session is not None:
         if expanded_pack:
@@ -2898,7 +2898,7 @@ def change_level(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM等级调整",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     server.ACCOUNT_SERVICE.update_character_summary(character_id, level=target)
     if session is not None:
         last_level_gift = session._grant_due_level_gifts()
@@ -2926,7 +2926,7 @@ def kill_player(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM操作通知",
             body=notice_body,
         )
-        session.store.save()
+        session.store.save_now()
     session._send_stats({server.StatType.HP: 0})
     session._send_player_dead_box()
     _push_online_notification(session, notice_body)
@@ -2948,7 +2948,7 @@ def reset_copies(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM副本重置",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         session._send_copy_history()
     _push_online_notification(session, notice_body)
@@ -2988,7 +2988,7 @@ def grant_buff(payload: dict[str, Any]) -> dict[str, Any]:
                 title="GM Buff发放",
                 body=notice_body,
             )
-            store.save()
+            store.save_now()
     else:
         with store.lock:
             store.state.active_skill_buffs[buff_type] = {
@@ -3003,7 +3003,7 @@ def grant_buff(payload: dict[str, Any]) -> dict[str, Any]:
                 title="GM Buff发放",
                 body=notice_body,
             )
-            store.save()
+            store.save_now()
     _push_online_notification(session, notice_body)
     return {"characterId": character_id, "buffType": buff_type, "durationMs": duration_ms}
 
@@ -3454,7 +3454,7 @@ def _run_cultivation_max(
             title="GM修炼全开",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         _refresh_cultivation_system(session, server, state_key)
         _sync_player(session)
@@ -3565,7 +3565,7 @@ def cultivation_max_all(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM修炼一键全开",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         for state_key, _, _ in systems:
             _refresh_cultivation_system(session, server, state_key)
@@ -3612,7 +3612,7 @@ def learn_all_skills(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM技能学习",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         for skill in updates:
             session._send_skill_update(skill)
@@ -3650,7 +3650,7 @@ def max_skill_levels(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM技能刷满",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         for skill in updates:
             session._send_skill_update(skill)
@@ -3699,7 +3699,7 @@ def complete_quests_achievements(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM任务成就全开",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         _sync_player(session)
         session._send_npc_quest_status()
@@ -3738,7 +3738,7 @@ def complete_card_collection(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM卡牌全开",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         for level in server.GAME_DATA_CATALOG.card_levels:
             session._send_card_level_info(level)
@@ -3771,7 +3771,7 @@ def complete_collection_album(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM图鉴全开",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         session._send_character_look()
         session._send_full_character_info()
@@ -3802,7 +3802,7 @@ def complete_pve(payload: dict[str, Any]) -> dict[str, Any]:
             title="GM百炼忍传全开",
             body=notice_body,
         )
-        store.save()
+        store.save_now()
     if session is not None:
         session._send_pve_status()
     _push_online_notification(session, notice_body)
@@ -3842,7 +3842,7 @@ def pet_potential_boost(payload: dict[str, Any]) -> dict[str, Any]:
         setattr(pet, real_field, min(getattr(pet, total_field), old_real + 1_000_000))
         notice_body = f"GM已将附身宠物【{pet.name}】的{label}提升 1000000 点。"
         _append_notification_locked(store, kind="pet", title="GM附身宠物潜力速成", body=notice_body)
-        store.save()
+        store.save_now()
     if session is not None:
         session.send_text(
             f"{server.op(server.ServerOpcode.PET_ACTION)}:"
@@ -3888,7 +3888,7 @@ def collect_all_transform_cards(payload: dict[str, Any]) -> dict[str, Any]:
         store.state.transform_card_collection.sort()
         notice_body = f"GM已收集 {collected} 张变身卡。"
         _append_notification_locked(store, kind="collection", title="GM图鉴全开", body=notice_body)
-        store.save()
+        store.save_now()
     if session is not None:
         session._send_hokage_collection_info()
         _sync_player(session)
@@ -3958,7 +3958,7 @@ def set_player_attributes(payload: dict[str, Any]) -> dict[str, Any]:
                 "mode": mode,
                 "changed": {},
             }
-        store.save()
+        store.save_now()
     if session is not None:
         session._send_all_stats()
         session._send_full_character_info()
@@ -4321,7 +4321,7 @@ def repair_equipment_attribute_lines(payload: dict[str, Any]) -> dict[str, Any]:
         for item, definition, container_name, pet in targets:
             if _repair_equipment_attributes(server, item, definition):
                 changed_items.append((item, container_name, pet))
-        store.save()
+        store.save_now()
     if session is not None:
         for item, container_name, _pet in changed_items:
             if container_name == "inventory":
@@ -4386,6 +4386,7 @@ def _backup_account_before_admin_action(
     shutil.copy2(server.ACCOUNT_SERVICE.path, multiplayer / "accounts.json")
     for summary in account.get("characters", []):
         source = server.ACCOUNT_SERVICE.character_path(summary)
+        server.SAVE_SERVICE.flush_path(source)
         if source.is_file():
             shutil.copy2(source, characters / source.name)
     return backup
@@ -4463,6 +4464,7 @@ def reset_account(payload: dict[str, Any]) -> dict[str, Any]:
         for path in character_paths:
             server.DEFAULT_HUB.character_stores.pop(path.resolve(), None)
     for path in character_paths:
+        server.SAVE_SERVICE.discard_path(path)
         path.unlink(missing_ok=True)
     return {"accountId": account_id, "reset": True, "backup": backup.name}
 
@@ -4489,6 +4491,7 @@ def delete_account(payload: dict[str, Any]) -> dict[str, Any]:
         for path in character_paths:
             server.DEFAULT_HUB.character_stores.pop(path.resolve(), None)
     for path in character_paths:
+        server.SAVE_SERVICE.discard_path(path)
         path.unlink(missing_ok=True)
     return {"accountId": account_id, "deleted": True, "backup": backup.name}
 
