@@ -1,0 +1,133 @@
+"""雪姬忍法帖: the dungeon's maps, monsters and Bosses in GameData, the entrance a 波之国 kill may open, the doubled drops inside and the end of the run."""
+import time
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import fake_flash_server as game
+from test_monster_rewards import session
+
+CATALOG = game.GAME_DATA_CATALOG
+MAP_IDS = [116_010_000, 116_020_000, 116_030_000, 116_040_000]
+MOB_IDS = list(range(1_000_110, 1_000_116))
+BOSS_IDS = [2_100_210, 2_100_211, 2_100_212, 2_100_213]
+WAVE_COUNTRY_MONSTER = 1_000_003            # an ordinary monster of the 波之国 maps
+
+
+def in_the_wave_country(seed=1):
+    result = session(seed)
+    result.store.state.character.map_id = next(iter(game.SNOW_MOVIE_PORTAL_MAPS))
+    result.random = Mock(randrange=lambda limit: 0, choice=lambda items: items[0], randint=lambda low, high: high)
+    return result
+
+
+def monster(template_id=WAVE_COUNTRY_MONSTER, **kwargs):
+    return game.MonsterState(template_id=template_id, max_hp=100, hp=0, x=500, y=400, **kwargs)
+
+
+class DungeonDataTests(unittest.TestCase):
+    def test_the_copy_lists_its_four_maps_the_level_and_the_way_back(self):
+        config = CATALOG.hidden_copy_config(game.SNOW_MOVIE_COPY_ID)
+        self.assertEqual(([row["mapId"] for row in config["maps"]], config["requiredLevel"], config["returnMap"]), (MAP_IDS, 40, 104_010_000))
+
+    def test_every_map_is_a_copy_map_with_its_own_layered_background(self):
+        for map_id in MAP_IDS:
+            game_map = CATALOG.get_map(map_id)
+            self.assertTrue(CATALOG.is_copy_map(map_id) and game_map is not None, map_id)
+
+    def test_six_kinds_of_monster_stand_at_level_40_to_50_and_each_has_a_jutsu(self):
+        for template_id in MOB_IDS:
+            definition = CATALOG.get_monster_definition(template_id)
+            jutsu = [attack for attack in definition.attacks if attack.skill_id != 8000]
+            self.assertTrue(40 <= definition.level <= 50 and not definition.boss and jutsu, template_id)
+
+    def test_the_bosses_rise_in_level_and_the_last_one_is_the_strongest(self):
+        definitions = [CATALOG.get_monster_definition(template_id) for template_id in BOSS_IDS]
+        self.assertEqual(([d.level for d in definitions], all(d.boss for d in definitions), definitions[-1].max_hp == max(d.max_hp for d in definitions)),
+                         ([46, 48, 49, 50], True, True))
+
+    def test_the_monsters_are_placed_on_the_maps_and_the_final_boss_stands_in_the_last_one(self):
+        placed = {map_id: {m.template_id for m in CATALOG.get_map(map_id).monsters} for map_id in MAP_IDS}
+        self.assertEqual((game.SNOW_MOVIE_FINAL_BOSS_ID in placed[MAP_IDS[-1]], set().union(*placed.values()) >= set(MOB_IDS) | set(BOSS_IDS)), (True, True))
+
+    def test_the_new_ice_jutsu_hit_for_their_share_of_the_attack_as_water(self):
+        for skill_id, percent in ((9_529, 200), (9_530, 240), (9_531, 170), (9_532, 160)):
+            self.assertEqual((CATALOG.get_skill_definition(skill_id).damage_percent(1), game.ATTACK_ELEMENT_BY_SKILL_ID[skill_id]), (percent, "water"))
+
+
+class EntranceTests(unittest.TestCase):
+    def test_an_ordinary_wave_country_kill_opens_a_shared_entrance_to_the_first_map(self):
+        result = in_the_wave_country()
+        result._try_open_snow_movie_portal(monster())
+        portal = result.world_state.snow_movie_portal
+        self.assertEqual((portal["map_id"], portal["entered"]), (MAP_IDS[0], False))
+
+    def test_a_second_kill_does_not_open_another_entrance(self):
+        result = in_the_wave_country()
+        result._try_open_snow_movie_portal(monster())
+        first = result.world_state.snow_movie_portal
+        result._try_open_snow_movie_portal(monster())
+        self.assertIs(result.world_state.snow_movie_portal, first)
+
+    def test_no_entrance_from_a_boss_from_another_map_or_from_inside_a_copy(self):
+        result = in_the_wave_country()
+        result._try_open_snow_movie_portal(monster(BOSS_IDS[0]))
+        result.store.state.character.map_id = 109_010_000
+        result._try_open_snow_movie_portal(monster())
+        result.store.state.character.map_id = next(iter(game.SNOW_MOVIE_PORTAL_MAPS))
+        result.active_copy_id = 1
+        result._try_open_snow_movie_portal(monster())
+        self.assertIsNone(result.world_state.snow_movie_portal)
+
+    def test_the_entrance_closes_after_its_minute(self):
+        result = in_the_wave_country()
+        result._try_open_snow_movie_portal(monster())
+        result._expire_snow_movie_portal(time.monotonic() + game.SNOW_MOVIE_PORTAL_SECONDS + 1)
+        self.assertIsNone(result.world_state.snow_movie_portal)
+
+
+class InsideTheDungeonTests(unittest.TestCase):
+    def inside(self):
+        result = in_the_wave_country()
+        result.active_copy_id = game.SNOW_MOVIE_COPY_ID
+        return result
+
+    def test_yuanbao_rolls_are_doubled_and_the_other_drop_rates_too(self):
+        result = self.inside()
+        outside = in_the_wave_country()
+        result.random = Mock(randrange=lambda limit: 0, randint=lambda low, high: low)
+        outside.random = result.random
+        definition = SimpleNamespace(level=45, boss=False)
+        self.assertEqual((result._roll_monster_yuanbao(monster(), definition), outside._roll_monster_yuanbao(monster(), definition)),
+                         (2 * outside._roll_monster_yuanbao(monster(), definition), outside._roll_monster_yuanbao(monster(), definition)))
+        del result._monster_drop_rate_multiplier, outside._monster_drop_rate_multiplier
+        result._active_double_gain = outside._active_double_gain = lambda: (False, False)
+        self.assertEqual((outside._monster_drop_rate_multiplier(), result._monster_drop_rate_multiplier()), (1.0, 2.0))
+
+    def test_every_monster_may_drop_enhance_beads_and_a_gift_pack(self):
+        result = self.inside()
+        rows = result._snow_movie_drop_rows(monster(MOB_IDS[0]), CATALOG.get_monster_definition(MOB_IDS[0]))
+        self.assertEqual(rows[0]["itemId"], game.ENHANCE_BEAD_ID)
+        self.assertIn(rows[1]["itemId"], game.SNOW_MOVIE_GIFTS)
+
+    def test_the_last_boss_drops_a_full_pile_with_one_of_the_elemental_books(self):
+        result = self.inside()
+        final = BOSS_IDS[-1]
+        rows = result._snow_movie_drop_rows(monster(final), CATALOG.get_monster_definition(final))
+        items = {row["itemId"]: row["count"] for row in rows}
+        self.assertEqual((items[game.ENHANCE_BEAD_ID], game.elemental_book_pool()[0] in items), (30, True))
+
+    def test_killing_the_last_boss_ends_the_run_with_a_minute_to_pick_up(self):
+        result = self.inside()
+        result.active_copy_finished = False
+        result.active_copy_exit_at = 0.0
+        result._record_snow_movie_kill(monster(BOSS_IDS[0]))
+        self.assertFalse(result.active_copy_finished)
+        before = time.monotonic()
+        result._record_snow_movie_kill(monster(game.SNOW_MOVIE_FINAL_BOSS_ID))
+        self.assertEqual((result.active_copy_finished, before + game.SNOW_MOVIE_EXIT_SECONDS <= result.active_copy_exit_at <= time.monotonic() + game.SNOW_MOVIE_EXIT_SECONDS),
+                         (True, True))
+
+
+if __name__ == '__main__':
+    unittest.main()
