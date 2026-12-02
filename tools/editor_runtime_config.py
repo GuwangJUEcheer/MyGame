@@ -6,6 +6,7 @@ import copy
 import json
 import math
 import threading
+import time
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -350,6 +351,9 @@ def deep_merge(source: Any, patch: Any) -> Any:
     return copy.deepcopy(patch)
 
 
+RELOAD_CHECK_SECONDS = 0.25      # the file is looked at (stat) at most this often: every monster and skill lookup reads the overrides, and a stat call per lookup was most of the world lock's time
+
+
 class RuntimeConfig:
     """Read atomically-written editor overlays with mtime caching and safe fallbacks."""
 
@@ -358,14 +362,19 @@ class RuntimeConfig:
         self._lock = threading.RLock()
         self._stamp: tuple[int, int] | None = None
         self._payload: dict[str, Any] = {"overrides": {}}
+        self._checked_at = float("-inf")
 
     def _load(self) -> dict[str, Any]:
+        now = time.monotonic()
+        if now - self._checked_at < RELOAD_CHECK_SECONDS:
+            return self._payload
         try:
             stat = self.path.stat()
             stamp = (stat.st_mtime_ns, stat.st_size)
         except OSError:
             return {"overrides": {}}
         with self._lock:
+            self._checked_at = now
             if stamp == self._stamp:
                 return self._payload
             try:

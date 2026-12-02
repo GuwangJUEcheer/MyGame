@@ -3028,9 +3028,14 @@ def boss_book_pools() -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]
     )
 
 
-@functools.lru_cache(maxsize=2048)
+_SECTIONS: dict[bytes, Any] = {}      # GameData byte node -> its parsed form; GameData.dat never changes while the server runs, the parsed objects are only read
+
+
 def _inflated_section(value: bytes) -> Any:
-    return Amf3Reader(zlib.decompress(value)).read_value()
+    parsed = _SECTIONS.get(value)
+    if parsed is None:
+        parsed = _SECTIONS.setdefault(value, Amf3Reader(zlib.decompress(value)).read_value())     # setdefault: two threads parsing at once end up sharing one object
+    return parsed
 
 
 @functools.lru_cache(maxsize=1)
@@ -18279,7 +18284,7 @@ class FakeFlashSession:
                     f"{op(ServerOpcode.SHOW_MONSTER_HP)}:{monster.object_id}:"
                     f"{self._monster_hp_percent(monster.hp, monster.max_hp)}"
                 )
-        for drop in self.drops.values():
+        for drop in tuple(self.drops.values()):
             self.send_text(self._drop_payload(drop))
         for chest in self.chests.values():
             self._send_chest_spawn(chest)
@@ -50964,7 +50969,7 @@ class FakeFlashSession:
                 f"{op(ServerOpcode.REMOVE_ITEM_FROM_MAP)}:"
                 f"{op(DropRemoveAnimation.EXPIRE)}:{object_id}:false:0"
             )
-        if not expired_ids or any(not drop.persistent for drop in self.drops.values()):
+        if not expired_ids or any(not drop.persistent for drop in tuple(self.drops.values())):
             return
         hidden = (
             GAME_DATA_CATALOG.hidden_copy_config(self.active_copy_id)
@@ -51258,7 +51263,7 @@ class FakeFlashSession:
         nearby = sorted(
             (
                 drop
-                for drop in self.drops.values()
+                for drop in tuple(self.drops.values())
                 if not drop.persistent
                 and now - drop.spawned_at >= AUTO_PICKUP_SETTLE_SECONDS
                 and abs(drop.x - self.x) <= AUTO_PICKUP_RANGE_X
@@ -51285,25 +51290,27 @@ class FakeFlashSession:
         if on_the_ground and object_id not in self.drops:
             self._loot_picked_up(object_id)
 
+    def _claim_drop(self, object_id: int) -> DropState | None:
+        """Take a drop off the map under the world lock; None when it is gone, not for picking up, or still protected for its owner."""
+        with self.hub.lock if self.hub is not None else self.combat_lock:
+            drop = self.drops.get(object_id)
+            if drop is None or drop.persistent:
+                return None
+            if drop.owner_character_id not in (None, 0, self.character.character_id) and drop.owner_release_at > time.monotonic():
+                self._send_system_chat("该掉落仍在归属保护时间内。")
+                return None
+            del self.drops[object_id]
+            return drop
+
     def _pick_up_drop(self, read_str: str) -> None:
         """Move a known map drop into an existing stack or the first free bag slot."""
         fields = self._request_fields(read_str, ClientOpcode.ITEM_PICKUP)
         if not fields:
             return
         object_id = self._safe_int(fields[0], -1)
-        drop = self.drops.get(object_id)
+        drop = self._claim_drop(object_id)
         if drop is None:
             return
-        if drop.persistent:
-            return
-        now = time.monotonic()
-        if (
-            drop.owner_character_id not in (None, 0, self.character.character_id)
-            and drop.owner_release_at > now
-        ):
-            self._send_system_chat("该掉落仍在归属保护时间内。")
-            return
-        self.drops.pop(object_id, None)
         if drop.is_money:
             with self.store.lock:
                 self.store.state.money += drop.item_id
@@ -51426,7 +51433,7 @@ class FakeFlashSession:
         if (
             hidden is not None
             and self._safe_int(hidden.get("type"), 0) == 101
-            and not any(not value.persistent for value in self.drops.values())
+            and not any(not value.persistent for value in tuple(self.drops.values()))
         ):
             for member in self._active_copy_members():
                 member._complete_active_copy()
