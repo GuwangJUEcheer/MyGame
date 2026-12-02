@@ -1,0 +1,80 @@
+"""Gift-pack drops of monsters and Bosses, driven by the ``packDrops`` table of the editor's monster-drop rules.
+
+An ordinary kill rolls at most one pack: the A pool first, then the B pool. A Boss kill rolls at most one pack too, SS first, then S, then A,
+so the three chances are exclusive (their sum is the chance of any pack). A pool that is empty never pays, so an unreviewed SS list is simply off.
+
+Config shape (all chances are per million kills for monsters and per ten thousand for Bosses):
+
+    "packDrops": {
+      "pools": {"b_mid": [item ids], ...},
+      "normal": [{"minLevel": 40, "maxLevel": 59, "bPerMillion": 1000, "aPerMillion": 100, "bPool": "b_mid", "aPool": "a_mid"}, ...],
+      "elite": {"multiplier": 4, "sMinLevel": 120, "sPerMillion": 200, "sPool": "s_mid"},
+      "boss": {"late": {"aPer10000": 1500, "sPer10000": 300, "ssPer10000": 10, "aPool": ..., "sPool": ..., "ssPool": ...}, ...},
+      "bossClassByTemplate": {"2100003": "late", ...}
+    }
+"""
+from __future__ import annotations
+
+import random
+from typing import Any, Mapping
+
+MILLION = 1_000_000
+TEN_THOUSAND = 10_000
+
+
+class PackDropRules:
+    def __init__(self, config: Mapping[str, Any] | None) -> None:
+        self.config: Mapping[str, Any] = config if isinstance(config, Mapping) else {}
+
+    def _pool(self, name: Any) -> tuple[int, ...]:
+        pools = self.config.get("pools")
+        items = pools.get(str(name)) if isinstance(pools, Mapping) else None
+        return tuple(int(item_id) for item_id in items) if isinstance(items, list) else ()
+
+    def _band(self, level: int) -> Mapping[str, Any] | None:
+        for band in self.config.get("normal") or ():
+            if isinstance(band, Mapping) and band.get("minLevel", 0) <= level <= band.get("maxLevel", 0):
+                return band
+        return None
+
+    @staticmethod
+    def _hit(rng: random.Random, chance: float, scale: int) -> bool:
+        return chance > 0 and rng.randrange(scale) < min(scale, round(chance))
+
+    def monster_pack(self, level: int, rng: random.Random, *, elite: bool = False, rate_multiplier: float = 1.0) -> int | None:
+        """The pack one ordinary or elite kill drops, if any."""
+        band = self._band(level)
+        if band is None:
+            return None
+        elite_config = self.config.get("elite") if isinstance(self.config.get("elite"), Mapping) else {}
+        scale = float(elite_config.get("multiplier", 1)) if elite else 1.0
+        if elite and level >= int(elite_config.get("sMinLevel", 10**9)):
+            pool = self._pool(elite_config.get("sPool"))
+            if pool and self._hit(rng, elite_config.get("sPerMillion", 0) * rate_multiplier, MILLION):
+                return rng.choice(pool)
+        for chance_key, pool_key in (("aPerMillion", "aPool"), ("bPerMillion", "bPool")):
+            pool = self._pool(band.get(pool_key))
+            if pool and self._hit(rng, band.get(chance_key, 0) * scale * rate_multiplier, MILLION):
+                return rng.choice(pool)
+        return None
+
+    def boss_class(self, template_id: int) -> str | None:
+        classes = self.config.get("bossClassByTemplate")
+        return classes.get(str(template_id)) if isinstance(classes, Mapping) else None
+
+    def boss_pack(self, template_id: int, rng: random.Random) -> int | None:
+        """The one extra pack a Boss kill drops, if any: SS, then S, then A, as one exclusive draw."""
+        boss_class = self.boss_class(template_id)
+        table = (self.config.get("boss") or {}).get(boss_class) if boss_class else None
+        if not isinstance(table, Mapping):
+            return None
+        roll = rng.randrange(TEN_THOUSAND)
+        threshold = 0
+        for chance_key, pool_key in (("ssPer10000", "ssPool"), ("sPer10000", "sPool"), ("aPer10000", "aPool")):
+            pool = self._pool(table.get(pool_key))
+            if not pool:
+                continue
+            threshold += max(0, int(table.get(chance_key, 0)))
+            if roll < threshold:
+                return rng.choice(pool)
+        return None

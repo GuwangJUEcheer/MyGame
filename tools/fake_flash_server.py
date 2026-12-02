@@ -48,6 +48,7 @@ from multiplayer_backend import (
     AccountService,
 )
 from arena_bots import ArenaBotRoster
+from pack_drops import PackDropRules
 from editor_runtime_config import (
     BALANCE_DEFAULTS,
     FORMULA_DEFAULTS,
@@ -48765,6 +48766,11 @@ class FakeFlashSession:
         ]
         if not boss_reward_source:
             item_rolls += self._roll_card_and_spirit_drops(monster.template_id, drop_level, elite=elite_reward_source)
+        pack_id = None if override_drop_rows is not None else self._roll_pack_drop(
+            monster, definition, elite=elite_reward_source, boss_reward_source=boss_reward_source,
+            open_world=not (activity_reward_source or instance_reward_source))
+        if pack_id is not None:
+            item_rolls.append((pack_id, 2, 1))
         for item_roll in item_rolls:
             if item_roll is None:
                 continue
@@ -49215,6 +49221,29 @@ class FakeFlashSession:
                 count = self.random.randint(*SPIRIT_DROP_COUNT_RANGE) if kind == "spirit" else 1
                 rolls.append((self.random.choice(candidates), 2, count))
         return rolls
+
+    def _roll_pack_drop(
+        self,
+        monster: MonsterState,
+        definition: MonsterDefinition,
+        *,
+        elite: bool,
+        boss_reward_source: bool,
+        open_world: bool,
+    ) -> int | None:
+        """The one gift pack of a kill (ordinary, elite or Boss), from the editor's ``packDrops`` table."""
+        if (monster.summoned_by_boss_reel or monster.world_boss_mutant or monster.second_phase
+                or self._is_wealth_mouse_family(monster.template_id)):
+            return None
+        drop_config = GAME_DATA_CATALOG._balance_monster_drops()
+        rules = PackDropRules(drop_config.get("packDrops"))
+        if boss_reward_source:
+            return rules.boss_pack(monster.template_id, self.random)
+        if definition.boss or not open_world:
+            return None
+        return rules.monster_pack(
+            self._drop_level(monster, definition), self.random, elite=elite,
+            rate_multiplier=self._monster_drop_rate_multiplier(drop_config))
 
     def _roll_monster_item_drop(
         self,

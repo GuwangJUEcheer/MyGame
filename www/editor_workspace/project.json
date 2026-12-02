@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 84,
-  "updatedAt": "2026-08-12T10:21:07.338318+00:00",
+  "revision": 85,
+  "updatedAt": "2026-12-02T10:37:35.532794+00:00",
   "overrides": {
     "maps": {
       "100000000": {
@@ -1406,6 +1406,106 @@
               "prob10000": 3000,
               "bind": false,
               "source": "designed-tuzhiguo-v1"
+            }
+          ],
+          "2100140": [
+            {
+              "itemId": 16000150,
+              "minCount": 30,
+              "maxCount": 50,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
+            }
+          ],
+          "2100141": [
+            {
+              "itemId": 16000151,
+              "minCount": 30,
+              "maxCount": 50,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
+            }
+          ],
+          "2100142": [
+            {
+              "itemId": 16000212,
+              "minCount": 30,
+              "maxCount": 50,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
+            }
+          ],
+          "2100143": [
+            {
+              "itemId": 16000213,
+              "minCount": 30,
+              "maxCount": 50,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
+            }
+          ],
+          "2100144": [
+            {
+              "itemId": 16000214,
+              "minCount": 30,
+              "maxCount": 50,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
+            }
+          ],
+          "2100147": [
+            {
+              "itemId": 16000211,
+              "minCount": 30,
+              "maxCount": 50,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
+            }
+          ],
+          "2100138": [
+            {
+              "itemId": 16000152,
+              "minCount": 30,
+              "maxCount": 50,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
+            }
+          ],
+          "6000000": [
+            {
+              "itemId": 16000210,
+              "minCount": 30,
+              "maxCount": 50,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
+            }
+          ],
+          "5200047": [
+            {
+              "itemId": 16000210,
+              "minCount": 30,
+              "maxCount": 50,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
+            }
+          ],
+          "2100145": [
+            {
+              "itemId": 16000178,
+              "minCount": 80,
+              "maxCount": 120,
+              "prob10000": 10000,
+              "bind": false,
+              "source": "designed-tail-soul-v1"
             }
           ]
         },
@@ -4048,6 +4148,366 @@
                 "source": "designed-hero-copy-boss-v1"
               }
             ]
+          }
+        },
+        "packDrops": {
+          "pools": {
+            "b_early": [
+              11000022,
+              11000023,
+              11000024,
+              11000025,
+              11000026,
+              11000027,
+              11000028,
+              11000029,
+              11000030,
+              11010120,
+              11010122,
+              11020004
+            ],
+            "b_mid": [
+              11010077,
+              11010079,
+              11010057,
+              11010056,
+              11010094,
+              11020004,
+              11000029,
+              11000030,
+              11000360,
+              11000361
+            ],
+            "b_late": [
+              11010077,
+              11010079,
+              11010057,
+              11010056,
+              11010094,
+              11010101,
+              11000366,
+              11000367,
+              11000368,
+              11000369,
+              11000370
+            ],
+            "a_40": [
+              11020003,
+              11000164,
+              11000165,
+              11010046
+            ],
+            "a_80": [
+              11020003,
+              11000164,
+              11000165,
+              11010046,
+              11010014,
+              11010002
+            ],
+            "a_120": [
+              11010014,
+              11010002,
+              11010007,
+              11010100,
+              11010102,
+              11010046,
+              11020010
+            ],
+            "a_160": [
+              11010014,
+              11010002,
+              11010007,
+              11010100,
+              11010102,
+              11010046,
+              11020010,
+              11010091
+            ],
+            "s_boss": [
+              11000382,
+              11000427,
+              11000423,
+              11000184,
+              11010091,
+              11020011
+            ],
+            "ss_audited": []
+          },
+          "normal": [
+            {
+              "minLevel": 1,
+              "maxLevel": 39,
+              "bPerMillion": 163,
+              "aPerMillion": 0,
+              "bPool": "b_early"
+            },
+            {
+              "minLevel": 40,
+              "maxLevel": 59,
+              "bPerMillion": 249,
+              "aPerMillion": 17,
+              "bPool": "b_early",
+              "aPool": "a_40"
+            },
+            {
+              "minLevel": 60,
+              "maxLevel": 79,
+              "bPerMillion": 336,
+              "aPerMillion": 34,
+              "bPool": "b_mid",
+              "aPool": "a_40"
+            },
+            {
+              "minLevel": 80,
+              "maxLevel": 99,
+              "bPerMillion": 438,
+              "aPerMillion": 55,
+              "bPool": "b_mid",
+              "aPool": "a_80"
+            },
+            {
+              "minLevel": 100,
+              "maxLevel": 119,
+              "bPerMillion": 513,
+              "aPerMillion": 77,
+              "bPool": "b_mid",
+              "aPool": "a_80"
+            },
+            {
+              "minLevel": 120,
+              "maxLevel": 139,
+              "bPerMillion": 522,
+              "aPerMillion": 70,
+              "bPool": "b_late",
+              "aPool": "a_120"
+            },
+            {
+              "minLevel": 140,
+              "maxLevel": 159,
+              "bPerMillion": 603,
+              "aPerMillion": 90,
+              "bPool": "b_late",
+              "aPool": "a_120"
+            },
+            {
+              "minLevel": 160,
+              "maxLevel": 179,
+              "bPerMillion": 709,
+              "aPerMillion": 113,
+              "bPool": "b_late",
+              "aPool": "a_160"
+            },
+            {
+              "minLevel": 180,
+              "maxLevel": 189,
+              "bPerMillion": 800,
+              "aPerMillion": 133,
+              "bPool": "b_late",
+              "aPool": "a_160"
+            },
+            {
+              "minLevel": 190,
+              "maxLevel": 200,
+              "bPerMillion": 844,
+              "aPerMillion": 169,
+              "bPool": "b_late",
+              "aPool": "a_160"
+            }
+          ],
+          "elite": {
+            "multiplier": 4,
+            "sMinLevel": 120,
+            "sPerMillion": 150,
+            "sPool": "s_boss"
+          },
+          "boss": {
+            "original": {
+              "aPer10000": 80,
+              "sPer10000": 8,
+              "ssPer10000": 0,
+              "aPool": "a_40",
+              "sPool": "s_boss",
+              "ssPool": "ss_audited"
+            },
+            "late": {
+              "aPer10000": 258,
+              "sPer10000": 53,
+              "ssPer10000": 0,
+              "aPool": "a_80",
+              "sPool": "s_boss",
+              "ssPool": "ss_audited"
+            },
+            "high": {
+              "aPer10000": 410,
+              "sPer10000": 139,
+              "ssPer10000": 0,
+              "aPool": "a_160",
+              "sPool": "s_boss",
+              "ssPool": "ss_audited"
+            },
+            "world": {
+              "aPer10000": 709,
+              "sPer10000": 312,
+              "ssPer10000": 0,
+              "aPool": "a_160",
+              "sPool": "s_boss",
+              "ssPool": "ss_audited"
+            }
+          },
+          "bossClassByTemplate": {
+            "2100001": "world",
+            "2100002": "world",
+            "2100003": "world",
+            "2100004": "world",
+            "2100005": "world",
+            "2100006": "world",
+            "2100007": "world",
+            "2100008": "world",
+            "2100009": "world",
+            "2100022": "world",
+            "2100023": "world",
+            "2100024": "world",
+            "2100025": "world",
+            "2100026": "world",
+            "2100052": "world",
+            "2100070": "late",
+            "2100071": "late",
+            "2100072": "high",
+            "2100073": "high",
+            "2100075": "high",
+            "2100080": "world",
+            "2100081": "world",
+            "2100083": "world",
+            "2100084": "world",
+            "2100085": "world",
+            "2100090": "world",
+            "2100091": "world",
+            "2100092": "world",
+            "2100095": "high",
+            "2100096": "high",
+            "2100097": "high",
+            "2100098": "high",
+            "2100099": "high",
+            "2100100": "high",
+            "2100101": "high",
+            "2100102": "high",
+            "2100103": "high",
+            "2100104": "high",
+            "2100105": "high",
+            "2100106": "high",
+            "2100107": "high",
+            "2100108": "high",
+            "2100109": "high",
+            "2100110": "high",
+            "2100111": "high",
+            "2100112": "high",
+            "2100113": "high",
+            "2100114": "high",
+            "2100115": "high",
+            "2100116": "high",
+            "2100117": "high",
+            "2100118": "high",
+            "2100119": "high",
+            "2100120": "high",
+            "2100121": "high",
+            "2100122": "high",
+            "2100123": "high",
+            "2100124": "original",
+            "2100125": "high",
+            "2100126": "high",
+            "2100127": "high",
+            "2100128": "high",
+            "2100129": "high",
+            "2100130": "high",
+            "2100131": "high",
+            "2100132": "high",
+            "2100133": "high",
+            "2100134": "high",
+            "2100135": "high",
+            "2100136": "high",
+            "2100137": "high",
+            "2100138": "high",
+            "2100139": "high",
+            "2100140": "high",
+            "2100141": "high",
+            "2100142": "high",
+            "2100143": "high",
+            "2100144": "high",
+            "2100147": "high",
+            "2100160": "world",
+            "2100180": "high",
+            "2100181": "high",
+            "2100182": "high",
+            "2100183": "high",
+            "2100184": "high",
+            "2100185": "high",
+            "2100186": "high",
+            "2100187": "high",
+            "2100210": "original",
+            "2100211": "original",
+            "2100212": "original",
+            "2100213": "original",
+            "2200003": "original",
+            "2200006": "original",
+            "2200007": "original",
+            "2200008": "original",
+            "2200009": "original",
+            "2200010": "original",
+            "2200011": "original",
+            "2200012": "original",
+            "2200040": "original",
+            "2200041": "original",
+            "2200042": "original",
+            "2200043": "original",
+            "2200056": "original",
+            "5200001": "original",
+            "5200002": "original",
+            "5200003": "original",
+            "5200004": "original",
+            "5200005": "original",
+            "5200006": "original",
+            "5200007": "original",
+            "5200008": "original",
+            "5200009": "original",
+            "5200010": "original",
+            "5200011": "original",
+            "5200012": "original",
+            "5200013": "original",
+            "5200014": "original",
+            "5200040": "original",
+            "5200041": "original",
+            "5200042": "original",
+            "5200043": "original",
+            "5200044": "original",
+            "5200045": "original",
+            "5200046": "original",
+            "5200047": "original",
+            "5200048": "original",
+            "5200049": "original",
+            "5200050": "original",
+            "5200051": "original",
+            "5400000": "original",
+            "5400004": "original",
+            "5400008": "original",
+            "5400012": "original",
+            "5400016": "original",
+            "5400020": "original",
+            "5400024": "original",
+            "5400028": "original",
+            "5400032": "original",
+            "5400036": "original",
+            "5400040": "original",
+            "5400044": "original",
+            "5400048": "original",
+            "5400052": "original",
+            "5400056": "original",
+            "5400060": "original",
+            "5400064": "late",
+            "5400068": "late",
+            "5400072": "late",
+            "5400076": "late",
+            "6000000": "original"
           }
         }
       },
