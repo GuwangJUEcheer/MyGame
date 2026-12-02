@@ -5,7 +5,7 @@ import fake_flash_server as game
 
 CATALOG = game.GAME_DATA_CATALOG
 ORIGINAL_BARS = [20_000 + 5_000 * index for index in range(13)] + [50_000]
-MASTERY_BAR = 100_000
+MASTERY_BAR = 3_000
 
 
 def bars() -> list[int]:

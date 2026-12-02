@@ -58123,7 +58123,7 @@ class FakeFlashSession:
 
     JING_YAN_STAGE = 14
     JING_YAN_BASE_ATTRIBUTES = {
-        "maxhp": 600_000, "maxmp": 38_000, "atk": 152_000, "def": 76_000, "atkspeed": 40,
+        "maxhp": 478_123, "maxmp": 256_138, "atk": 683_033, "def": 204_910, "atkspeed": 40,
         "wlkspeed": 20, "anqi_trigger": 20, "damage_reflect": 20, "damage_reduce": 20,
     }
     ANY_STAGE_SPIRIT_ITEM_IDS = frozenset(SHARINGAN_SPIRIT_ITEM_IDS)

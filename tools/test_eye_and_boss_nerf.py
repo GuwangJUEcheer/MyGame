@@ -50,9 +50,9 @@ class EyeNerfTests(unittest.TestCase):
         self.temp.cleanup()
         self.patch.stop()
 
-    def test_the_eye_stages_in_the_data_are_a_tenth_of_what_they_were(self):
+    def test_the_eye_stages_in_the_data_follow_the_budget_curve(self):
         susanoo = {a['type']: a['value'] for a in CATALOG.get_cultivation_stage('XieLunYan', 7)['attrs'].values()}
-        self.assertEqual((susanoo['maxhp'], susanoo['atk'], susanoo['def']), (100_000, 42_000, 21_000))
+        self.assertEqual((susanoo['maxhp'], susanoo['atk'], susanoo['def']), (107_124, 153_035, 45_910))      # stage 7 on the 800万 budget curve (docs/数值方案2)
         six_paths = {a['type']: a['value'] for a in CATALOG.get_cultivation_stage('LunHuiYan', 9)['attrs'].values()}
         self.assertEqual((six_paths['maxhp'], six_paths['atk']), (60_060_000, 6_012_000))
 

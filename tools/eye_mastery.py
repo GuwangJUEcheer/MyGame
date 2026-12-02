@@ -3,8 +3,8 @@
 It follows 净眼 (stage 14). Its bar takes 100,000 精魄 of any kind and is counted apart from 净眼's own bar (the stage data is
 add_eye_mastery_stage.py). Once the stage is reached it gives, as the bar fills,
 
-  - ten times 净眼's 生命, 查克拉, 攻击 and 防御 (from the stage data), and
-  - 100,000 闪避 and 100,000 暴击 (given here: the client's eye page has bars for nine attributes only).
+  - the full budget of the 写轮眼 for 生命, 查克拉, 攻击 and 防御 (from the stage data), and
+  - 100 闪避 and 300 暴击 (per mille) (given here: the client's eye page has bars for nine attributes only).
 
 When the bar is full the player can go on eating 精魄, like feeding a pet its potential. Each one adds a fixed amount by its
 grade (叛忍精魄 is grade 1, 妖猴精魄 grade 2 ... 岩甲精魄 grade 14):
@@ -30,8 +30,8 @@ LIFE_KEY = "写轮眼:自由生命"
 # --- the numbers -----------------------------------------------------------------------------------------------------
 FIRST_SPIRIT_ID = 15_022_001
 GRADE_COUNT = 14
-FULL_EVASION = 100_000
-FULL_CRITICAL = 100_000
+FULL_EVASION = 100                       # per mille: the game caps both at 500, so 100,000 meant nothing
+FULL_CRITICAL = 300
 FREE_LIMIT_STEP = 10_000
 LIFE_PER_GRADE = 5
 

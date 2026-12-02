@@ -20,7 +20,7 @@ class SageRulesTests(unittest.TestCase):
     def test_the_benchmark_is_the_susanoo_second_stage(self):
         self.assertEqual(CATALOG.get_cultivation_stage('XieLunYan', 7)['name'], '万花筒写轮眼-须佐之男二阶段')
         self.assertEqual((BENCHMARK['maxhp'], BENCHMARK['atk'], BENCHMARK['def']), (1_000_000, 420_000, 210_000))
-        self.assertEqual(game.FakeFlashSession._cultivation_attributes_from_catalog('XieLunYan', 7)['atk'], 42_000)
+        self.assertEqual(game.FakeFlashSession._cultivation_attributes_from_catalog('XieLunYan', 7)['atk'], 153_035)      # the stage on the 800万 budget curve; the sage benchmark is its own constant
 
     def test_opening_the_mode_gives_exactly_the_benchmark(self):
         self.assertEqual(sage_mode.attributes(BENCHMARK, 0), BENCHMARK)

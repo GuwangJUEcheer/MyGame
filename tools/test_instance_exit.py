@@ -285,7 +285,7 @@ class InstanceExitTests(unittest.TestCase):
         self.assertEqual(catalog.get_skill_definition(4009).required_xielunyan, 11)  # 轮回眼 moved to stage 11
         self.session.store.state.progression.stages["写轮眼"] = 14
         self.session.store.state.progression.stage_progress["写轮眼"] = 0
-        self.assertEqual(self.session._xielunyan_current_attributes(14)["maxhp"], 600_000)
+        self.assertEqual(self.session._xielunyan_current_attributes(14)["maxhp"], 478_123)      # 净眼 starts at the value of stage 13
 
     def test_130_and_140_gear_double_and_triple_the_120_stats_with_seven_lines_and_an_upgrade_chain(self):
         catalog = game.GAME_DATA_CATALOG
