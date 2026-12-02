@@ -2,6 +2,7 @@
 from pathlib import Path
 import socket
 import tempfile
+import sys
 import unittest
 from unittest.mock import Mock, patch
 
@@ -139,13 +140,15 @@ class KakuzuTests(unittest.TestCase):
         hidan, body = self.definition(2_100_026), self.definition(KAKUZU)
         self.assertEqual((hidan.level, hidan.max_hp, hidan.attack, hidan.defence), (body.level, body.max_hp, body.attack, body.defence))
 
-    def test_the_three_kages_carry_the_jieyin_values_on_top(self):
-        for template, original in ((2_100_022, (28_833_330, 200_000, 30_400)), (2_100_023, (43_833_330, 200_000, 50_400)),
-                                   (2_100_024, (78_899_994, 360_000, 90_720))):
-            definition = self.definition(template)
-            self.assertEqual((definition.max_hp, definition.attack, definition.defence),
-                             tuple(value * game.BOSS_STAT_PERCENT // 100 for value in
-                                   (original[0] + self.jieyin['maxhp'], original[1] + self.jieyin['atk'], original[2] + self.jieyin['def'])), template)
+    def test_the_three_kages_have_the_values_of_their_rating(self):
+        """The strength of 雷影, 水影 and 土影 is what their rating gives (docs/数值方案2, 附录 A); the 结印 values that used to be added on top are part of it."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent / 'balance_design'))
+        import round2_model
+        wanted = {row['id']: row for row in round2_model.all_bosses()}
+        for template in (2_100_022, 2_100_023, 2_100_024):
+            definition, row = self.definition(template), wanted[template]
+            for got, expected in zip((definition.max_hp, definition.attack, definition.defence), (row['hp'], row['attack'], row['defence'])):
+                self.assertLessEqual(abs(got - expected), max(2, expected * 1e-6), (template, got, expected))
 
 
 if __name__ == '__main__':

@@ -3111,6 +3111,13 @@ LIANZHAN_MAX_STAGE = 9
 LIANZHAN_MAX_COUNT = 1_000
 # The native wire format packs Boss HP as a signed 32-bit integer.
 INT32_MAX = 2_147_483_647
+
+
+def ratio_damage(attack: float, defence: float) -> int:
+    """One blow of `attack` against `defence`: attack^2 / (attack + defence). The same curve whoever hits whom, so a defence equal to the attack halves the blow,
+    a defence far above it still lets something through, and a defence of 0 lets all of it through."""
+    attack, defence = max(0.0, float(attack)), max(0.0, float(defence))
+    return round(attack * attack / (attack + defence)) if attack > 0 else 0
 PET_MAX_LEVEL = 180
 QUICK_STAGE_UP_STAGES = (6, 7, 8, 9, 10, 11)  # 升阶灵石 fill one stage's bar for these stages: 100 .. 神 .. 超影 .. 准六道 pieces
 # Spendable attribute points per stat; the 5-point groups turn into at most 40 HP each, so 10M stays far below int32.
@@ -38970,11 +38977,7 @@ class FakeFlashSession:
         effective_defence = round(
             clone.defence * max(0.0, 100.0 - ignored_defence) / 100.0
         )
-        reduced_damage = round(
-            monster_attack
-            * self.MONSTER_DAMAGE_REDUCTION_BASE
-            / (self.MONSTER_DAMAGE_REDUCTION_BASE + max(0, effective_defence))
-        )
+        reduced_damage = ratio_damage(monster_attack, effective_defence)
         avoided = self._roll_combat_rate(clone.evasion)
         critical = False
         if avoided:
@@ -39172,11 +39175,7 @@ class FakeFlashSession:
         effective_defence = round(
             self._current_defence() * max(0.0, 100.0 - ignored_defence) / 100.0
         )
-        reduced_damage = round(
-            monster_attack
-            * self.MONSTER_DAMAGE_REDUCTION_BASE
-            / (self.MONSTER_DAMAGE_REDUCTION_BASE + max(0, effective_defence))
-        )
+        reduced_damage = ratio_damage(monster_attack, effective_defence)
         damage_reduce = min(100, max(0, self._current_damage_reduce() + shield_reduction))
         reduced_damage = round(reduced_damage * element_factor * (100 - damage_reduce) / 100)
         invincible = self._is_damage_invincible()
@@ -47548,7 +47547,7 @@ class FakeFlashSession:
         )
         effective_defence = round(monster_defence * (100 - ignored_defence) / 100)
         mitigation = max(0, effective_defence - dexterity // 2)
-        damage = max(1, round(max(1, attack - mitigation) * damage_percent / 100))
+        damage = max(1, round(ratio_damage(attack, mitigation) * damage_percent / 100))
         critical = self._roll_combat_rate(self._current_critical())
         damage = EDITOR_RUNTIME.formula("combat", damage, critical=critical)
         extra_attack_rate = min(

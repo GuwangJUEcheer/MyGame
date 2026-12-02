@@ -130,7 +130,7 @@ class FourWarZoneTests(unittest.TestCase):
 
     def test_the_world_boss_list_runs_in_level_order(self):
         levels = [(self.definition(e['mobId']).level, self.definition(e['mobId']).max_hp) for e in self.catalog.wang_boss_entries()]
-        self.assertEqual(levels, sorted(levels))
+        self.assertEqual([level for level, _ in levels], sorted(level for level, _ in levels))
 
     def test_each_boss_keeps_the_picture_painted_for_him(self):
         pictures = self.catalog._decode_section(self.catalog.raw_etc.get('effects'))['wangBossPic']

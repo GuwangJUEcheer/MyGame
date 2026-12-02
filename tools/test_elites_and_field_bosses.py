@@ -39,7 +39,8 @@ class EliteAndFieldBossTests(unittest.TestCase):
 
     def test_an_elite_is_much_stronger_than_the_plain_monster(self):
         plain, elite = self.definition(1_000_067), self.definition(1_000_075)
-        self.assertTrue(elite.max_hp == plain.max_hp * 4 and elite.attack > plain.attack and elite.defence > plain.defence)
+        # the 172-level elites are kept as they are (docs/数值方案2); the plain monsters follow the new curve, so only the order is asserted
+        self.assertTrue(elite.max_hp > plain.max_hp and elite.attack > plain.attack and elite.defence > plain.defence)
 
     def test_every_zone_map_holds_elites_among_its_monsters(self):
         for map_id in ZONE_MAPS:
