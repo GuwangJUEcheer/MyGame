@@ -65,9 +65,9 @@ def cut_to_picture(frame: Image.Image, origin: tuple[int, int]) -> tuple[Image.I
     return frame.crop((left, top, right, bottom)), (origin[0] - left, origin[1] - top)
 
 
-def frames_of(jutsu: plan.Jutsu) -> tuple[list[Image.Image], tuple[int, int]]:
-    """The seven frames on one canvas, and the anchor."""
-    longest = plan.SIZE_OF.get(jutsu.stem, plan.MEDIUM)
+def frames_of(jutsu: plan.Jutsu, longest: int | None = None) -> tuple[list[Image.Image], tuple[int, int]]:
+    """The seven frames on one canvas, and the anchor. `longest` is the jutsu's size in pixels (default: the elemental jutsu's table)."""
+    longest = longest or plan.SIZE_OF.get(jutsu.stem, plan.MEDIUM)
     side = round(longest * CANVAS_OVER_SIZE)
     pictures = [keyed(frame_path(jutsu.stem, stage), plan.FEATHERED.get(jutsu.stem, 0)) for stage in ORDER]
     left, top, right, bottom = solid_box(pictures[ORDER.index(PEAK_STAGE)])

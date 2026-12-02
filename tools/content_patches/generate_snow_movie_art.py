@@ -46,9 +46,12 @@ MOBS = {
     'mob_heat_machine': 'A small clanking steam-powered guard machine of brass and steel with a glowing orange core in its chest, short stubby legs and two pincer arms, steam coming from its back.',
 }
 BOSSES = {
-    'boss_nadare_roga': 'A tall lean wolf-like snow ninja, grey fur coat and scarf, sharp fangs and wild grey hair, steel claw gauntlets on both hands, a fierce grin; the first of the henchmen.',
-    'boss_fubuki': 'A graceful snow kunoichi in a blue-and-white long coat with a high collar, long flowing hair, holding a huge folding war fan edged with ice, cold stare; a blizzard-themed henchwoman.',
-    'boss_mizore': 'A huge burly bear-like snow ninja, enormous shoulders, thick white fur cloak, a heavy iron war hammer, a scarred face and small angry eyes; the strongest henchman. Draw him larger than the others.',
+    'boss_nadare_roga': 'A lean fierce man, one of the three snow-country henchmen, in grey-blue segmented chakra armour with a steel forehead protector, a thick wolf-fur collar and a wolf-head '
+                        'shoulder guard, short dark hair, steel claw gauntlets on both hands, a cold grin.',
+    'boss_fubuki': 'A fierce young kunoichi, one of the three snow-country henchmen, in grey-blue segmented chakra armour with crane-wing shaped blade-like shoulder plates, '
+                   'a steel forehead protector with two small pink cat-ear shaped ornaments, short pink-brown hair, a pair of slim steel fighting fans in her hands, a sly smile.',
+    'boss_mizore': 'A huge burly man, one of the three snow-country henchmen, in thick grey-blue chakra armour with a heavy bear-pelt cloak over the shoulders, a steel forehead protector, '
+                   'a scarred stern face with small angry eyes, carrying a big iron war hammer. Draw him larger than the others.',
     'boss_doto': 'A tall commanding villain in heavy dark-silver and deep-blue chakra armour with a long cape and a high collar, long dark hair, a cold, proud face, '
                  'a crystal necklace in one hand, a faint blue chakra aura around him; the usurper uncle and final boss. Draw him larger than the others.',
 }

@@ -27,8 +27,8 @@ SPECIAL = {
     'mob_ice_blade': 'performing a ninjutsu: both ice blades crossed in front of its chest, cold blue chakra wisps curling around the blades',
     'mob_snow_wolf': 'howling: head thrown up and mouth open wide, chest swelled, a faint swirl of snow around its feet',
     'mob_seal_priest': 'performing a ninjutsu: both hands forming a hand seal in front of his chest, paper charms floating around him, a faint glow between his hands',
-    'boss_nadare_roga': 'performing his avalanche technique: both claw hands raised high above his head, white snow whirling up around him, fangs bared',
-    'boss_fubuki': 'performing her blizzard technique: the war fan opened wide and swept to the side, a swirl of snowflakes bursting from the fan',
+    'boss_nadare_roga': 'performing his avalanche technique: both claw hands raised high above his head, white snow whirling up around him',
+    'boss_fubuki': 'performing her blizzard technique: both steel fans opened wide and swept to the side, a swirl of snowflakes bursting from the fans',
     'boss_mizore': 'performing his quake technique: the iron hammer raised high above his head with both hands, snow and rubble lifting off the ground at his feet',
     'boss_doto': 'performing his first technique: one arm stretched forward with an open palm, blue chakra gathering into a spinning ring of ice spikes in front of the palm',
 }
