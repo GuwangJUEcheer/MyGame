@@ -22170,6 +22170,17 @@ class FakeFlashSession:
             return 0
         return max(1, round(hp * 100 / max_hp))
 
+    def _sync_boss_hp_bars(self, hit_results: list[PlayerHitResult]) -> None:
+        """Tell every client the server's own life percentage of each Boss just hit.
+
+        The client keeps its own copy of a monster's life (GameData's maxHP) and draws its bar from it; the server's Boss has other numbers (BOSS_STAT_PERCENT, frenzy,
+        shields), so the two drift apart: the bar empties while the Boss lives, or the Boss dies on a half-full bar. This packet makes the client's copy follow the server's.
+        A living Boss never reads 0%."""
+        for result in hit_results:
+            monster = result.monster
+            if monster.hp > 0 and GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss:
+                self._send_visible(f"{op(ServerOpcode.SHOW_MONSTER_HP)}:{monster.object_id}:{self._monster_hp_percent(monster.hp, monster.max_hp)}")
+
     def _send_monster_hp(self, monster: MonsterState) -> None:
         """Refresh the selected monster's original percentage-based HP display."""
         percentage = self._monster_hp_percent(monster.hp, monster.max_hp) if monster.max_hp > 0 else 0
@@ -47019,6 +47030,7 @@ class FakeFlashSession:
                     f"{op(ServerOpcode.DAMAGE_MONSTER)}:"
                     f"{result.monster.object_id}:{result.shown_damage}"
                 )
+        self._sync_boss_hp_bars(hit_results)
         if (
             isinstance(skill_definition, SkillDefinition)
             and skill_definition.skill_id in {4_009, THUNDER_FIREBALL_SKILL_ID}
