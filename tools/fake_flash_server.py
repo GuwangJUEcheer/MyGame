@@ -64708,7 +64708,9 @@ class FakeFlashSession:
             body.extend(struct.pack("<h", len(attributes)))
             for values in attributes:
                 values.extend(["0", "0"])
-                body.extend(struct.pack("<Bh", self._safe_int(values[0], 0) & 0xFF, self._safe_int(values[1], 0)))
+                # SubAttribute is a byte and a signed 16-bit value on the wire; the 八门 totals are larger now, so the panel shows at most 32767 (the real bonus is not affected).
+                shown = max(-32768, min(32767, self._safe_int(values[1], 0)))
+                body.extend(struct.pack("<Bh", self._safe_int(values[0], 0) & 0xFF, shown))
             body.extend(struct.pack("<h", len(exploded)))
             for values in exploded:
                 values.extend(["0", "0"])
