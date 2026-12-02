@@ -8,7 +8,7 @@ import fake_flash_server as game
 SWF_DIR = Path(__file__).resolve().parents[1] / "www/act_web_nya_208_isolated/swf/Char"
 FACES = game.SUSANOO_FACES
 FRAME_COUNTS = {"stand": 6, "walk": 6, "attack": 6, "stab1": 6, "stab2": 6, "stab3": 6, "dead": 6, "hit": 1, "jump": 1, "sit0": 1, "sit1": 1}
-MAX_SWF_BYTES = 3_000_000
+MAX_SWF_BYTES = 6_000_000      # the full body is drawn twice as tall as the others' first size, so four times the pixels (the old single picture was far bigger)
 
 
 def frames_of(face):

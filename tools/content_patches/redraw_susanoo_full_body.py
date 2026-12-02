@@ -24,20 +24,20 @@ import build_fire_temple_gameplay as story
 from patch_tsuchikage_model import fields, obj, put, unpack
 
 LIVE = story.LIVE
-MARKER = 'susanoo-three-forms-v2'
+MARKER = 'susanoo-deeper-and-bigger-v3'
 PAINTED = Path(__file__).resolve().parents[2] / 'output/imagegen/susanoo/originals'
 FORMS = {'bones': 10_000_091, 'body': 10_000_092, 'complete': 10_000_090}
 SOURCE_FACE = 10_000_091                       # the new face is a copy of this one
-FIGURE_HEIGHT = {'bones': 320, 'body': 320, 'complete': 340}   # a standing figure is this tall in pixels (the old one was 865)
+FIGURE_HEIGHT = {'bones': 320, 'body': 320, 'complete': 680}   # a standing figure is this tall in pixels (the old one was 865); the full body is twice its first size
 ANCHOR_DEPTH = 0.82                            # the avatar's origin sits this far down the standing figure
 PORTRAIT_SIZE = (185, 182)
 PORTRAIT_ORIGIN = (92, 90)
 PAD = 6
 
 # the lavender between the blue and the purple of chakra: dark shades and light shades of one tint, and how see-through the brightest parts are
-TINT_DARK, TINT_LIGHT = np.array([95, 85, 205]), np.array([245, 240, 255])
-BRIGHTEST_OPACITY = 0.8
-OPACITY_CURVE = 1.25      # above 1 the dim lines and shading stay fainter than the bright body, so the drawing's detail shows
+TINT_DARK, TINT_LIGHT = np.array([62, 48, 175]), np.array([200, 190, 255])
+BRIGHTEST_OPACITY = 0.95
+OPACITY_CURVE = 0.9       # below 1 the dim lines and shading stay solid enough to see against any ground
 # a figure cut off by the edge of its painting fades out there instead: the share of the picture's width at the sides and of its height at the bottom
 EDGE_FADE = {'bones': (0.03, 0.2), 'body': (0.0, 0.0), 'complete': (0.0, 0.0)}
 
