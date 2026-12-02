@@ -14,6 +14,9 @@ Config shape (all chances are per million kills for monsters and per ten thousan
       "hidden": {"30001": {"tier": "稀有", "bPerMillion": 8000, "aPerMillion": 3000, "sPerMillion": 300, "bPool": ..., "aPool": ..., "sPool": ...}, ...}
     }
 
+A hidden map's table may also carry "bossEquipment": {"orangePercent": 30, "orangeStars": 5, "purpleStars": [9, 10]}: each Boss kill there drops one piece of equipment of the Boss's own level,
+orange at that star level with that chance, otherwise purple at one of the purple star levels.
+
 A hidden map (copy id) drops by its own table: one pack per kill, S first, then A, then B, so a map's quality shows in how often the better packs come.
 """
 from __future__ import annotations
@@ -102,3 +105,14 @@ class PackDropRules:
     def is_hidden_map(self, copy_id: int | None) -> bool:
         hidden = self.config.get("hidden")
         return copy_id is not None and isinstance(hidden, Mapping) and str(copy_id) in hidden
+
+    def hidden_boss_equipment(self, copy_id: int | None, rng: random.Random) -> tuple[int, int] | None:
+        """(aptitude, star level) of the equipment a Boss of this hidden map drops, or None when the map has no such rule. Aptitude 5 is orange, 4 purple."""
+        hidden = self.config.get("hidden")
+        table = hidden.get(str(copy_id)) if isinstance(hidden, Mapping) else None
+        rule = table.get("bossEquipment") if isinstance(table, Mapping) else None
+        if not isinstance(rule, Mapping):
+            return None
+        if rng.randrange(100) < int(rule.get("orangePercent", 0)):
+            return 5, int(rule.get("orangeStars", 5))
+        return 4, int(rng.choice(rule.get("purpleStars") or [9]))

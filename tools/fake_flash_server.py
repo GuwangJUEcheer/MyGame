@@ -48805,6 +48805,8 @@ class FakeFlashSession:
             self.drops[item_drop.object_id] = item_drop
             self._send_drop(item_drop)
 
+        if definition.boss and not monster.summoned_by_boss_reel and not monster.world_boss_mutant:
+            self._spawn_hidden_boss_equipment(monster, drop_level, drop_batch_positions)
         self._try_open_mice_boss_portal(monster)
         self._try_open_snow_movie_portal(monster)
         self._spawn_snow_movie_drops(monster, drop_batch_positions)
@@ -49222,6 +49224,41 @@ class FakeFlashSession:
                 count = self.random.randint(*SPIRIT_DROP_COUNT_RANGE) if kind == "spirit" else 1
                 rolls.append((self.random.choice(candidates), 2, count))
         return rolls
+
+    def _spawn_hidden_boss_equipment(self, monster: MonsterState, level: int, drop_batch_positions: list[tuple[int, int]]) -> None:
+        """A hidden map's Boss drops a ready-made piece of its own level: orange +5 or purple +9/+10 (the map's ``bossEquipment`` rule)."""
+        rules = PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops"))
+        profile = rules.hidden_boss_equipment(self.active_copy_id, self.random)
+        candidates = GAME_DATA_CATALOG.drop_candidates_by_kind(level, True)["equipment"] if profile else ()
+        if not candidates:
+            return
+        aptitude, stars = profile
+        item = self._new_graded_equipment(self.random.choice(candidates), aptitude, stars)
+        if item is None:
+            return
+        drop_x, drop_y, drop_foothold = self._next_drop_position(monster.x, monster.y, monster.foothold, batch_positions=drop_batch_positions)
+        object_id = self.hub.allocate_drop_id(self) if self.hub is not None else self.next_drop_object_id
+        if self.hub is None:
+            self.next_drop_object_id += 1
+        drop = DropState(
+            object_id=object_id, item_id=item.item_id, x=drop_x, y=drop_y, aptitude=item.aptitude, inventory_item=item, foothold=drop_foothold,
+            owner_release_at=time.monotonic() + self.DERIVED_DROP_OWNER_PROTECTION_SECONDS, lifetime_seconds=self.DERIVED_DROP_LIFETIME_SECONDS)
+        self.drops[object_id] = drop
+        self._send_drop(drop)
+
+    def _new_graded_equipment(self, item_id: int, aptitude: int, stars: int) -> InventoryItem | None:
+        """A fresh piece of equipment, not yet in any bag, of the given quality (4 purple, 5 orange) and star level, with its secondary lines rolled."""
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item_id)
+        if definition is None or definition.position == EquipmentPosition.TRANSFORM:
+            return None
+        item = InventoryItem(
+            item_id=item_id, slot=0, unique_id=int(time.time_ns() % 9_000_000_000) + self.random.randrange(1_000_000), can_trade=True, aptitude=aptitude,
+            base_attr_type=definition.base_attr_type, base_attr_value=definition.base_attr_value, max_endure=definition.max_endure, endure=definition.max_endure)
+        item.plus_attributes = self._generate_plus_attributes(item, definition, equipment_plus_attribute_count(aptitude, self.random))
+        item.strength_level = stars
+        item.strength_info = [True] * stars
+        item.strength_value = self._equipment_strength_value(item, definition)
+        return item
 
     def _roll_pack_drop(
         self,

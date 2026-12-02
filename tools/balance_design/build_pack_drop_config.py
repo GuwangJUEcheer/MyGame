@@ -71,6 +71,7 @@ HIDDEN_TIERS = {
     "优秀": {"bPerMillion": 5000, "aPerMillion": 1000, "sPerMillion": 100, "bPool": "b_late", "aPool": "a_80", "sPool": "s_hidden"},
     "稀有": {"bPerMillion": 8000, "aPerMillion": 3000, "sPerMillion": 300, "bPool": "b_late", "aPool": "a_120", "sPool": "s_boss"},
 }
+HIDDEN_BOSS_EQUIPMENT = {"orangePercent": 30, "orangeStars": 5, "purpleStars": [9, 10]}   # every hidden-map Boss: one piece of its own level, orange +5 (30%) or purple +9/+10 (70%)
 HIDDEN_MAP_TIERS = {**{10_000 + n: "普通" for n in (1, 2, 3)}, **{10_000 + n: "优秀" for n in (4, 5, 6)}, **{10_000 + n: "稀有" for n in (7, 8, 9)},
                     30_001: "稀有", game.MICE_BOSS_COPY_ID: "优秀"}      # 洞窟寻宝 x9, 雪姬忍法帖, 大蛇丸秘密基地
 
@@ -140,7 +141,8 @@ def build_pack_drops(bands: list[dict], boss: dict[str, dict]) -> dict:
         "elite": {"multiplier": ELITE_MULTIPLIER, "sMinLevel": ELITE_S_MIN_LEVEL, "sPerMillion": ELITE_S_PER_MILLION, "sPool": "s_boss"},
         "boss": {name: {k: v for k, v in row.items() if not k.startswith("_")} for name, row in boss.items()},
         "bossClassByTemplate": {str(t): c for t, c in sorted(by_template.items())},
-        "hidden": {str(copy_id): {"tier": tier, **HIDDEN_TIERS[tier]} for copy_id, tier in HIDDEN_MAP_TIERS.items()},
+        "hidden": {str(copy_id): {"tier": tier, **HIDDEN_TIERS[tier], **({"bossEquipment": HIDDEN_BOSS_EQUIPMENT} if copy_id != game.MICE_BOSS_COPY_ID else {})}
+                   for copy_id, tier in HIDDEN_MAP_TIERS.items()},      # the 大蛇丸秘密基地 Boss already pays exactly one purple piece of its level
     }
 
 

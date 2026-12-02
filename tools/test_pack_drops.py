@@ -124,6 +124,60 @@ class HiddenMapTests(unittest.TestCase):
         self.assertTrue(average["普通"] < average["优秀"] < average["稀有"])
 
 
+class HiddenBossEquipmentTests(unittest.TestCase):
+    RULE = {"orangePercent": 30, "orangeStars": 5, "purpleStars": [9, 10]}
+    CAVE_BOSS = 5_700_001
+
+    def config(self, rule):
+        table = {"tier": "普通", "bPerMillion": 0, "aPerMillion": 0, "sPerMillion": 0, "bPool": "", "aPool": "", "sPool": ""}
+        if rule is not None:
+            table["bossEquipment"] = rule
+        return dict(game.GAME_DATA_CATALOG._balance_monster_drops(), packDrops=rules_config(hidden={"10001": table}))
+
+    def kill_in_the_cave(self, rule, seed=1, template=CAVE_BOSS):
+        session = rewards.session(seed)
+        session.active_copy_id = 10001
+        session.treasure_reward_multiplier = 1
+        with patch.object(game.GAME_DATA_CATALOG, "_balance_monster_drops", return_value=self.config(rule)):
+            drops = rewards.kill(session, template)
+        return [drop for drop in drops if drop.inventory_item is not None]
+
+    def test_the_rule_is_thirty_percent_orange_plus_five_else_purple_nine_or_ten(self):
+        rules, rng = PackDropRules(self.config(self.RULE)["packDrops"]), random.Random(4)
+        draws = [rules.hidden_boss_equipment(10001, rng) for _ in range(60_000)]
+        shares = {draw: round(draws.count(draw) / len(draws), 2) for draw in {(5, 5), (4, 9), (4, 10)}}
+        self.assertEqual((shares, set(draws)), ({(5, 5): 0.30, (4, 9): 0.35, (4, 10): 0.35}, {(5, 5), (4, 9), (4, 10)}))
+
+    def test_a_map_without_the_rule_gives_none(self):
+        self.assertIsNone(PackDropRules(self.config(None)["packDrops"]).hidden_boss_equipment(10001, random.Random(1)))
+        self.assertIsNone(PackDropRules(self.config(self.RULE)["packDrops"]).hidden_boss_equipment(None, random.Random(1)))
+
+    def test_the_boss_drops_one_graded_piece_of_equipment(self):
+        pieces = self.kill_in_the_cave(self.RULE)
+        item = pieces[0].inventory_item
+        self.assertEqual((len(pieces), game.GAME_DATA_CATALOG.is_equipment_item(item.item_id), (item.aptitude, item.strength_level) in {(5, 5), (4, 9), (4, 10)},
+                          len(item.strength_info) == item.strength_level, item.strength_value > 0), (1, True, True, True, True))
+
+    def test_the_piece_is_of_the_boss_level_and_keeps_its_secondary_lines(self):
+        level = game.GAME_DATA_CATALOG.get_monster_definition(self.CAVE_BOSS).level
+        candidates = set(game.GAME_DATA_CATALOG.drop_candidates_by_kind(level, True)["equipment"])
+        for seed in range(1, 25):
+            item = self.kill_in_the_cave(self.RULE, seed)[0].inventory_item
+            self.assertIn(item.item_id, candidates)
+            self.assertEqual(len(item.plus_attributes) > 0, True)
+
+    def test_two_pieces_never_share_an_id(self):
+        ids = {self.kill_in_the_cave(self.RULE, seed)[0].inventory_item.unique_id for seed in range(1, 40)}
+        self.assertEqual(len(ids), 39)
+
+    def test_no_rule_no_piece_and_an_ordinary_monster_drops_none(self):
+        self.assertEqual((self.kill_in_the_cave(None), self.kill_in_the_cave(self.RULE, template=ORDINARY_MONSTER)), ([], []))
+
+    def test_the_live_hidden_maps_all_carry_the_rule(self):
+        hidden = live_rules()["packDrops"]["hidden"]
+        self.assertTrue(all(table["bossEquipment"] == self.RULE for copy_id, table in hidden.items() if copy_id != str(game.MICE_BOSS_COPY_ID)))
+
+
 class EliteMaterialTests(unittest.TestCase):
     def kills_with_drops(self, elite, multiplier, count=6000):
         session = rewards.session(8)
