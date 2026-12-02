@@ -280,7 +280,7 @@ class InstanceExitTests(unittest.TestCase):
         self.assertEqual(catalog.cultivation_max_stage("XieLunYan"), 15)
         names = [catalog.get_cultivation_stage("XieLunYan", stage)["name"] for stage in (6, 7, 8)]
         self.assertEqual(names, ["万花筒写轮眼-须佐之男一阶段", "万花筒写轮眼-须佐之男二阶段", "万花筒写轮眼-完全体须佐能乎"])
-        self.assertEqual(self.session._cultivation_attributes("XieLunYan", 1)["maxhp"], 2_000)
+        self.assertEqual(self.session._cultivation_attributes("XieLunYan", 1)["maxhp"], 350)      # the first eye on the 800万 budget curve
         self.assertEqual(self.session._cultivation_attributes("XieLunYan", 5)["damage_reflect"], 2)  # not scaled
         self.assertEqual(catalog.get_skill_definition(4009).required_xielunyan, 11)  # 轮回眼 moved to stage 11
         self.session.store.state.progression.stages["写轮眼"] = 14
