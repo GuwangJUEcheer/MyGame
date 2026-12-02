@@ -155,8 +155,8 @@ class DurabilityTests(SaveWriterCase):
         service = SaveService(interval_seconds=60)
         character = Character(self.folder, service, "env.json")
         character.change_to(11)
-        with patch.dict("os.environ", {save_persistence.FLUSH_REQUEST_ENV: str(request)}):
-            request.write_text("flush")
+        with patch.dict("os.environ", {save_persistence.FLUSH_REQUEST_ENV: str(request)}), patch.object(self.service, "_request_file", return_value=None):
+            request.write_text("flush")                # the test case's own writer must not take the request first
             self.assertTrue(self.wait_until(lambda: not request.exists() and character.file.path.exists()))
         self.assertEqual(character.on_disk(), 11)
 
