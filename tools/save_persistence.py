@@ -235,8 +235,15 @@ class SaveService:
             if not save_file.due_at:
                 self._pending.discard(save_file)
 
+    def _request_file(self) -> Path | None:
+        """The stop script's request file; the environment is read here because the server sets it after this module is imported."""
+        if self.flush_request_file is not None:
+            return self.flush_request_file
+        configured = os.environ.get(FLUSH_REQUEST_ENV)
+        return Path(configured) if configured else None
+
     def _serve_flush_request(self) -> None:
-        request = self.flush_request_file
+        request = self._request_file()
         if request is None or not request.exists():
             return
         try:
@@ -246,12 +253,7 @@ class SaveService:
         request.unlink(missing_ok=True)
 
 
-def _service_from_environment() -> SaveService:
-    request = os.environ.get(FLUSH_REQUEST_ENV)
-    return SaveService(flush_request_file=Path(request) if request else None)
-
-
-SAVE_SERVICE = _service_from_environment()
+SAVE_SERVICE = SaveService()
 
 
 def _flush_at_exit() -> None:

@@ -150,6 +150,16 @@ class DurabilityTests(SaveWriterCase):
         self.assertTrue(self.wait_until(lambda: not request.exists() and character.file.path.exists()))
         self.assertEqual(character.on_disk(), 9)
 
+    def test_the_flush_request_file_can_be_set_in_the_environment_after_the_service_exists(self):
+        request = self.folder / "env-flush.request"
+        service = SaveService(interval_seconds=60)
+        character = Character(self.folder, service, "env.json")
+        character.change_to(11)
+        with patch.dict("os.environ", {save_persistence.FLUSH_REQUEST_ENV: str(request)}):
+            request.write_text("flush")
+            self.assertTrue(self.wait_until(lambda: not request.exists() and character.file.path.exists()))
+        self.assertEqual(character.on_disk(), 11)
+
     def test_flush_path_writes_just_that_file(self):
         other = Character(self.folder, self.service, "other.json")
         with patch.object(self.service, "interval_seconds", 60):
