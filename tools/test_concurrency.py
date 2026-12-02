@@ -204,7 +204,7 @@ class StaticConfigTests(unittest.TestCase):
         changed = [key for key, parsed in game._SECTIONS.items() if parsed != game.Amf3Reader(__import__('zlib').decompress(key)).read_value()]
         self.assertEqual(changed, [])
 
-    def test_the_editor_file_is_looked_at_once_per_interval_and_a_change_is_seen_after_it(self):
+    def test_an_unwatched_config_looks_at_the_file_once_per_interval_and_sees_a_change_after_it(self):
         import editor_runtime_config as editor
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'project.json'
@@ -217,6 +217,43 @@ class StaticConfigTests(unittest.TestCase):
                 time.sleep(0.25)
                 fresh = config.revision()
         self.assertEqual((stale, fresh), (1, 2))
+
+    def test_a_watched_config_never_touches_the_file_when_it_is_read(self):
+        import editor_runtime_config as editor
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'project.json'
+            path.write_text(json.dumps({'revision': 1, 'overrides': {'buffs': {'7': {'x': 1}}}}), encoding='utf-8')
+            config = editor.RuntimeConfig(path)
+            config.watch(3_600)                        # the watcher thread is there, but will not look during this test
+            with patch.object(Path, 'stat', side_effect=AssertionError('the read went to the disk')):
+                values = [config.revision(), config.override('buffs', 7), config.entity('buffs', 7)]
+        self.assertEqual(values, [1, {'x': 1}, {'x': 1}])
+
+    def test_reload_replaces_the_snapshot_when_the_file_changed_and_keeps_it_when_the_file_is_broken(self):
+        import editor_runtime_config as editor
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'project.json'
+            path.write_text(json.dumps({'revision': 1, 'overrides': {}}), encoding='utf-8')
+            config = editor.RuntimeConfig(path)
+            unchanged = config.reload()
+            path.write_text(json.dumps({'revision': 2, 'overrides': {}}), encoding='utf-8')
+            changed = config.reload()
+            path.write_text('{ not json', encoding='utf-8')
+            broken = config.reload()
+        self.assertEqual((unchanged, changed, broken, config.revision()), (False, True, False, 2))
+
+    def test_the_watcher_thread_brings_an_edit_into_the_running_game(self):
+        import editor_runtime_config as editor
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'project.json'
+            path.write_text(json.dumps({'revision': 1, 'overrides': {}}), encoding='utf-8')
+            config = editor.RuntimeConfig(path)
+            config.watch(0.05)
+            path.write_text(json.dumps({'revision': 2, 'overrides': {}, 'pad': 'x'}), encoding='utf-8')
+            deadline = time.monotonic() + 3
+            while config.revision() != 2 and time.monotonic() < deadline:
+                time.sleep(0.02)
+        self.assertEqual(config.revision(), 2)
 
 
 class LoadTests(unittest.TestCase):

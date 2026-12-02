@@ -67290,6 +67290,8 @@ def _serve_connections(port: int, lan_ip: str, label: str) -> None:
 
 def serve_forever() -> None:
     """Start login/channel listeners and create one thread per connection."""
+    # The editor's changes reach the running game through one watcher thread (PICTO_EDITOR_CONFIG_POLL_SECONDS=0 turns it off for a finished game).
+    EDITOR_RUNTIME.watch(float(os.environ.get("PICTO_EDITOR_CONFIG_POLL_SECONDS", "1")))
     if os.environ.get("NARUTO_ENABLE_SIMULATED_PLAYERS", "1") != "0":
         from simulated_player_ai import start_simulated_players
 
