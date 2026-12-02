@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 83,
+  "revision": 84,
   "updatedAt": "2026-08-12T10:21:07.338318+00:00",
   "overrides": {
     "maps": {
@@ -1409,7 +1409,7 @@
             }
           ]
         },
-        "spiritRatePerMillion": 200000,
+        "spiritRatePerMillion": 80000,
         "dropOverrides": {
           "2200001": [
             {
