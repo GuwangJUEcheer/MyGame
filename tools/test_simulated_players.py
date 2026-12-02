@@ -29,7 +29,7 @@ class SimulatedWorldCase(unittest.TestCase):
         self.real_player = self.world.sessions[0]
         self.hub = self.world.hub
         self.config_path = self.hub.accounts.path.with_name('simulated_players.json')
-        self.profiles = [self.create_simulated_character(index) for index in range(PLAYERS)]
+        self.profiles = [self.slot(index) for index in range(PLAYERS)]
         self.config_path.write_text(json.dumps({'players': self.profiles}), encoding='utf-8')
         self.manager = simulated.SimulatedPlayerManager(game, self.hub, self.config_path)
         patcher = patch.object(simulated, '_MANAGER', self.manager)       # the one the real player's world tick finds
@@ -42,15 +42,9 @@ class SimulatedWorldCase(unittest.TestCase):
             self.manager.stop()
         self.world.close()
 
-    def create_simulated_character(self, index: int) -> dict:
-        accounts = self.hub.accounts
-        account = accounts.register(f'sim{index}', 'bench-only-password')
-        record = accounts.create_character(accounts.account_by_id(account['id']), f'模拟{index}')
-        store = self.hub.character_store(accounts.character_path(record))
-        store.state.character.map_id, store.state.character.x, store.state.character.y = bench.MAP_ID, bench.START_X + 60 * index, 400
-        store.save_now()
-        return {'accountId': account['id'], 'characterId': record['id'], 'username': f'sim{index}', 'behavior': 'farm' if index else 'meditate',
-                'route': [], 'skillId': 0, 'line': 1, 'enabled': True}
+    @staticmethod
+    def slot(index: int) -> dict:
+        return {'slot': index + 1, 'behavior': 'farm' if index else 'meditate', 'route': [], 'line': 1, 'mapId': bench.MAP_ID, 'enabled': True}
 
     def start(self) -> None:
         with contextlib.redirect_stdout(io.StringIO()):
@@ -95,6 +89,20 @@ class SchedulingTests(SimulatedWorldCase):
             ran = self.manager.tick(now)
         self.assertEqual(ran, 2)
 
+    def test_a_busy_world_tick_does_not_starve_anybody(self):
+        self.start()
+        turns = {id(runtime): 0 for runtime in self.manager.runtimes.values()}
+        for runtime in self.manager.runtimes.values():
+            runtime.next_due_at = 0.0
+            runtime.actor.tick = lambda _now, _slow=0.005: time.sleep(_slow)
+        with patch.object(simulated, 'ACTOR_BUDGET_SECONDS', 0.006), patch.object(simulated, 'VISIBLE_TICK_SECONDS', (0.0, 0.0)),                 patch.object(simulated, 'BACKGROUND_TICK_SECONDS', (0.0, 0.0)):
+            for _ in range(40):                                  # every player is due again at once, and the budget fits one or two turns
+                before = {key: runtime.tick_count for key, runtime in ((id(r), r) for r in self.manager.runtimes.values())}
+                self.manager.tick(time.monotonic() + 1)
+                for runtime in self.manager.runtimes.values():
+                    turns[id(runtime)] += runtime.tick_count - before[id(runtime)]
+        self.assertEqual(min(turns.values()) >= 3, True, turns)
+
     def test_two_world_ticks_never_run_the_players_at_once(self):
         self.start()
         inside, release = threading.Event(), threading.Event()
@@ -136,15 +144,13 @@ class FightTests(SimulatedWorldCase):
         with patch.object(save_persistence.SaveFile, '_replace_file', recording_replace):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.manager.start()
-            simulated_files = {self.hub.accounts.character_path(record).name for record in (
-                self.hub.accounts.character_owner(profile['characterId'])[1] for profile in self.profiles)}
             self.run_world_ticks(8.0)
             save_persistence.SAVE_SERVICE.flush_all()
         status = self.manager.status()
         damaged = sum(1 for monster in self.real_player.monsters.values() if monster.hp < monsters_before.get(id(monster), monster.hp) or monster.respawn_at)
         self.assertEqual(
-            (status['errorCount'], all(row['tickCount'] >= 1 for row in status['actors']), sum(row['tickCount'] for row in status['actors']) >= 40, damaged > 0, simulated_files & set(written)),
-            (0, True, True, True, set()),
+            (status['errorCount'], all(row['tickCount'] >= 1 for row in status['actors']), sum(row['tickCount'] for row in status['actors']) >= 40, damaged > 0, [name for name in written if name.startswith('memory-character')]),
+            (0, True, True, True, []),
         )
 
 
@@ -159,7 +165,7 @@ class AutoPlayerTests(SimulatedWorldCase):
         self.start()
         self.actor = self.manager.actors[0]
         self.battle_open = [False]
-        self.actor.muye_battle_brain._window_open = lambda: self.battle_open[0]
+        self.actor.activities[0].brain._window_open = lambda: self.battle_open[0]
         self.actor.planner.next_check_at = 0.0
 
     def test_it_starts_by_fighting_monsters(self):
@@ -183,7 +189,98 @@ class AutoPlayerTests(SimulatedWorldCase):
         self.actor.session.muye_battle_team = 1
         self.battle_open[0] = False
         self.actor.tick(time.monotonic() + 1)
-        self.assertEqual((joined, self.actor.behavior, left), ('muye_battle', 'farm', [True]))
+        self.assertEqual((joined, self.actor.behavior, left), ('event', 'farm', [True]))
+
+
+class HostileTests(SimulatedWorldCase):
+    """A simulated player and the real player: the existing PK rules, its own attack, and the ways out."""
+
+    def setUp(self):
+        super().setUp()
+        for profile in self.profiles:
+            profile['behavior'] = 'auto'
+        self.config_path.write_text(json.dumps({'players': self.profiles}), encoding='utf-8')
+        self.start()
+        self.actor = self.manager.actors[0]
+        self.actor.activities[0].brain._window_open = lambda: False
+        self.actor.session.character.level = 60
+        self.player = self.real_player
+        self.player.pvp_mode = 2
+        self.player.character.hp = self.player.character.max_hp = 10 ** 9
+        session = self.actor.session
+        session.x, session.y, session.character.foothold = self.player.x - 100, self.player.y, self.player.character.foothold
+        self.now = time.monotonic()
+
+    def fight(self, seconds: float = 12.0) -> None:
+        end = self.now + seconds
+        while self.now < end:
+            self.actor.planner.next_check_at = 0.0
+            self.actor.tick(self.now)
+            self.now += 0.3
+
+    def provoke(self) -> None:
+        self.actor.session.provoked_by = (self.player.character.character_id, self.now)
+
+    def test_a_player_that_was_hit_hits_back_with_its_own_attack(self):
+        self.actor.planner.person = replace_temperament(self.actor.planner.person, aggression=1.0)
+        before = self.player.character.hp
+        self.provoke()
+        self.fight()
+        self.assertEqual((self.player.character.hp < before, self.actor.behavior), (True, 'hostile'))
+
+    def test_a_real_player_in_peace_mode_is_left_alone(self):
+        self.actor.planner.person = replace_temperament(self.actor.planner.person, aggression=1.0)
+        self.player.pvp_mode = 1
+        before = self.player.character.hp
+        self.provoke()
+        self.fight()
+        self.assertEqual(self.player.character.hp, before)
+
+    def test_nobody_is_attacked_in_a_safe_zone(self):
+        self.actor.planner.person = replace_temperament(self.actor.planner.person, aggression=1.0)
+        before = self.player.character.hp
+        self.provoke()
+        with patch('simulated_player_pvp.is_safe_zone', return_value=True):
+            self.fight()
+        self.assertEqual(self.player.character.hp, before)
+
+    def test_it_does_not_start_a_fight_with_a_player_that_has_no_criminal_record(self):
+        self.actor.planner.person = replace_temperament(self.actor.planner.person, aggression=1.0)
+        self.player.character.crime = 0
+        before = self.player.character.hp
+        self.fight()
+        self.assertEqual(self.player.character.hp, before)
+
+    def test_an_aggressive_player_goes_after_a_wanted_one(self):
+        self.actor.planner.person = replace_temperament(self.actor.planner.person, aggression=1.0)
+        self.player.character.crime = 5
+        before = self.player.character.hp
+        self.fight()
+        self.assertLess(self.player.character.hp, before)
+
+    def test_after_a_kill_the_player_is_not_hunted_again_for_a_while(self):
+        self.actor.planner.person = replace_temperament(self.actor.planner.person, aggression=1.0)
+        self.player.character.hp = 1
+        self.provoke()
+        self.fight(3.0)
+        fell = self.player.character.hp <= 0
+        self.player.character.hp = self.player.character.max_hp = 10 ** 9      # it stood up again
+        self.provoke()
+        self.fight(6.0)
+        self.assertEqual((fell, self.player.character.hp), (True, 10 ** 9))
+
+    def test_it_does_not_leave_its_floor_to_chase(self):
+        self.actor.planner.person = replace_temperament(self.actor.planner.person, aggression=1.0)
+        self.actor.session.character.foothold = self.player.character.foothold + 1
+        before = self.player.character.hp
+        self.provoke()
+        self.fight()
+        self.assertEqual(self.player.character.hp, before)
+
+
+def replace_temperament(person, **changes):
+    from dataclasses import replace
+    return replace(person, temperament=replace(person.temperament, **changes))
 
 
 if __name__ == '__main__':

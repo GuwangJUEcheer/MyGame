@@ -3211,152 +3211,57 @@ def _write_simulated_players_config(path: Path, players: list[dict[str, Any]]) -
 
 
 def create_simulated_players(payload: dict[str, Any]) -> tuple[list[dict[str, Any]], int, int]:
-    """Copy one real character into new random simulated-player accounts and add them to the config.
+    """Add slots to the simulated-player config; each slot is a generated person living in memory (no account, no character, no save).
 
-    Returns (the entries created, how many are configured now, the maximum). The live manager is not touched: add_simulated_player
-    reloads it, and tools/create_muye_bots.py runs with the server stopped.
+    Returns (the entries created, how many are configured now, the maximum). The live manager is not touched: add_simulated_player reloads it.
     """
     server = _server()
     from simulated_player_ai import MAX_TEST_PLAYERS
 
-    source_character_id = int(payload.get("characterId", 0))
-    behavior = str(payload.get("behavior") or "hunt").strip().lower()
-    if behavior not in {"hunt", "farm", "meditate", "quest", "travel", "muye_battle", "auto"}:
-        behavior = "hunt"
+    behavior = str(payload.get("behavior") or "auto").strip().lower()
+    if behavior not in {"farm", "meditate", "muye_battle", "auto"}:
+        behavior = "auto"
     quantity = max(1, int(payload.get("quantity", 1)))
     line = max(1, min(8, int(payload.get("line", 1))))
-    name_prefix = str(payload.get("namePrefix") or "")
     map_id = int(payload.get("mapId", 0))
-
-    store, summary, session = _store(source_character_id)
-    with store.lock:
-        source_document = get_document_store().read(
-            "characters",
-            f"{source_character_id}.json",
-        )
-    if not source_document:
-        raise ValueError("源角色存档不存在")
-    source_data = json.loads(source_document)
-    source_character = source_data.get("character", {})
-    source_name = str(source_character.get("name") or "忍者")
-    source_job = int(source_character.get("job", 300))
-    source_gender = int(source_character.get("gender", 0))
-    source_face = int(source_character.get("face", 1))
-    source_hair = int(source_character.get("hair", 0))
-
     config_path = _simulated_players_config_path(server)
     players = _load_simulated_players_config(config_path)
     if len(players) >= MAX_TEST_PLAYERS:
-        raise ValueError(
-            f"模拟玩家数量已达上限 {MAX_TEST_PLAYERS}，请先删除再创建"
-        )
-
+        raise ValueError(f"模拟玩家数量已达上限 {MAX_TEST_PLAYERS}，请先删除再创建")
     created: list[dict[str, Any]] = []
     for _ in range(min(quantity, MAX_TEST_PLAYERS - len(players))):
-        username = f"sim{secrets.token_hex(4)}"
-        public = server.ACCOUNT_SERVICE.register(username, "sim123456")
-        account = server.ACCOUNT_SERVICE.account_by_id(int(public["id"]))
-        if account is None:
-            continue
-        if name_prefix:
-            numbered_so_far = sum(1 for player in players if player.get("behavior") == behavior)
-            name = f"{name_prefix}{numbered_so_far + 1:02d}"
-        else:
-            name = (source_name[:8] + str(secrets.randbelow(900) + 100))[:12]
-        character = server.ACCOUNT_SERVICE.create_character(
-            account,
-            name,
-            source_job,
-            source_gender,
-            source_face,
-            source_hair,
-        )
-        new_id = int(character["id"])
-        data = json.loads(source_document)
-        data["character"]["character_id"] = new_id
-        data["character"]["name"] = name
-        if map_id:
-            data["character"]["map_id"] = map_id
-        # 新角色创建时间晚于复制存档的闭关/培养时间戳时，_bind_character 会把
-        # 它判定为“孤儿存档碰撞”并重置成默认档。清空这类时间戳避免重置。
-        progression = data.setdefault("progression", {})
-        if isinstance(progression, dict):
-            progression["biguan_updated_at"] = 0
-        # 模拟玩家作为独立账号从干净状态开始：清除宿主身上的伊邪那岐等
-        # 主动 Buff，死亡后走正常的 4~7 秒复活流程。
-        data["active_skill_buffs"] = {}
-        get_document_store().write(
-            "characters",
-            f"{new_id}.json",
-            json.dumps(data, ensure_ascii=False),
-        )
-        entry = {
-            "accountId": account["id"],
-            "characterId": new_id,
-            "username": username,
-            "behavior": behavior,
-            "route": [],
-            "skillId": 0,
-            "line": line,
-            "enabled": True,
-        }
+        slot = max((int(player.get("slot") or player.get("characterId", 0)) for player in players), default=0) + 1
+        entry = {"slot": slot, "behavior": behavior, "line": line, "mapId": map_id, "route": [], "enabled": True}
         players.append(entry)
         created.append(entry)
-
     _write_simulated_players_config(config_path, players)
     return created, len(players), MAX_TEST_PLAYERS
 
 
 def add_simulated_player(payload: dict[str, Any]) -> dict[str, Any]:
-    """Copy one real character into new random simulated-player accounts and start them."""
+    """Add generated simulated players and start them."""
     server = _server()
     from simulated_player_ai import get_simulated_player_manager
 
     created, configured, maximum = create_simulated_players(payload)
-    manager = get_simulated_player_manager(server, server.DEFAULT_HUB)
-    manager.reload()
-    return {
-        "created": created,
-        "configuredCount": configured,
-        "max": maximum,
-    }
+    get_simulated_player_manager(server, server.DEFAULT_HUB).reload()
+    return {"created": created, "configuredCount": configured, "max": maximum}
 
 
 def remove_simulated_player(payload: dict[str, Any]) -> dict[str, Any]:
-    """Delete one configured simulated player, its account, and its save."""
+    """Remove one slot from the config."""
     server = _server()
     from simulated_player_ai import get_simulated_player_manager
 
-    target_character_id = int(payload.get("characterId", 0))
+    target = int(payload.get("slot") or payload.get("characterId", 0))
     config_path = _simulated_players_config_path(server)
     players = _load_simulated_players_config(config_path)
-    remaining = [
-        player
-        for player in players
-        if int(player.get("characterId", 0)) != target_character_id
-    ]
-    removed = len(players) - len(remaining)
-    if removed == 0:
+    remaining = [player for player in players if int(player.get("slot") or player.get("characterId", 0)) != target]
+    if len(remaining) == len(players):
         raise ValueError("配置中没有该模拟玩家")
-
-    owner = server.ACCOUNT_SERVICE.character_owner(target_character_id)
-    if owner is not None:
-        account, _ = owner
-        key = str(account.get("username", "")).strip().casefold()
-        with server.ACCOUNT_SERVICE.lock:
-            if key in server.ACCOUNT_SERVICE.data["accounts"]:
-                del server.ACCOUNT_SERVICE.data["accounts"][key]
-                server.ACCOUNT_SERVICE._save_locked()
-        get_document_store().delete("characters", f"{target_character_id}.json")
-
     _write_simulated_players_config(config_path, remaining)
-    manager = get_simulated_player_manager(server, server.DEFAULT_HUB)
-    manager.reload()
-    # Actor close() can rewrite the save during reload; clean it once more so
-    # deletion leaves no leftover file on disk.
-    if owner is not None:
-        get_document_store().delete("characters", f"{target_character_id}.json")
-    return {"removed": removed, "configuredCount": len(remaining)}
+    get_simulated_player_manager(server, server.DEFAULT_HUB).reload()
+    return {"removed": len(players) - len(remaining), "configuredCount": len(remaining)}
 
 
 def _apply_cultivation_system(

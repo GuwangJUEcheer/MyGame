@@ -6152,6 +6152,16 @@ class SinglePlayerStore:
             self.state = self._load()
         self.file = SaveFile(self.path, self._snapshot_payload)
 
+    @classmethod
+    def in_memory(cls, state: SinglePlayerState) -> "SinglePlayerStore":
+        """A character that exists only in memory (a simulated player): no file, never written."""
+        store = cls.__new__(cls)
+        store.path = Path(f"memory-character-{state.character.character_id}")
+        store.lock = threading.RLock()
+        store.state = state
+        store.file = SaveFile(store.path, store._snapshot_payload, persistent=False)
+        return store
+
     def _load(self) -> SinglePlayerState:
         """Read the save file and fall back safely when it is absent or malformed."""
         if not self.path.exists():
@@ -12608,6 +12618,8 @@ class FakeFlashSession:
         self.arena_skill_cursor = 0
         self.arena_return_at = 0.0
         self.pvp_mode = max(1, min(4, int(self.store.state.pvp_mode or 1)))
+        self.provoked_by: tuple[int, float] | None = None    # a simulated player: the real player that hit it last, and when
+        self.simulated_look: tuple[tuple[int, int], ...] | None = None    # what a simulated player wears: a look only, never an item in a bag
         self.pending_pvp_hits: dict[int, list[PendingPvpHit]] = {}
         self.last_combat_target_character_id = 0
         self.last_combat_target_monster_id = 0
@@ -18865,6 +18877,8 @@ class FakeFlashSession:
 
     def _encode_equipped_appearance(self) -> str:
         """Encode every worn item in CharacterLook.myEquipments field order."""
+        if self.simulated_look is not None:
+            return "@".join(f"{slot}&{item_id}" for slot, item_id in self.simulated_look) or "-"
         equipped = sorted(
             (
                 item
@@ -43960,6 +43974,8 @@ class FakeFlashSession:
             or self._is_dead()
         ):
             return
+        if getattr(self, "server_simulated", False) and not getattr(attacker, "server_simulated", False):
+            self.provoked_by = (attacker.character.character_id, time.monotonic())
         skill_state = attacker.store.state.skills.get(skill_id)
         skill_definition = GAME_DATA_CATALOG.get_skill_definition(skill_id)
         authoritative_skill_level = (

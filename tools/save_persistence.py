@@ -46,7 +46,7 @@ def _path_key(path: Path) -> str:
 class SaveFile:
     """One save file: what changed, when it is due, and the atomic write itself."""
 
-    def __init__(self, path: Path, take_snapshot: Callable[[], dict[str, Any]], service: "SaveService | None" = None):
+    def __init__(self, path: Path, take_snapshot: Callable[[], dict[str, Any]], service: "SaveService | None" = None, *, persistent: bool = True):
         self.path = path
         self._take_snapshot = take_snapshot
         self._service = service or SAVE_SERVICE
@@ -54,11 +54,13 @@ class SaveFile:
         self._changed_version = 0
         self._written_version = 0
         self._due_at = 0.0                          # monotonic time of the next write; 0 when nothing is pending
+        self._unsaved_since = 0.0                   # since when the file on disk is behind the state in memory; 0 when it is not
         self._failures_in_a_row = 0
-        self.persistent = True                      # False for a character that exists in memory only
+        self.persistent = persistent                # False for a character that exists in memory only
         self._write_lock = self._service.write_lock_for(path)
-        self._service.remove_stale_temp_files(path.parent)
-        self._service.ensure_started()
+        if persistent:
+            self._service.remove_stale_temp_files(path.parent)
+            self._service.ensure_started()
 
     # ---- what the game calls
 
@@ -71,6 +73,7 @@ class SaveFile:
             if self._due_at:
                 return
             self._due_at = time.monotonic() + self._service.interval_seconds
+            self._unsaved_since = time.monotonic()
         self._service.schedule(self)
 
     def abandon(self) -> None:
@@ -79,6 +82,7 @@ class SaveFile:
             with self._guard:
                 self._written_version = self._changed_version
                 self._due_at = 0.0
+                self._unsaved_since = 0.0
 
     def write_now(self) -> None:
         """Write the latest state before returning (raises OSError when it cannot)."""
@@ -90,6 +94,10 @@ class SaveFile:
     @property
     def due_at(self) -> float:
         return self._due_at
+
+    def unsaved_seconds(self, now: float) -> float:
+        """How long the newest change has been missing from the disk: the data that a crash right now would lose."""
+        return now - self._unsaved_since if self._unsaved_since else 0.0
 
     def write_if_changed(self) -> None:
         """One write of the newest state if anything changed since the last one; on failure the change stays pending and is retried."""
@@ -104,7 +112,7 @@ class SaveFile:
             try:
                 payload = self._take_snapshot()
                 self._replace_file(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
-            except OSError:
+            except Exception:                       # a full disk, but also a snapshot that met a state another thread was changing: the change stays pending
                 self._schedule_retry()
                 raise
             self._finish(version)
@@ -115,6 +123,7 @@ class SaveFile:
             self._failures_in_a_row = 0
             more_changes = self._changed_version != self._written_version
             self._due_at = time.monotonic() + self._service.interval_seconds if more_changes else 0.0
+            self._unsaved_since = self._unsaved_since if more_changes else 0.0
 
     def _schedule_retry(self) -> None:
         with self._guard:
@@ -200,14 +209,25 @@ class SaveService:
     def flush_all(self) -> None:
         self._flush(self._snapshot_of_pending())
 
+    def oldest_unsaved_seconds(self) -> float:
+        """The longest any character has been missing from the disk right now (0 when the disk is up to date)."""
+        now = time.monotonic()
+        return max((save_file.unsaved_seconds(now) for save_file in self._snapshot_of_pending()), default=0.0)
+
     def _snapshot_of_pending(self) -> list[SaveFile]:
         with self._wake:
             return list(self._pending)
 
     def _flush(self, files: list[SaveFile]) -> None:
-        for save_file in files:
-            save_file.write_if_changed()
+        first_failure: Exception | None = None
+        for save_file in files:                     # one file that cannot be written must not keep the others from being written
+            try:
+                save_file.write_if_changed()
+            except Exception as error:
+                first_failure = first_failure or error
             self._forget_if_clean(save_file)
+        if first_failure is not None:
+            raise first_failure
 
     # ---- the writer thread
 
@@ -239,9 +259,9 @@ class SaveService:
     def _write_in_background(self, save_file: SaveFile) -> None:
         try:
             save_file.write_if_changed()
-        except OSError as error:
+        except Exception as error:                  # whatever went wrong, this thread must stay alive: the change is pending and retried
             self.failed_writes += 1
-            print(f"[save] writing {save_file.path.name} failed, will retry: {error}", flush=True)
+            print(f"[save] writing {save_file.path.name} failed, will retry: {error!r}", flush=True)
         self._forget_if_clean(save_file)
 
     def _forget_if_clean(self, save_file: SaveFile) -> None:
@@ -262,8 +282,8 @@ class SaveService:
             return
         try:
             self.flush_all()
-        except OSError as error:
-            print(f"[save] flush on request failed: {error}", flush=True)
+        except Exception as error:
+            print(f"[save] flush on request failed: {error!r}", flush=True)
         request.unlink(missing_ok=True)
 
 
@@ -273,7 +293,7 @@ SAVE_SERVICE = SaveService()
 def _flush_at_exit() -> None:
     try:
         SAVE_SERVICE.flush_all()
-    except OSError as error:
+    except Exception as error:
         print(f"[save] final flush failed: {error}", flush=True)
 
 

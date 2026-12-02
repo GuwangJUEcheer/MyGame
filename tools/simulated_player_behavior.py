@@ -64,6 +64,11 @@ class BehaviorPlanner:
             self._look_at(facts)
         return self.behavior
 
+    def calm_down(self, now: float) -> None:
+        """Whatever it was angry about is over."""
+        if self.behavior is Behavior.HOSTILE:
+            self._enter(Behavior.FARMING, now)
+
     def _event_driven_change(self, facts: Facts) -> Behavior | None:
         """What cannot wait for the next check."""
         if facts.hit_by_player and self.rng.random() < self.person.temperament.aggression:

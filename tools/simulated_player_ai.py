@@ -3,7 +3,7 @@
 
 They have no thread, pool or timer of their own: every real player's world tick calls `tick_simulated_players`, and each actor whose
 next decision time has come takes its turn (a small time budget per call, so a busy moment never delays the real player). Their
-characters are read from the existing saves and never written back.
+players are entities in memory: generated from a seed (simulated_player_generator.py), with no account, no save file and no network connection.
 """
 from __future__ import annotations
 
@@ -17,9 +17,11 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from muye_battle_bot import MuyeBattleBrain
+from simulated_player_activities import activities_for
 from simulated_player_behavior import Behavior, BehaviorPlanner, Facts
-from simulated_player_generator import generate_person
+from simulated_player_pvp import FIGHT_MODE, HostileRoutine
+from simulated_player_generator import SimulatedPerson, generate_person
+from simulated_player_wardrobe import Wardrobe, build_state
 
 
 VISIBLE_TICK_SECONDS = (0.18, 0.28)
@@ -28,11 +30,14 @@ ACTOR_BUDGET_SECONDS = 0.008          # the most one world tick spends on simula
 START_SPREAD_SECONDS = 1.0            # the first decisions of the actors are spread over this time
 MEDITATION_REPLAY_SECONDS = 1.5
 MAX_TEST_PLAYERS = 16
+SIMULATED_CHARACTER_ID_BASE = 700_000_000      # their own id range: nothing a real account can ever be given
+SEED_BASE = 20_261_202                         # slot n is always the same person: seed = SEED_BASE + n
+TOWN_MAP_ID = 100_000_000
 COMBAT_MEMORY_SECONDS = 5.0           # after its last blow a player counts as fighting for this long
 AUTO_BEHAVIOR = "auto"                # a player that chooses what to do itself (simulated_player_behavior.py) instead of doing one fixed thing
 # the routine (the old fixed behaviours) that carries out each thing an "auto" player may decide to do
-ROUTINE_OF = {Behavior.FARMING: "farm", Behavior.MEDITATING: "meditate", Behavior.IDLE: "idle", Behavior.EVENT: "muye_battle",
-              Behavior.HOSTILE: "farm"}      # answering a real player's hit is not carried out yet: the PK rules of the game have to be decided first
+ROUTINE_OF = {Behavior.FARMING: "farm", Behavior.MEDITATING: "meditate", Behavior.IDLE: "idle", Behavior.EVENT: "event",
+              Behavior.HOSTILE: "hostile"}
 
 
 class NullSocket:
@@ -62,52 +67,56 @@ class NullSocket:
 
 @dataclass(frozen=True)
 class SimulatedPlayerProfile:
-    account_id: int
-    character_id: int
-    username: str
+    """One configured slot: who it is comes from the slot number, what it does from the behaviour."""
+
+    slot: int
     behavior: str
     route: tuple[int, ...]
-    skill_id: int
     line_id: int = 1
+    map_id: int = 0                 # 0: the town for a meditating or battle player, a map of its own level for a hunter
+
+    @property
+    def character_id(self) -> int:
+        return SIMULATED_CHARACTER_ID_BASE + self.slot
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "SimulatedPlayerProfile":
         route = tuple(int(map_id) for map_id in value.get("route", ()) if int(map_id) > 0)
         return cls(
-            account_id=int(value["accountId"]),
-            character_id=int(value["characterId"]),
-            username=str(value["username"]),
+            slot=int(value.get("slot") or value["characterId"]),     # an old entry names its slot by its character id
             behavior=str(value.get("behavior") or "travel"),
             route=route,
-            skill_id=max(0, int(value.get("skillId", 0))),
             line_id=max(1, min(8, int(value.get("line", 1)))),
+            map_id=max(0, int(value.get("mapId", 0))),
         )
 
 
 class SimulatedPlayerActor:
     """One persistent character plus a small real-time behavior state machine."""
 
-    def __init__(self, server: Any, hub: Any, profile: SimulatedPlayerProfile):
+    def __init__(self, server: Any, hub: Any, profile: SimulatedPlayerProfile, wardrobe: Wardrobe):
         self.server = server
         self.hub = hub
         self.profile = profile
-        owner = hub.accounts.character_owner(profile.character_id)
-        if owner is None or int(owner[0].get("id", 0)) != profile.account_id:
-            raise ValueError(f"simulated character {profile.character_id} has no matching account")
-        save_path = hub.accounts.character_path(owner[1])
-        if not save_path.is_file():
-            raise ValueError(f"simulated character save is missing: {save_path}")
-        store = hub.character_store(save_path)
-        store.stop_persisting()
+        self.person: SimulatedPerson = generate_person(SEED_BASE + profile.slot)
+        self.random = random.Random(self.person.seed)
+        self.skill_ids = wardrobe.skills_for(self.random, self.person)
+        map_id = profile.map_id or (
+            wardrobe.hunting_map_for(self.random, self.person)
+            if profile.behavior in ("farm", AUTO_BEHAVIOR) else TOWN_MAP_ID
+        )
+        state = build_state(server, self.person, profile.character_id, map_id, 1_450, 862, self.skill_ids)
         self.session = server.FakeFlashSession(
             NullSocket(server.SERVER_PORT),
-            ("127.0.0.1", 40_000 + profile.character_id % 20_000),
+            ("127.0.0.1", 40_000 + profile.slot % 20_000),
             "127.0.0.1",
-            store,
+            server.SinglePlayerStore.in_memory(state),
             hub,
         )
-        self.session.account_id = profile.account_id
-        self.session.account_name = profile.username
+        self.session.simulated_look = wardrobe.outfit(self.random, self.person)
+        self.session.pvp_mode = FIGHT_MODE            # out of peace mode: it can be fought like any player, and may fight back
+        self.hostile = HostileRoutine(self)
+        self.session.account_name = self.person.name
         self.session.selected_character_id = profile.character_id
         self.session.line_id = profile.line_id
         self.session.wire_mode = "text"
@@ -117,7 +126,6 @@ class SimulatedPlayerActor:
         self.session.simulated_primary_behavior = profile.behavior
         self.session._prepare_map_objects()
         self._ground_session_position()
-        self.random = random.Random(profile.character_id * 7919)
         self.target_object_id = 0
         self.target_x = self.session.x
         self.target_y = self.session.y
@@ -135,10 +143,11 @@ class SimulatedPlayerActor:
         self.last_tick_at = time.monotonic()
         self.motion_interval_seconds = max(VISIBLE_TICK_SECONDS)
         self.closed = False
-        self.muye_battle_brain = MuyeBattleBrain(self) if profile.behavior in ("muye_battle", AUTO_BEHAVIOR) else None
+        self.activities = activities_for(self)
+        self.activity = self.activities[0] if profile.behavior == "muye_battle" else None     # the one it is taking part in
         self.last_combat_at = 0.0
         self.planner = (
-            BehaviorPlanner(generate_person(profile.character_id), self.random, time.monotonic())
+            BehaviorPlanner(self.person, self.random, time.monotonic())
             if profile.behavior == AUTO_BEHAVIOR
             else None
         )
@@ -428,7 +437,7 @@ class SimulatedPlayerActor:
             return
         self.next_attack_at = now + self.random.uniform(1.1, 2.2)
         self.last_combat_at = now
-        skill_id = self.profile.skill_id
+        skill_id = self.random.choice(self.skill_ids) if self.skill_ids else 0
         self.session._broadcast_player_attack_info(
             character_id=self.session.character.character_id,
             skill_id=skill_id,
@@ -503,6 +512,9 @@ class SimulatedPlayerActor:
         self.next_map_change_at = now + self.random.uniform(55.0, 125.0)
         self.next_decision_at = now + self.random.uniform(2.0, 6.0)
 
+    def _open_activity(self) -> Any | None:
+        return next((activity for activity in self.activities if activity.is_open()), None)
+
     def _follow_planner(self, now: float) -> None:
         """An "auto" player asks its planner what to do and, when that changed, switches to the routine that does it."""
         session = self.session
@@ -511,15 +523,30 @@ class SimulatedPlayerActor:
             hp_share=session.character.hp / max(1, session._current_max_hp()),
             chakra_share=session.character.mp / max(1, session._current_max_mp()),
             in_combat=now - self.last_combat_at < COMBAT_MEMORY_SECONDS,
-            hit_by_player=bool(session.pending_pvp_hits),
-            event_open=self.muye_battle_brain._window_open(),
+            hit_by_player=self._pk_target(now) is not None,
+            event_open=self._open_activity() is not None,
         )
         routine = ROUTINE_OF[self.planner.plan(facts)]
         if routine == self.behavior:
             return
-        if self.behavior == "muye_battle":
-            self.muye_battle_brain._stand_down()
+        if self.activity is not None and routine != "event":
+            self.activity.leave()
+            self.activity = None
+        if routine == "event":
+            self.activity = self._open_activity()
         self._enter_behavior(routine, now)
+
+    def _pk_target(self, now: float) -> Any | None:
+        """The real player it is angry with or goes after; None when it has no one it may fight."""
+        return self.hostile.provoker(now) or self.hostile.would_pick_a_fight_with(now)
+
+    def _tick_hostile(self, now: float) -> None:
+        target = self._pk_target(now)
+        if target is None:
+            self.planner.calm_down(now)
+            self._tick_farm(now)
+            return
+        self.hostile.tick(target, now)
 
     def tick(self, now: float) -> None:
         elapsed = max(0.05, min(1.0, now - self.last_tick_at))
@@ -532,8 +559,10 @@ class SimulatedPlayerActor:
             self._tick_farm(now)
         elif behavior == "meditate":
             self._tick_meditate(now)
-        elif behavior == "muye_battle" and self.muye_battle_brain is not None:
-            self.muye_battle_brain.tick(now)
+        elif behavior in ("muye_battle", "event") and self.activity is not None:
+            self.activity.step(now)
+        elif behavior == "hostile":
+            self._tick_hostile(now)
         elif behavior == "idle":
             self._walk_toward(self.session.x, self.session.y)        # stands
         elif behavior == "quest":
@@ -603,51 +632,10 @@ class SimulatedPlayerManager:
             raise ValueError(
                 f"第一阶段最多启用 {MAX_TEST_PLAYERS} 个测试角色，当前配置为 {len(profiles)} 个"
             )
-        character_ids = [profile.character_id for profile in profiles]
-        if len(character_ids) != len(set(character_ids)):
-            raise ValueError("模拟玩家配置包含重复角色")
-        account_ids = [profile.account_id for profile in profiles]
-        if len(account_ids) != len(set(account_ids)):
-            raise ValueError("模拟玩家配置包含同一账号的多个角色")
+        slots = [profile.slot for profile in profiles]
+        if len(slots) != len(set(slots)):
+            raise ValueError("模拟玩家配置包含重复的编号")
         return profiles
-
-    def _reject_online_character_conflicts(
-        self,
-        profiles: list[SimulatedPlayerProfile],
-    ) -> None:
-        with self.hub.lock:
-            conflicts = [
-                (profile.account_id, profile.character_id)
-                for profile in profiles
-                if (
-                    (
-                        session := self.hub.sessions_by_character.get(
-                            profile.character_id
-                        )
-                    )
-                    is not None
-                    and session.entered_game
-                    and not getattr(session, "server_simulated", False)
-                )
-                or (
-                    (
-                        account_session := self.hub.sessions_by_account.get(
-                            profile.account_id
-                        )
-                    )
-                    is not None
-                    and account_session.entered_game
-                    and not getattr(account_session, "server_simulated", False)
-                )
-            ]
-        if conflicts:
-            raise ValueError(
-                "以下测试账号或角色当前由真人在线使用，已拒绝启动："
-                + "、".join(
-                    f"账号 {account_id} / 角色 {character_id}"
-                    for account_id, character_id in conflicts
-                )
-            )
 
     def start(self) -> int:
         with self.lock:
@@ -658,10 +646,10 @@ class SimulatedPlayerManager:
         created: list[SimulatedPlayerActor] = []
         try:
             profiles = self._load_profiles()
-            self._reject_online_character_conflicts(profiles)
+            wardrobe = Wardrobe.from_game_data(self.server.GAME_DATA_CATALOG, Path(self.server.GAME_DATA_PATH).parent.parent / "swf")
             now = time.monotonic()
             for profile in profiles:
-                created.append(SimulatedPlayerActor(self.server, self.hub, profile))
+                created.append(SimulatedPlayerActor(self.server, self.hub, profile, wardrobe))
             with self.lock:
                 self.actors = created
                 self.runtimes = {

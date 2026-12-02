@@ -184,6 +184,43 @@ class DurabilityTests(SaveWriterCase):
         self.assertFalse(self.character.file.path.exists())
 
 
+class ResilienceTests(SaveWriterCase):
+    def test_a_snapshot_that_fails_does_not_kill_the_writer_and_is_retried(self):
+        failures = [RuntimeError("dictionary changed size during iteration")]
+        real_snapshot = self.character.file._take_snapshot
+
+        def flaky_snapshot():
+            if failures:
+                raise failures.pop()
+            return real_snapshot()
+
+        self.character.file._take_snapshot = flaky_snapshot
+        with patch.object(save_persistence, "RETRY_DELAYS_SECONDS", (0.05,)):
+            self.character.change_to(4)
+            self.assertTrue(self.wait_until(lambda: self.character.on_disk() == 4))
+            self.character.change_to(5)                     # the same thread goes on serving the file
+            self.assertTrue(self.wait_until(lambda: self.character.on_disk() == 5))
+
+    def test_the_time_a_change_has_been_missing_from_the_disk_is_reported_until_it_is_written(self):
+        with patch.object(self.character.file, "_replace_file", side_effect=OSError("disk full")), patch.object(save_persistence, "RETRY_DELAYS_SECONDS", (0.05,)):
+            self.character.change_to(1)
+            time.sleep(0.3)
+            lost_while_failing = self.service.oldest_unsaved_seconds()
+        self.assertTrue(self.wait_until(lambda: self.character.on_disk() == 1))
+        self.assertTrue(self.wait_until(lambda: self.service.oldest_unsaved_seconds() == 0.0))
+        self.assertGreater(lost_while_failing, 0.25)
+
+    def test_flushing_everything_goes_on_after_a_file_that_cannot_be_written(self):
+        other = Character(self.folder, self.service, "other.json")
+        with patch.object(self.service, "interval_seconds", 60):
+            self.character.change_to(3)
+            other.change_to(4)
+            with patch.object(self.character.file, "_replace_file", side_effect=OSError("locked")):
+                with self.assertRaises(OSError):
+                    self.service.flush_all()
+        self.assertEqual(other.on_disk(), 4)
+
+
 class OrderingTests(SaveWriterCase):
     def test_what_is_on_disk_never_goes_back_to_an_older_value(self):
         seen, stop = [], threading.Event()

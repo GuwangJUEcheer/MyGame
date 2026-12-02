@@ -191,9 +191,9 @@ class HolderSampler(threading.Thread):
 
 
 class Bench:
-    def __init__(self, game, players: int, seconds: float, seed: int, scenario: str = 'real', simulated_ref: str | None = None) -> None:
+    def __init__(self, game, players: int, seconds: float, seed: int, scenario: str = 'real', simulated_ref: str | None = None, burst_every: float = 0.0) -> None:
         self.game, self.seconds, self.random, self.pace = game, seconds, random.Random(seed), BOT_PACE[scenario]
-        self.manager = None
+        self.manager, self.burst_every = None, burst_every
         self.stats, self.stop = LockStats(), threading.Event()
         self.latencies: dict[str, list[float]] = defaultdict(list)
         self.ticks: list[float] = []
@@ -288,23 +288,10 @@ class Bench:
         return session
 
     def start_simulated_players(self, ref: str, count: int = 9) -> None:
-        """The real SimulatedPlayerManager with nine actors (one meditating, eight fighting) on characters of the real save's size; the real player's world tick runs them."""
+        """The real SimulatedPlayerManager with nine actors (one meditating, eight fighting) on generated persons in memory; the real player's world tick runs them."""
         import json as json_module
         module = load_module(ref, 'simulated_player_ai')
-        template, profiles = self.real_state_template(), []
-        for index in range(count):
-            account = self.accounts.register(f'sim{index}', 'bench-only-password')
-            record = self.accounts.create_character(self.accounts.account_by_id(account['id']), f'模拟{index}')
-            store = self.hub.character_store(self.accounts.character_path(record))
-            character = store.state.character
-            character.map_id, character.x, character.y, character.level = MAP_ID, START_X + 60 * index, 400, 100
-            if template is not None:
-                store.state.bag_capacity = template.bag_capacity
-                store.state.inventory = copy.deepcopy(template.inventory)
-                store.state.transform_card_storage = copy.deepcopy(template.transform_card_storage)
-            store.save_now()
-            profiles.append({'accountId': account['id'], 'characterId': record['id'], 'username': f'sim{index}', 'behavior': 'meditate' if index == 0 else 'farm',
-                             'route': [], 'skillId': 0, 'line': 1, 'enabled': True})
+        profiles = [{'slot': index + 1, 'behavior': 'meditate' if index == 0 else 'auto', 'route': [], 'line': 1, 'mapId': MAP_ID, 'enabled': True} for index in range(count)]
         config = self.accounts.path.with_name('simulated_players.json')
         config.write_text(json_module.dumps({'players': profiles}), encoding='utf-8')
         self.manager = module.get_simulated_player_manager(self.game, self.hub)
@@ -391,6 +378,27 @@ class Bench:
         game = self.game
         session._apply_timed_skill_buff(buff_type=game.CombatBuffType.ADD_ATK, skill_id=9100, skill_level=1, value_percent=10.0, duration_ms=5_000)
 
+    def mass_kill(self, session) -> None:
+        """Every ordinary monster of the map dies at once: kills, rewards and drops in one go (they come back by themselves)."""
+        with self.hub.lock:
+            for monster in [m for m in session.monsters.values() if m.object_id != BOSS_OBJECT_ID and m.hp > 0 and not m.respawn_at]:
+                monster.hp = 0
+                session._handle_monster_killed(monster)
+                with self.guard:
+                    self.counts['mass_kills'] += 1
+
+    def provoke(self) -> None:
+        """A real player hits a simulated one that is out of peace mode: it may turn on the player (the player's life only ever goes down by its blows)."""
+        human = self.sessions[0]
+        human.pvp_mode = 2
+        human.character.level = max(human.character.level, 60)
+        actors = [actor for actor in (self.manager.actors if self.manager else ()) if actor.planner is not None]
+        if actors:
+            actor = self.random.choice(actors)
+            actor.session.provoked_by = (human.character.character_id, time.monotonic())
+            with self.guard:
+                self.counts['provocations'] += 1
+
     def keep_alive(self, session) -> None:
         with session.store.lock:
             session.character.hp = session._current_max_hp()
@@ -420,6 +428,10 @@ class Bench:
             jobs = [(self.runtime, ()), (self.worker, (session, 'hit', lambda s=session, h=human: self.hit(s, 0.8 if h else 0.0), PLAYER_HIT_SECONDS if human else self.pace['hit'])),
                     (self.worker, (session, 'pickup', lambda s=session: self.pickup(s), 0.4 if human else self.pace['pickup'])),
                     (self.worker, (session, 'keep_alive', lambda s=session: self.keep_alive(s), 0.5))]
+            if human and self.burst_every:
+                jobs += [(self.worker, (session, 'mass_kill', lambda s=session: self.mass_kill(s), self.burst_every))]
+            if human and self.manager is not None:
+                jobs += [(self.worker, (session, 'provoke', lambda: self.provoke(), 20.0))]
             if human:
                 jobs += [(self.worker, (session, 'use_item', lambda s=session: self.use_item(s), 1.5)),
                          (self.worker, (session, 'buff', lambda s=session: self.buff(s), 2.0))]
@@ -457,7 +469,8 @@ class Bench:
             service = getattr(sys.modules.get('save_persistence'), 'SAVE_SERVICE', None)
             self.samples.append(dict(at=round(time.monotonic() - begun), memory_mb=process_memory_mb(), threads=threading.active_count(),
                                      blocks=sys.getallocatedblocks(), drops=len(first.drops), monsters=len(first.monsters),
-                                     sessions=len(self.hub.sessions_by_character), pending_saves=len(service._pending) if service else 0,
+                                     sessions=len(self.hub.sessions_by_character), pending_saves=len(service._pending) if service else 0, oldest_unsaved_s=round(service.oldest_unsaved_seconds(), 2) if service else 0.0,
+                                     player_hp=first.character.hp,
                                      simulated_ticks=self.manager.tick_count if self.manager is not None else 0, errors=sum(self.errors.values())))
 
     def report(self, elapsed: float) -> dict:
@@ -494,6 +507,7 @@ def main() -> None:
     parser.add_argument('--what-if-async-saves', action='store_true', help='before the save writer only: every save() becomes the old coalesced request_save')
     parser.add_argument('--save-interval', type=float, help="the save writer's merge interval in seconds (default: the server's)")
     parser.add_argument('--simulated', metavar='REF', help='run the real SimulatedPlayerManager of this ref (working or a commit) with nine actors, driven by the real player world tick; use with --players 1')
+    parser.add_argument('--burst-every', type=float, default=0.0, help='every this many seconds all the ordinary monsters of the map die at once')
     parser.add_argument('--real-save', type=Path, default=REAL_SAVE, help='the character save whose bag and card storage every session gets')
     parser.add_argument('--json', type=Path)
     arguments = parser.parse_args()
@@ -506,7 +520,7 @@ def main() -> None:
         save_persistence.SAVE_SERVICE.interval_seconds = arguments.save_interval
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
-        bench = Bench(game, arguments.players, arguments.seconds, arguments.seed, arguments.scenario, arguments.simulated)
+        bench = Bench(game, arguments.players, arguments.seconds, arguments.seed, arguments.scenario, arguments.simulated, arguments.burst_every)
         report = bench.run()
         bench.close()
     report['server_ref'] = arguments.server_ref + (' + async saves' if arguments.what_if_async_saves else '')
