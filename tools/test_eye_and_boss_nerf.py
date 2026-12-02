@@ -60,8 +60,8 @@ class EyeNerfTests(unittest.TestCase):
         values = {a['type']: a['value'] for a in CATALOG.get_cultivation_stage('XieLunYan', 7)['attrs'].values()}
         self.assertEqual((values['damage_reflect'], values['damage_reduce'], values['anqi_trigger']), (5, 4, 7))
 
-    def test_the_sage_benchmark_is_still_the_old_full_susanoo(self):
-        self.assertEqual(self.session._sage_benchmark()['atk'], 420_000)
+    def test_the_sage_benchmark_is_the_fixed_part_of_the_sage_budget(self):
+        self.assertEqual(self.session._sage_benchmark()['atk'], 20_000)
 
 if __name__ == '__main__':
     unittest.main()

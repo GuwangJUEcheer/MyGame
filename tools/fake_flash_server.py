@@ -52895,7 +52895,9 @@ class FakeFlashSession:
                 ),
             }
             dream_multiplier = self._pet_dream_multiplier(pet)
+            scales = self.PET_BUDGET_SCALE["tailed" if 401 <= pet.item_id <= 409 else "summon"]
             for attribute, base_bonus in base_bonuses.items():
+                base_bonus = int(base_bonus * scales.get(attribute, 1.0))
                 passive_rate = self._pet_passive_attribute_rate(pet, attribute.value)
                 passive_bonus = base_bonus * passive_rate // 100
                 result[attribute.value] += base_bonus + passive_bonus
@@ -52972,36 +52974,77 @@ class FakeFlashSession:
             )
         return total
 
+    # --- the potential beyond what a pet can be raised to without limit grows by the square root-like curve A(n) = C * ((1 + n / N) ** p - 1), not by the polynomial
+    # (whose square term made it quadratic). C makes it continue the polynomial's slope at the end of the free potential; N and p are placeholders until they
+    # are calibrated with the real potential materials (docs/数值方案2).
+    PET_FREE_POTENTIAL = 6_200
+    PET_TAIL_N, PET_TAIL_EXPONENT = 1_000, 0.65
+    # what a pet's bonus is multiplied by so that three attached pets at full dream reach the budget: 通灵兽 (忍犬, 蛤蟆, 忍蛇) 20万 / 10万 / 70万, 尾兽 100万 / 55万 / 300万
+    PET_BUDGET_SCALE = {
+        "summon": {CultivationAttribute.ATTACK: 4.42, CultivationAttribute.DEFENCE: 2.59, CultivationAttribute.MAX_HP: 5.68},
+        "tailed": {CultivationAttribute.ATTACK: 22.1, CultivationAttribute.DEFENCE: 14.3, CultivationAttribute.MAX_HP: 24.3},
+    }
+
+    @classmethod
+    def _beyond_free_potential(cls, curve, potential: int, level: int) -> int:
+        free = cls.PET_FREE_POTENTIAL
+        if potential <= free:
+            return curve(potential, level)
+        base = curve(free, level)
+        slope = max(0.0, curve(free + 1, level) - base)
+        factor = slope * cls.PET_TAIL_N / cls.PET_TAIL_EXPONENT
+        return base + int(factor * ((1 + (potential - free) / cls.PET_TAIL_N) ** cls.PET_TAIL_EXPONENT - 1))
+
+    @classmethod
+    def _pet_attack_bonus(cls, potential: int, level: int) -> int:
+        return cls._beyond_free_potential(cls._pet_attack_curve, potential, level)
+
+    @classmethod
+    def _pet_defence_bonus(cls, potential: int, level: int) -> int:
+        return cls._beyond_free_potential(cls._pet_defence_curve, potential, level)
+
+    @classmethod
+    def _pet_critical_bonus(cls, potential: int, level: int) -> int:
+        return cls._beyond_free_potential(cls._pet_critical_curve, potential, level)
+
+    @classmethod
+    def _pet_hp_bonus(cls, potential: int, level: int) -> int:
+        return cls._beyond_free_potential(cls._pet_hp_curve, potential, level)
+
+    @classmethod
+    def _pet_mp_bonus(cls, potential: int, level: int) -> int:
+        return cls._beyond_free_potential(cls._pet_mp_curve, potential, level)
+
     @staticmethod
-    def _pet_attack_bonus(potential: int, level: int) -> int:
+    def _pet_attack_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue attack/evasion curve."""
         if potential > 1400:
             potential = potential * 0.82 + 213
         return max(0, int((2 * potential / 300 + 0.003) * level + 0.0000388 * potential**2 + 0.018 * potential - 0.231))
 
     @staticmethod
-    def _pet_defence_bonus(potential: int, level: int) -> int:
+    def _pet_defence_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue defence curve."""
         if potential > 1400:
             potential = potential * 0.772 + 346
         return max(0, int((0.006 * potential - 0.005) * level + 0.000032 * potential**2 + 0.008 * potential + 0.905))
 
     @staticmethod
-    def _pet_critical_bonus(potential: int, level: int) -> int:
+    def _pet_critical_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue critical curve."""
         if potential > 1000:
             potential = potential * 0.5 + 500
         return max(0, int((0.0005 * potential - 0.004) * level + 0.0000121 * potential**2 - 0.007 * potential + 5.634))
 
     @staticmethod
-    def _pet_hp_bonus(potential: int, level: int) -> int:
+    def _pet_hp_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue maximum-HP curve."""
         if potential > 1400:
             potential = potential * 0.715 + 417
         return max(0, int((0.02 * potential - 0.002) * level + 0.00012 * potential**2 + 0.057 * potential - 2.803))
 
     @staticmethod
-    def _pet_mp_bonus(potential: int, level: int) -> int:
+    def _pet_mp_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue maximum-MP curve."""
         if potential > 1400:
             potential = potential * 0.649 + 508

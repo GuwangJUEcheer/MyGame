@@ -56,10 +56,10 @@ class SixPathsStatsDataTests(unittest.TestCase):
         item = game.InventoryItem(item_id=WEAPON_FINAL, slot=1, strength_level=25, base_attr_value=final.base_attr_value)
         self.assertLess(game.FakeFlashSession._equipment_strength_value(item, final), 2 ** 31)
 
-    def test_twenty_stars_add_millions_of_attack_to_a_weapon(self):
+    def test_twenty_stars_add_about_a_million_attack_to_a_weapon(self):
         item = game.InventoryItem(item_id=WEAPON_SIX, slot=1, strength_level=20,
                                   base_attr_value=self.definition(WEAPON_SIX).base_attr_value)
-        self.assertGreater(game.FakeFlashSession._equipment_strength_value(item, self.definition(WEAPON_SIX)), 4_000_000)
+        self.assertGreater(game.FakeFlashSession._equipment_strength_value(item, self.definition(WEAPON_SIX)), 1_000_000)      # +20 is 70% of the base on the 800万 budget (it was x46.5)
 
     def test_every_refined_star_adds_a_lot_more(self):
         definition = self.definition(WEAPON_SIX)
@@ -68,7 +68,7 @@ class SixPathsStatsDataTests(unittest.TestCase):
             item = game.InventoryItem(item_id=WEAPON_SIX, slot=1, strength_level=star, base_attr_value=definition.base_attr_value)
             values.append(game.FakeFlashSession._equipment_strength_value(item, definition))
         steps = [after - before for before, after in zip(values, values[1:])]
-        self.assertTrue(all(step > definition.base_attr_value * 4 for step in steps), steps)
+        self.assertTrue(all(step > definition.base_attr_value * 0.04 for step in steps), steps)      # 3 to 5 per cent of the base per star
 
     def test_the_ten_extra_attributes_are_thousands_to_tens_of_thousands_for_attack_and_tens_to_hundreds_for_crit(self):
         for part in ('EquipA', 'EquipC', 'EquipL'):
@@ -76,7 +76,7 @@ class SixPathsStatsDataTests(unittest.TestCase):
             self.assertEqual(len(rows), 10, part)
             attack = [row for row in rows if row['type'] == 'atk']
             crit = [row for row in rows if row['type'] == 'bsk']
-            self.assertTrue(all(3_000 <= row['valueFrom'] and row['valueTo'] <= 30_000 for row in attack), part)
+            self.assertTrue(all(600 <= row['valueFrom'] and row['valueTo'] <= 6_000 for row in attack), part)      # x0.2 on the 800万 budget
             self.assertTrue(all(30 <= row['valueFrom'] and row['valueTo'] <= 300 for row in crit), part)
 
     def test_the_star_rows_run_to_25_with_beads_for_the_strengthening_and_a_hammer_for_the_refining(self):
@@ -162,7 +162,7 @@ class SixPathsStarsTests(unittest.TestCase):
         self.give(HAMMER, 5)
         before = item.strength_value
         self.refine(item)
-        self.assertGreater(item.strength_value - before, CATALOG.get_equipment_definition(WEAPON_SIX).base_attr_value * 4)
+        self.assertGreater(item.strength_value - before, CATALOG.get_equipment_definition(WEAPON_SIX).base_attr_value * 0.04)
 
     def test_a_failed_refine_keeps_the_star_and_takes_the_hammer(self):
         item = self.piece(WEAPON_SIX, 22)

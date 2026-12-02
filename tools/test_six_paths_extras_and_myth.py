@@ -29,14 +29,14 @@ class SixPathsExtrasAndMythTests(unittest.TestCase):
         self.connection.close()
         self.temp.cleanup()
 
-    def test_the_two_stages_top_out_at_a_tenth_of_the_old_values(self):
-        self.assertEqual((top_of_stage(11), top_of_stage(12)), (120_000, 240_000))
+    def test_the_two_stages_top_out_at_the_budget_values(self):
+        self.assertEqual((top_of_stage(11), top_of_stage(12)), (24_000, 48_000))      # the two stages on the 800万 budget (their attack, defence, life and chakra lines x0.2)
 
     def test_a_line_above_its_own_rows_top_is_pulled_down_and_a_smaller_one_stays(self):
         item = game.InventoryItem(slot=1, item_id=FINAL_PIECE, plus_attributes=[[ATTACK, 600_000], [ATTACK, 600_000], [ATTACK, 5_000]])
         self.store.state.inventory[1] = item
         self.session._cap_six_paths_plus_attributes()
-        self.assertEqual(item.plus_attributes, [[ATTACK, 24_000], [ATTACK, 60_000], [ATTACK, 5_000]])
+        self.assertEqual(item.plus_attributes, [[ATTACK, 4_800], [ATTACK, 12_000], [ATTACK, 5_000]])
 
     def test_myth_forging_leftovers_and_stones_are_removed(self):
         piece = game.InventoryItem(slot=1, item_id=FINAL_PIECE, myth_attributes=[[ATTACK, 30]], myth_forge_count=3, myth_wuxing=2)

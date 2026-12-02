@@ -23,8 +23,8 @@ ART_KEY_PREFIX = "仙术:"       # progression.stage_progress, 1 for every skill
 
 # --- the layers and the 精进 -----------------------------------------------------------------------------------
 LEVEL_NAMES = ("初窥仙道", "妙木山修行", "蛙组结印", "感知自然", "仙人化", "仙人之体", "完全仙人", "仙法·极", "仙人合一", "六道仙人之境")
-# What 须佐之男二阶段 gave before the eyes were cut to a tenth. Fixed here so the mode does not shrink with them.
-BENCHMARK = {"maxhp": 1_000_000, "maxmp": 105_000, "atk": 420_000, "def": 210_000, "atkspeed": 120, "wlkspeed": 60,
+# The fixed part of the mode on the 800万 budget (仙术: 40万 attack, 25万 defence, 100万 life, 15万 chakra in all): what the +5% adds to the rest of the player makes up the remainder.
+BENCHMARK = {"maxhp": 1_000_000, "maxmp": 150_000, "atk": 20_000, "def": 62_500, "atkspeed": 120, "wlkspeed": 60,
              "damage_reflect": 5, "damage_reduce": 4, "anqi_trigger": 7}
 OPEN_COST = 1_000_000
 REFINE_COST = 100_000
@@ -33,8 +33,8 @@ REFINE_GAIN = {"atk": 100, "def": 100, "avd": 100, "bsk": 1}    # per 精进
 ATTRIBUTE_CEILING = 1_000_000_000        # one attribute's bonus never goes past this (the wire format is a 32-bit integer)
 
 # --- what the mode does to the player's own stats and to the seals ---------------------------------------------
-STAT_MULTIPLIER = 4
-BOOSTED_STAT_RATE_PERCENT = (STAT_MULTIPLIER - 1) * 100   # attack, defence, critical and evasion are four times what they were
+STAT_MULTIPLIER = 1.05
+BOOSTED_STAT_RATE_PERCENT = round((STAT_MULTIPLIER - 1) * 100)   # attack, defence, critical and evasion are 5% more (they were four times)
 CURSE_SEAL_SKILL_IDS = (3002, 3003)                       # 天之咒印 and 地之咒印: the mode is their upper replacement, they cannot run together
 BUFF_SKILL_ID = 9461                                      # the skill whose icon shows in the Buff bar while the mode is on
 BUFF_ICON_TYPE = 28                                       # CombatBuffType.LIGHT_SIGHT: the client draws the skill's icon and applies nothing

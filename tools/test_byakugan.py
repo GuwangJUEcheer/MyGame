@@ -13,8 +13,8 @@ import fake_flash_server as game
 LIVE_DATA = Path(__file__).resolve().parents[1] / 'www/act_web_nya_208_isolated/dat/GameData.dat'
 ROUQUAN_TALISMAN, REBEL_NINJA_SPIRIT = 16000057, 15022001
 TALISMANS_NEEDED, SPIRITS_NEEDED = 1_000, 10_000
-FULL_STATS = {'maxhp': 100_000, 'atk': 15_000, 'def': 15_000, 'damage_reduce': 10,
-              'damage_reflect': 10, 'avd': 5_000, 'bsk': 2_000, 'atkspeed': 300}
+FULL_STATS = {'maxhp': 300_000, 'atk': 200_000, 'def': 100_000, 'damage_reduce': 10,      # the 800万 budget (docs/数值方案2); avd and bsk are per mille
+              'damage_reflect': 10, 'avd': 200, 'bsk': 100, 'atkspeed': 300}
 
 
 class ByakuganTests(unittest.TestCase):
