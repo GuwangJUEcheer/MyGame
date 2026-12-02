@@ -1,8 +1,8 @@
 """雪姬忍法帖: a four-map dungeon from the first Naruto movie (the Land of Snow), entered through a portal that a 波之国 monster's death may open.
 
-  maps      116010000 雪之国海岸 (a film set on the beach), 116020000 雪原隧道 (the railway tunnel), 116030000 冰雪要塞, 116040000 彩虹冰壁;
-            each has four flat parallax layers painted by the image model (sky, far, mid, near; prepare_snow_movie_layers.py), the game's own ground tiles
-            and the layout of an existing map; they link one after the other by portals
+  maps      116010000 雪之国海岸, 116020000 雪原隧道, 116030000 冰雪要塞, 116040000 彩虹冰壁. Each is three of six kinds of section joined end to end (snow_map_sections.py:
+            ledges, towers, bridges and alcoves with ladders between every pair of levels), built from a new snow-and-ice tile set (build_snow_tiles.py, painted by
+            the image model) and four flat parallax layers (prepare_snow_movie_layers.py); they link one after the other by portals
   monsters  six kinds, level 40-50, each with a jutsu (the 26 elemental jutsu or one of the four new 冰遁): 雪忍·甲兵, 雪忍·炮手, 雪狼, 雪忍·冰刃, 雪忍·封印僧, 热能守卫
   Bosses    狼牙雪崩 (46, 冰遁·狼牙雪崩 and 冰遁·一角白鲸), 鹤翼吹雪 (48), 冬熊 (49), and the last one, 风花怒涛 (50, 冰遁·黑龙暴风雪 and 冰遁·双龙暴风雪)
   jutsu     9529-9532 冰遁·黑龙暴风雪, 冰遁·双龙暴风雪, 冰遁·狼牙雪崩, 冰遁·一角白鲸 (seven painted frames each, generate_snow_jutsu_art.py)
@@ -17,7 +17,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import random
+
+import numpy as np
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,12 +27,15 @@ from PIL import Image
 import add_earth_jutsu as earth             # noqa: F401  (the table of 土遁 jutsu the Boss rows draw on)
 import add_elemental_jutsu as plan
 import add_nine_tails_chaos as bundles
-import add_four_war_zone as zone
 import build_fire_temple_gameplay as story
 import build_iwagakure_art as art
+import build_snow_map as maps
+import build_snow_tiles as tiles
 import paint_jutsu_frames as painted
+import snow_map_sections as sections
 from add_five_kage_skills import KageSkill, skill_record
-from build_wood_golem_sheet import cut_out, matched_colour
+import build_wood_golem_sheet as sheet
+from build_wood_golem_sheet import matched_colour
 from patch_tsuchikage_model import fields, obj, put, unpack
 from prepare_elemental_jutsu_art import ELEMENT_OF_STEM
 from redraw_wood_golem_motion import foot_x
@@ -107,6 +111,7 @@ class Figure:
     boss: bool = False
     speed: int = 80
     stats: tuple = ()          # a Boss's own (maxHP, atk, def, exp)
+    art: Path = ART            # where its pictures are: originals/<stem>.png and poses/<stem>-<pose>.png
 
 
 # elemental jutsu: 9509 水喇叭, 9511 风之镰, 9516 蛇雷, 9515 雷兽追牙, 9510 爆水冲波, 9506 烈火爪, 9507 水碰波, 9513 旋风, 9512 大突破, 9523 土流壁, 9525 地割, 9526 岩雨
@@ -125,7 +130,7 @@ BOSSES = (
     Figure(2_100_213, '【BOSS】风花怒涛', 'boss_doto', 50, 220, (9529, 9530, 9512), True, 140, (3_500_000, 4_200, 270, 200_000)),
 )
 MOB_SOURCE, BOSS_SOURCE = 1_000_046, 2_100_023        # the records whose animation sets the new ones take over
-JUTSU_RATE, BASIC_HIT, BASIC_RATE = 14, 8000, 100
+JUTSU_RATE_MOB, JUTSU_RATE_BOSS, BASIC_HIT, BASIC_RATE = 45, 80, 8000, 100     # a jutsu is picked by weight against the basic attack's 100: often for monsters, most of the time for Bosses
 
 # animation -> (poses of its frames, the length of each frame in ms)
 CLIPS = {
@@ -136,6 +141,13 @@ CLIPS = {
     'hit1': (('hit', 'hit'), (150, 150)),
     'die1': (('die_stagger', 'die_stagger', 'die_fall', 'die_fall'), (150, 150, 200, 350)),
 }
+# every Boss hunts the players, so each has a run cycle, a leap, a two-step combo and a pose for each of his jutsu (generate_snow_movie_poses.EXTRA_POSES)
+CHASER_CLIPS = {
+    'move': (('run_a', 'run_b', 'run_c', 'run_d'), (80, 80, 80, 80)),
+    'jump': (('leap',), (100,)),
+    'attack1': (('attack_wind', 'slash_a', 'slash_a', 'slash_b', 'attack_strike', 'stand'), (140, 90, 90, 100, 100, 110)),
+}
+CHASER_CAST = (('stand', 'cast', 'cast', 'cast_b', 'cast_c', 'cast_c', 'cast_d', 'cast_d', 'stand'), (120, 120, 120, 140, 150, 150, 150, 150, 120))
 CAST_MOB = (('stand', 'cast', 'cast', 'cast', 'cast', 'stand'), (120, 130, 130, 160, 160, 120))
 CAST_BOSS = (('stand', 'cast', 'cast', 'cast_b', 'cast_b', 'stand'), (120, 130, 130, 160, 160, 120))
 BOB = (0, 2, 3, 2)           # the standing figure rises and sinks a little
@@ -149,10 +161,25 @@ def stats_of(figure: Figure) -> dict:
     return dict(maxHP=380 * level, atk=28 * level, exp=11 * level, eva=13 * level, boss=0, firstAttack=1, speed=figure.speed, level=level, **{'def': 6 * level})
 
 
+BORDER, NOISE_MARGIN, MAX_NOISE = 60, 3, 24      # a border brighter than MAX_NOISE is an effect reaching the edge of the picture, not grain: it does not count as background
+
+
+def cut_out(path: Path) -> Image.Image:
+    """The figure of a painted picture without its black: the model's black is slightly grainy, so what counts as background is a little above the grain of the picture's own border."""
+    brightness = np.asarray(Image.open(path).convert('RGB')).max(axis=2)
+    edge = np.concatenate([brightness[:BORDER].ravel(), brightness[-BORDER:].ravel(), brightness[:, :BORDER].ravel(), brightness[:, -BORDER:].ravel()])
+    usual = sheet.BACKGROUND_BELOW
+    sheet.BACKGROUND_BELOW = max(usual, min(MAX_NOISE, int(np.percentile(edge, 99.5)) + NOISE_MARGIN))
+    try:
+        return sheet.cut_out(path)
+    finally:
+        sheet.BACKGROUND_BELOW = usual
+
+
 def poses_of(figure: Figure) -> dict[str, tuple[Image.Image, tuple[int, int]]]:
     """Every painted pose cut out of its black, in the standing pose's colours, scaled so the standing figure is `height` tall; with its foot point."""
-    files = {'stand': ART / f'originals/{figure.stem}.png'}
-    for path in sorted((ART / 'poses').glob(f'{figure.stem}-*.png')):
+    files = {'stand': figure.art / f'originals/{figure.stem}.png'}
+    for path in sorted((figure.art / 'poses').glob(f'{figure.stem}-*.png')):
         files[path.stem.split('-', 1)[1]] = path
     cut = {pose: cut_out(path) for pose, path in files.items()}
     scale = figure.height / cut['stand'].height
@@ -180,8 +207,9 @@ def dress(record, figure: Figure) -> dict[str, bytes]:
     """The monster record's animations and portrait rebuilt from the figure's poses; returns the swfs."""
     poses = poses_of(figure)
     pictures = {pose: picture for pose, (picture, _) in poses.items()}
-    cast = CAST_BOSS if figure.boss else CAST_MOB
-    clips = {**CLIPS, 'attack2': cast}
+    chaser = 'run_a' in poses
+    cast = CHASER_CAST if chaser else CAST_BOSS if figure.boss else CAST_MOB
+    clips = {**CLIPS, **(CHASER_CLIPS if chaser else {}), 'attack2': cast}
     if not figure.boss:
         clips.pop('jump')
     bundle, made = f'Mob_{figure.template_id}', {}
@@ -218,7 +246,7 @@ def add_monster(root, figure: Figure) -> dict[str, bytes]:
     put(info, 'bianyi', obj())
     rows = {'0': obj(stance='attack1', skill=BASIC_HIT, skillRate=BASIC_RATE, level=1, attackAfter=600)}
     for index, skill_id in enumerate(figure.jutsu, start=1):
-        rows[str(index)] = obj(stance='attack2', skill=skill_id, skillRate=JUTSU_RATE, level=figure.level, attackAfter=700)
+        rows[str(index)] = obj(stance='attack2', skill=skill_id, skillRate=JUTSU_RATE_BOSS if figure.boss else JUTSU_RATE_MOB, level=figure.level, attackAfter=700)
     put(info, 'skill', obj(**rows))
     swfs = dress(record, figure)
     put(mobs, str(figure.template_id), story.pack(record))
@@ -233,34 +261,31 @@ class SnowMap:
     name: str
     stem: str                  # the Back set: Back_<stem>_back_<0 sky, 1 far, 2 mid, 3 near>
     art: str                   # ready/<art>-<layer>.png
-    template: int              # the existing map whose layout, ground tiles and monster spots it takes
-    mobs: tuple[tuple[int, int], ...]       # (monster, how many spots)
-    bosses: tuple[int, ...]
+    plan: str                  # the ground plan: snow_map_sections.MAP_PLANS
+    mobs: tuple[tuple[int, int], ...]       # (monster, share): the monsters take the map's spots in these proportions
+    bosses: tuple[tuple[int, int], ...]     # (Boss, the section he stands in the middle of: 0 first, 1 second, 2 third)
 
 
 MAPS = (
-    SnowMap(116_010_000, '雪之国海岸', 'snow-coast', 'map1_coast', 101_030_000, ((1_000_110, 8), (1_000_111, 6), (1_000_112, 8)), ()),
-    SnowMap(116_020_000, '雪原隧道', 'snow-tunnel', 'map2_tunnel', 115_170_000, ((1_000_112, 6), (1_000_111, 6), (1_000_113, 8)), (2_100_210,)),
-    SnowMap(116_030_000, '冰雪要塞', 'snow-fortress', 'map3_fortress', 108_020_000,
-            ((1_000_110, 4), (1_000_113, 6), (1_000_114, 8), (1_000_115, 6)), (2_100_211, 2_100_212)),
-    SnowMap(116_040_000, '彩虹冰壁', 'snow-icewall', 'map4_ice_wall', 113_040_000, ((1_000_114, 3), (1_000_115, 3)), (2_100_213,)),
+    SnowMap(116_010_000, '雪之国海岸', 'snow-coast', 'map1_coast', 'coast', ((1_000_110, 4), (1_000_111, 3), (1_000_112, 4)), ()),
+    SnowMap(116_020_000, '雪原隧道', 'snow-tunnel', 'map2_tunnel', 'tunnel', ((1_000_112, 3), (1_000_111, 3), (1_000_113, 4)), ((2_100_210, 2),)),
+    SnowMap(116_030_000, '冰雪要塞', 'snow-fortress', 'map3_fortress', 'fortress',
+            ((1_000_110, 2), (1_000_113, 3), (1_000_114, 4), (1_000_115, 3)), ((2_100_211, 1), (2_100_212, 2))),
+    SnowMap(116_040_000, '彩虹冰壁', 'snow-icewall', 'map4_ice_wall', 'icewall', ((1_000_114, 1), (1_000_115, 1)), ((2_100_213, 2),)),
 )
-# where a layer's bottom edge stands relative to the map's main floor (px below it): the ground tiles hide the rest
+# where a layer's bottom edge stands relative to the ground line (px below it): the ground tiles hide the rest
 LAYER_BOTTOM = {'sky': None, 'far': 30, 'mid': 12, 'near': 70}
 LAYER_PARALLAX = {'sky': 0, 'far': -8, 'mid': -14, 'near': -20}
 LAYER_ORDER = ('sky', 'far', 'mid', 'near')
 SKY_OVER = 200                 # the sky reaches this far above the top of the map's view
+BOSS_CLEARANCE = 130           # no ordinary monster stands this close to a Boss
+BOSS_WALK = 260                # a Boss patrols this far either side of where he stands
+TEMPLATE_MAP = 101_030_000     # the record every new map starts from (its fields that the plan does not set: seats, reactors, items, ...)
 
 
-def main_floor_y(game_map) -> int:
-    return zone.widest_platform(game_map)[3]
-
-
-def back_layers(root, snow: SnowMap, game_map) -> dict[str, bytes]:
+def back_layers(root, snow: SnowMap, game_map, layout: sections.Layout) -> dict[str, bytes]:
     """The four layers of the map's background: their Back swfs, the Back record and the map's own `back` entries."""
-    info = fields(fields(game_map)['info'])
-    view_bottom, view_top = info['VRBottom'], info['VRTop']
-    floor = main_floor_y(game_map)
+    _, _, view_top, view_bottom = layout.view
     swfs, records, entries = {}, {}, {}
     for number, layer in enumerate(LAYER_ORDER):
         picture = Image.open(ART / f'ready/{snow.art}-{layer}.png').convert('RGBA')
@@ -270,7 +295,7 @@ def back_layers(root, snow: SnowMap, game_map) -> dict[str, bytes]:
         swfs[f'swf/Back/{name}.swf'] = art.single_swf(picture, name, opaque=layer == 'sky')
         half_height = picture.height // 2
         records[str(number)] = obj(z=0, value=obj(swfName=name, className=name), origin=obj(x=picture.width // 2, y=half_height))
-        bottom = view_bottom if LAYER_BOTTOM[layer] is None else floor + LAYER_BOTTOM[layer]
+        bottom = view_bottom if LAYER_BOTTOM[layer] is None else sections.GROUND_Y + LAYER_BOTTOM[layer]
         entries[str(number)] = obj(a=255, cx=0, rx=LAYER_PARALLAX[layer], type=1, cy=0, ry=0, bS=snow.stem, no=number,
                                    y=bottom - view_bottom - half_height, front=0, x=0, f=0)
     put(root['Back'], snow.stem, story.pack(obj(back=obj(**records))))
@@ -278,76 +303,72 @@ def back_layers(root, snow: SnowMap, game_map) -> dict[str, bytes]:
     return swfs
 
 
-def link_portals(maps_root, built: dict) -> None:
-    """Each map's way back (its entry portal) and way on (a new portal at the right end of its widest floor)."""
+def section_middle(layout: sections.Layout, section: int) -> int:
+    return layout.ground.left + sections.LEFT_MARGIN + section * sections.SECTION_WIDTH + sections.SECTION_WIDTH // 2
+
+
+def lay_out(snow: SnowMap, layout: sections.Layout, game_map) -> None:
+    """The map record's ground: footholds, tiles, ladders, monsters and portals, from the plan."""
+    info = fields(game_map)['info']
+    left, right, top, bottom = layout.view
+    for field, value in dict(VRLeft=left, VRRight=right, VRTop=top, VRBottom=bottom, reqLevel=REQUIRED_LEVEL, returnMap=RETURN_MAP, hideMinimap=1).items():
+        put(info, field, value)
+    put(game_map, 'foothold', maps.footholds(layout))
+    rows, ropes = maps.ladders(layout)
+    put(game_map, 'ladderRope', rows)
+    put(game_map, '0', maps.tile_layer(layout))
+    put(game_map, '1', ropes)
+    for layer in '234567':
+        put(game_map, layer, obj(info=obj(), obj=obj(), tile=obj()))
+    mob_entry = next(entry for entry in fields(fields(game_map)['life']).values() if fields(entry).get('type') == 'm')
+    ground = layout.ground
+    ground_floor = maps.top_foothold(ground)
+    boss_places = [(boss, section_middle(layout, section)) for boss, section in snow.bosses]
+    entries = [maps.life_entry(mob_entry, boss, sections.Spot(ground.index, x, ground.y, x - BOSS_WALK, x + BOSS_WALK), ground_floor) for boss, x in boss_places]
+    free = [spot for spot in layout.spots
+            if all(not (spot.platform == ground.index and abs(spot.x - x) < BOSS_CLEARANCE) for _, x in boss_places)]
+    pool = [template for template, share in snow.mobs for _ in range(share)]
+    for index, spot in enumerate(free):
+        entries.append(maps.life_entry(mob_entry, pool[(index * 7) % len(pool)], spot, maps.top_foothold(layout.platforms[spot.platform])))
+    fields(game_map)['life'].dynamic[:] = [(str(index), entry) for index, entry in enumerate(entries)]
+
+
+def link_portals(built: dict) -> None:
+    """Each map has a way back at the left end of its ground and a way on at the right end."""
     ids = [snow.map_id for snow in MAPS]
     for position, snow in enumerate(MAPS):
-        game_map = built[snow.map_id]
-        portals = fields(game_map)['portal']
-        entry = next(p for p in fields(portals).values() if fields(p).get('pn') in {'west00', 'east00'})
-        previous = RETURN_MAP if position == 0 else ids[position - 1]
-        put(entry, 'tm', previous)
-        put(entry, 'tn', 'sp' if position == 0 else 'east00')
+        game_map, layout = built[snow.map_id]
+        template = next(iter(fields(fields(game_map)['portal']).values()))
+        entries = {'0': maps.portal_entry(template, 'west00', RETURN_MAP if position == 0 else ids[position - 1], 'sp' if position == 0 else 'east00', 90)}
         if position + 1 < len(MAPS):
-            _, left, right, y = zone.widest_platform(game_map)
-            forward = story.clone(entry)
-            for field, value in dict(pn='east00', tm=ids[position + 1], tn=fields(next(iter(fields(fields(built[ids[position + 1]])['portal']).values()))).get('pn', 'west00'),
-                                     x=right - 90, y=y - 17).items():
-                put(forward, field, value)
-            put(portals, str(max(int(k) for k in fields(portals)) + 1), forward)
-
-
-def populate(root, snow: SnowMap, game_map) -> None:
-    """The map's monster spots now hold this map's monsters in turn (its own monsters, NPCs and Bosses are dropped), then the Bosses stand on the far platforms."""
-    mobs = root['Mob']
-    life = fields(game_map)['life']
-    spots = []
-    for entry in fields(life).values():
-        if fields(entry).get('type') != 'm':
-            continue
-        record = unpack(fields(mobs)[str(fields(entry)['id'])])
-        if not fields(fields(record)['info']).get('boss'):
-            spots.append(entry)
-    wanted = sum(count for _, count in snow.mobs)
-    spots.sort(key=lambda entry: fields(entry)['x'])
-    chosen = [spots[round(index * (len(spots) - 1) / max(1, wanted - 1))] for index in range(min(wanted, len(spots)))]
-    pool = [template for template, count in snow.mobs for _ in range(count)]
-    random.Random(snow.map_id).shuffle(pool)
-    kept = []
-    for entry, template in zip(chosen, pool):
-        put(entry, 'id', str(template))
-        kept.append(entry)
-    if snow.bosses:
-        template_entry = chosen[0]
-        platforms = sorted(zone.level_platforms(game_map), key=lambda platform: platform[2], reverse=True)
-        for number, boss in enumerate(snow.bosses):
-            foothold, left, right, y = platforms[number % len(platforms)]
-            entry = story.clone(template_entry)
-            x = max(left + 60, right - 220 - 380 * number)
-            for field, value in dict(id=str(boss), x=x, y=y, cy=y, fh=foothold, mobTime=0, rx0=-260, rx1=260).items():
-                put(entry, field, value)
-            kept.append(entry)
-    life.dynamic[:] = [(str(index), entry) for index, entry in enumerate(kept)]
+            entries['1'] = maps.portal_entry(template, 'east00', ids[position + 1], 'west00', layout.width - 90)
+        put(game_map, 'portal', obj(**entries))
 
 
 def add_maps(root) -> dict[str, bytes]:
-    maps = root['Map1']
+    maps_root = root['Map1']
     swfs, built = {}, {}
     for snow in MAPS:
-        if str(snow.map_id) in fields(maps):
+        if str(snow.map_id) in fields(maps_root):
             raise ValueError('Map id already used')
-        game_map = story.clone(unpack(fields(maps)[str(snow.template)]))
-        info = fields(game_map)['info']
-        put(info, 'reqLevel', REQUIRED_LEVEL)
-        put(info, 'returnMap', RETURN_MAP)
-        swfs.update(back_layers(root, snow, game_map))
-        populate(root, snow, game_map)
-        built[snow.map_id] = game_map
-    link_portals(maps, built)
+        layout = sections.assemble(sections.MAP_PLANS[snow.plan])
+        game_map = story.clone(unpack(fields(maps_root)[str(TEMPLATE_MAP)]))
+        swfs.update(back_layers(root, snow, game_map, layout))
+        lay_out(snow, layout, game_map)
+        built[snow.map_id] = (game_map, layout)
+    link_portals(built)
     for snow in MAPS:
-        put(maps, str(snow.map_id), story.pack(built[snow.map_id]))
+        put(maps_root, str(snow.map_id), story.pack(built[snow.map_id][0]))
     story.add_names(root, 'Map', {snow.map_id: dict(mapName=snow.name) for snow in MAPS})
+    add_tile_set(root, swfs)
     return swfs
+
+
+def add_tile_set(root, swfs: dict) -> None:
+    if tiles.TILE_SET in fields(root['Tile']):
+        raise ValueError('Tile set already used')
+    put(root['Tile'], tiles.TILE_SET, story.pack(tiles.tile_record(root)))
+    swfs[f'swf/Tile/Tile_{tiles.TILE_SET}.swf'] = tiles.swf()
 
 
 # --- the copy -------------------------------------------------------------------------------
