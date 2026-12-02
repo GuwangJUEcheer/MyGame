@@ -56,10 +56,10 @@ class MonsterYuanbaoAndBossBookTests(unittest.TestCase):
         world, family, forbidden = game.boss_book_pools()
         self.assertEqual((len(world), len(family), len(forbidden), set(forbidden) & (set(world) | set(family))), (18, 11, 14, set()))
 
-    def test_a_boss_rolls_world_and_family_books_at_ten_percent_and_a_forbidden_book_at_one(self):
+    def test_a_boss_rolls_world_and_family_books_at_ten_percent_a_forbidden_book_at_one_and_an_elemental_book_at_eight(self):
         self.session.random.choice = Mock(side_effect=lambda books: books[0])
         rows = self.session._boss_skill_book_rows()
-        self.assertEqual([row['prob10000'] for row in rows], [1_000, 1_000, 100])
+        self.assertEqual([row['prob10000'] for row in rows], [1_000, 1_000, 100, 800])
 
     def test_every_pooled_book_is_a_skill_book(self):
         books = [book for pool in game.boss_book_pools() for book in pool]

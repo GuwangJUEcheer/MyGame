@@ -2974,6 +2974,8 @@ MONSTER_YUANBAO_STEP = 5                      # 1-15: 1..5, 16-30: 5..10, 31-45:
 MONSTER_YUANBAO_MUTANT_MULTIPLIER = 5
 BOSS_BOOK_CHANCE_PER_10K = 1_000              # a world / elite-copy Boss drops a 世界忍术 book, and a 家族忍术 book, each at 10%
 BOSS_FORBIDDEN_BOOK_CHANCE_PER_10K = 100      # and an 奥义禁书 at 1%
+BOSS_ELEMENTAL_BOOK_CHANCE_PER_10K = 800      # and one of the 26 元素忍术 books (add_elemental_jutsu_books.py) at 8%
+ELEMENTAL_SKILL_IDS = range(9_503, 9_529)
 WORLD_SKILL_IDS = (*range(2_000, 2_015), *range(3_000, 3_008))
 FAMILY_SKILL_IDS = range(3_100, 3_300)        # skill ids whose hundreds are 31 and 32, as in SkillDefinition.upgrade_requirements
 
@@ -2998,6 +3000,18 @@ def boss_book_pools() -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]
         tuple(book for book in books_of(FAMILY_SKILL_IDS) if book not in forbidden),
         forbidden,
     )
+
+
+@functools.lru_cache(maxsize=1)
+def elemental_book_pool() -> tuple[int, ...]:
+    """The skill books of the 26 元素忍术 (火遁, 水遁, 风遁, 雷遁, 木遁, 土遁), which a Boss may also drop."""
+    books = []
+    for skill_id in ELEMENTAL_SKILL_IDS:
+        skill = GAME_DATA_CATALOG.get_skill_definition(skill_id)
+        book = GAME_DATA_CATALOG.get_item_definition(skill.book_item_id) if skill and skill.book_item_id > 0 else None
+        if book is not None and book.section == "JiNengShu":
+            books.append(skill.book_item_id)
+    return tuple(books)
 
 
 @dataclass
@@ -49277,7 +49291,7 @@ class FakeFlashSession:
         self.send_text(f"{op(ServerOpcode.CHAT_MESSAGE)}:1:512:+{amount}元宝:系统:0:0:-::0:0:0")
 
     def _boss_skill_book_rows(self) -> tuple[dict[str, Any], ...]:
-        """One roll each for a 世界忍术 book, a 家族忍术 book (10% each) and an 奥义禁书 (1%)."""
+        """One roll each for a 世界忍术 book, a 家族忍术 book (10% each), an 奥义禁书 (1%) and an 元素忍术 book (8%)."""
         world, family, forbidden = boss_book_pools()
         return tuple(
             {"itemId": self.random.choice(books), "count": 1, "prob10000": chance, "bind": False}
@@ -49285,6 +49299,7 @@ class FakeFlashSession:
                 (world, BOSS_BOOK_CHANCE_PER_10K),
                 (family, BOSS_BOOK_CHANCE_PER_10K),
                 (forbidden, BOSS_FORBIDDEN_BOOK_CHANCE_PER_10K),
+                (elemental_book_pool(), BOSS_ELEMENTAL_BOOK_CHANCE_PER_10K),
             )
             if books
         )
