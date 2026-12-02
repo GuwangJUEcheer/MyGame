@@ -1,0 +1,51 @@
+{
+  "model": "dola-seedream-5-5-261028",
+  "budget": {
+    "target": 10.0,
+    "warn": 12.0,
+    "hard": 15.0
+  },
+  "total_usd": 0.145,
+  "calls": 3,
+  "images": 3,
+  "failures": 0,
+  "cache_hits": 0,
+  "entries": [
+    {
+      "name": "lanran_puppet_soldier",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1456",
+      "references": 1,
+      "estimated_usd": 0.043,
+      "charged_usd": 0.043,
+      "status": "ok",
+      "error": "",
+      "seconds": 40.2,
+      "path": "cache\\lanran_puppet_soldier-fe3a9b2b00c4961d.png"
+    },
+    {
+      "name": "lanran_spider_puppet",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1456",
+      "references": 2,
+      "estimated_usd": 0.051,
+      "charged_usd": 0.051,
+      "status": "ok",
+      "error": "",
+      "seconds": 41.4,
+      "path": "cache\\lanran_spider_puppet-d338fc3d94ed0741.png"
+    },
+    {
+      "name": "anrokuzan_boss",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x2048",
+      "references": 2,
+      "estimated_usd": 0.051,
+      "charged_usd": 0.051,
+      "status": "ok",
+      "error": "",
+      "seconds": 43.0,
+      "path": "cache\\anrokuzan_boss-67b9bff3ed70d8c9.png"
+    }
+  ]
+}
