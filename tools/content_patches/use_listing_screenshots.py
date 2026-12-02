@@ -1,11 +1,12 @@
-"""The world-boss listing pictures (the page that shows whether a boss is alive) of the four-war Kage, 六道带土 and 仙人兜 are the screenshots the user chose.
+"""The world-boss listing pictures (the page that shows whether a boss is alive) of the four-war Kage, 角都, 飞段, 鬼鲛, the two masked 带土, 六道带土 and 仙人兜 are the screenshots the user chose.
+The swf number is not the list index: Etc.effects.wangBossPic maps the list index to the swf (e.g. 角都, list entry 7, shows Effect_Wang_12).
 
 Only the pictures change, not the models or any numbers: each screenshot is cut to the listing's 3:2 shape around the face, scaled to 174x116
-and written as the Effect_Wang_<index> swf the listing already names. The screenshots are kept in output/imagegen/five-kage-redo/listing/.
+and written as the Effect_Wang_<number> swf the listing already names. The screenshots are kept in output/imagegen/five-kage-redo/listing/.
 
 python use_listing_screenshots.py [--apply]
   without --apply   writes a preview sheet next to the screenshots
-  --apply           writes the seven swfs (each old one is kept once as *.swf.bak-listing-photos)
+  --apply           writes the swfs (each old one is kept once as *.swf.bak-listing-photos)
 """
 import argparse
 import shutil
@@ -18,8 +19,13 @@ import build_fire_temple_gameplay as story
 
 LISTING = story.LIVE.parents[1] / 'output/imagegen/five-kage-redo/listing'
 PORTRAIT_SIZE = (174, 116)
-# listing index -> (screenshot, crop box left, top, right, bottom); every box is 3:2 and keeps the face
+# swf number -> (screenshot, crop box left, top, right, bottom); every box is 3:2 and keeps the face
 PHOTOS = {
+    '12': ('kakuzu.jpg', (0, 100, 900, 700)),
+    '13': ('hidan.jpg', (0, 0, 545, 363)),
+    '14': ('kisame.jpg', (0, 0, 349, 233)),
+    '20': ('obito-orange-mask.jpg', (0, 110, 750, 610)),
+    '21': ('obito-white-mask.jpg', (0, 20, 512, 361)),
     '15': ('tsunade.jpg', (0, 0, 519, 346)),
     '16': ('gaara.jpg', (40, 0, 547, 338)),
     '17': ('raikage.jpg', (20, 0, 282, 175)),
