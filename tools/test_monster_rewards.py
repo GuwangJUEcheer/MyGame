@@ -449,8 +449,9 @@ class RewardTests(unittest.TestCase):
                                     for drop in equipment))
 
     def test_boss_optional_book_roll_is_not_retried_to_fill_material_slots(self):
-        result = session()
+        result = session(2)    # a seed on which the Boss's own tables roll no book
         result._roll_monster_item_drop = Mock(return_value=None)
+        result._roll_pack_drop = Mock(return_value=None)    # the pack roll draws random numbers too, and this seeded test is about books
         drops = kill(result, 2100001)
         self.assertEqual(result._roll_monster_item_drop.call_count, 1)
         dropped_books = [drop.item_id for drop in drops if not drop.is_money

@@ -23,7 +23,7 @@ THEMES = {
     2_100_005: [(JING_LIAN, 1, 1, 2000), (FORGING_STONE, 1, 2, 3000)],                               # 蝎: forging
     2_100_006: [(GOU_YU_27, 1, 1, 2500), (ENHANCE_BEAD, 8, 15, 7000)],                              # 迪达拉: stones
     2_100_007: [(ADVANCE_TALISMAN, 5, 10, 8000), (PET_BLESSING_LARGE, 1, 1, 3000), (SHARINGAN_TALISMAN, 10, 20, 6000)],   # 大蛇丸
-    2_100_008: [(SHARINGAN_TALISMAN, 20, 40, 9000), (SHARINGAN_BLESSING, 1, 1, 3000)],              # 宇智波鼬
+    2_100_008: [(SHARINGAN_TALISMAN, 20, 40, 9000)],                                                  # 宇智波鼬 (his one 写轮眼祝福丹 is already certain, by the world-Boss rule)
     2_100_009: [(RONG_HUN, 1, 1, 2500), (RINNEGAN_TALISMAN, 3, 6, 8000)],                           # 佩恩六道
     5_200_009: [(RONG_HUN, 1, 1, 1500), (RINNEGAN_TALISMAN, 2, 4, 6000)],
     5_200_046: [(RONG_HUN, 1, 1, 2500), (RINNEGAN_TALISMAN, 3, 6, 8000)],                           # 长门

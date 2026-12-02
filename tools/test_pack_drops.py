@@ -124,6 +124,25 @@ class HiddenMapTests(unittest.TestCase):
         self.assertTrue(average["普通"] < average["优秀"] < average["稀有"])
 
 
+class EliteMaterialTests(unittest.TestCase):
+    def kills_with_drops(self, elite, multiplier, count=6000):
+        session = rewards.session(8)
+        config = dict(game.GAME_DATA_CATALOG._balance_monster_drops(), eliteDropMultiplier=multiplier)
+        with patch.object(game.GAME_DATA_CATALOG, "_balance_monster_drops", return_value=config):
+            ordinary = sum(session._roll_monster_item_drop(ORDINARY_MONSTER, 100, False, elite=elite) is not None for _ in range(count))
+        return ordinary
+
+    def test_an_elite_drops_ordinary_items_more_often_than_a_plain_monster(self):
+        plain, elite = self.kills_with_drops(False, 3), self.kills_with_drops(True, 3)
+        self.assertGreater(elite / plain, 1.5)
+
+    def test_the_multiplier_does_nothing_for_a_plain_monster_and_one_means_no_bonus(self):
+        self.assertAlmostEqual(self.kills_with_drops(False, 3) / self.kills_with_drops(False, 1), 1, delta=0.1)
+
+    def test_the_multiplier_is_read_from_the_live_rules(self):
+        self.assertEqual(live_rules()["eliteDropMultiplier"], 3)
+
+
 class BossThemeTests(unittest.TestCase):
     def rows(self, template_id):
         return [row for row in live_rules()["specialDrops"][str(template_id)] if row.get("source") == "designed-boss-theme-v1"]

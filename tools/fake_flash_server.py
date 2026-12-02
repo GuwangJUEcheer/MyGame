@@ -49206,11 +49206,12 @@ class FakeFlashSession:
             drop_config.get(NORMAL_RARE_DROP_RATE_FIELDS["spirit"]),
             self._safe_int(BALANCE_DEFAULTS["monster_drops"].get(NORMAL_RARE_DROP_RATE_FIELDS["spirit"]), minimum),
         )
+        elite_multiplier = self._elite_drop_multiplier(drop_config, elite)
         spirit_rate = min(1_000_000, round(
-            max(minimum, min(maximum, configured_spirit)) * self._monster_drop_rate_multiplier(drop_config)))
+            max(minimum, min(maximum, configured_spirit)) * self._monster_drop_rate_multiplier(drop_config) * elite_multiplier))
         monster_name = GAME_DATA_CATALOG.get_monster_definition(monster_template_id).name
         rolls: list[tuple[int, int, int]] = []
-        for kind, rate in (("spirit", spirit_rate), ("card", min(1_000_000, NORMAL_CARD_DROP_PPM * self._snow_movie_multiplier()))):
+        for kind, rate in (("spirit", spirit_rate), ("card", min(1_000_000, round(NORMAL_CARD_DROP_PPM * self._snow_movie_multiplier() * elite_multiplier)))):
             if self.random.randrange(1_000_000) >= rate:
                 continue
             candidates = GAME_DATA_CATALOG.normal_rare_drop_candidates(
@@ -49246,6 +49247,12 @@ class FakeFlashSession:
         return rules.monster_pack(
             self._drop_level(monster, definition), self.random, elite=elite,
             rate_multiplier=self._monster_drop_rate_multiplier(drop_config))
+
+    def _elite_drop_multiplier(self, drop_config: dict[str, Any], elite: bool) -> float:
+        """How many times more often an elite drops ordinary items, 精魄 and album cards than a plain monster of its level (not yuanbao)."""
+        if not elite:
+            return 1.0
+        return max(1.0, min(10.0, float(self._safe_int(drop_config.get("eliteDropMultiplier"), 1))))
 
     def _roll_monster_item_drop(
         self,
@@ -49316,7 +49323,7 @@ class FakeFlashSession:
                     ),
                 ),
             )
-            normal_rate = min(1_000_000, round(base_normal_rate * drop_multiplier))
+            normal_rate = min(1_000_000, round(base_normal_rate * drop_multiplier * self._elite_drop_multiplier(drop_config, elite)))
             if self.random.randrange(1_000_000) >= normal_rate:
                 return None
         roll = self.random.randrange(100)

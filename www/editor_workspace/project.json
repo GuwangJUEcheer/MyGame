@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 88,
+  "revision": 90,
   "updatedAt": "2026-12-02T10:45:42.361945+00:00",
   "overrides": {
     "maps": {
@@ -1664,14 +1664,6 @@
               "minCount": 20,
               "maxCount": 40,
               "prob10000": 9000,
-              "bind": false,
-              "source": "designed-boss-theme-v1"
-            },
-            {
-              "itemId": 15025004,
-              "minCount": 1,
-              "maxCount": 1,
-              "prob10000": 3000,
               "bind": false,
               "source": "designed-boss-theme-v1"
             }
@@ -4857,7 +4849,8 @@
               "sPool": "s_hidden"
             }
           }
-        }
+        },
+        "eliteDropMultiplier": 3
       },
       "wild_boss_frenzy": {
         "probabilityPer10000": 4000,
