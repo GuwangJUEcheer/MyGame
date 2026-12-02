@@ -3,7 +3,7 @@
 The approved picture of a jutsu (generate_elemental_jutsu_art.py) is its full-size moment; six more are painted around it:
 
   1-spark, 2-gather, 3-rising   the effect appearing, small to nearly full size
-  4-peak                        the approved picture itself (copied in, not painted again), except four that were cut off by a straight edge
+  4-peak                        the approved picture itself (copied in, not painted again), except six that were cut off by a straight edge
   5-peak2                       the same effect an instant later, the swirl or streaks in another position
   6-break, 7-fade               the effect tearing apart, then only faint wisps
 
@@ -35,14 +35,14 @@ NATIVE_REFERENCES = 2
 ATTEMPTS = 3
 CORNER, MAX_CORNER_BRIGHTNESS = 96, 40      # a picture whose corners are not dark was not painted on black and cannot be keyed
 PEAK_STAGE = '4-peak'
-# these four approved pictures were painted right up to a straight edge, so their full-size moment is painted again like the others
-REPAINTED_PEAK = ('great-annihilation', 'water-collision', 'earth-wall', 'earth-split')
+# these approved pictures were painted right up to a straight edge, so their full-size moment is painted again like the others
+REPAINTED_PEAK = ('great-annihilation', 'water-collision', 'earth-wall', 'earth-split', 'earth-dragon', 'earth-spikes')
 STAGES = {
     '1-spark': 'the very first instant: only a small bright spark and a few tiny glowing particles gathering in the middle, about 12 percent of the final size',
     '2-gather': 'the effect is gathering and forming: its shape just beginning to appear, about 40 percent of the final size, a bright core with particles streaming in',
     '3-rising': 'the effect almost at full size and still surging, about 80 percent of the final size, bright and sharp',
     '4-peak': 'the effect at its full size and its brightest, the complete shape with a soft ragged edge all round it, nothing cut off by a straight line, fully inside the picture',
-    '5-peak2': 'the same effect at full size one instant later: the same shape and colours, but the swirl, flames or streaks shifted to another moment of the motion, the brightest white core',
+    '5-peak2': 'the same effect at full size one instant later: the same shape and colours, but the swirl, flames or streaks shifted to another moment of the motion, the brightest white core, a soft ragged edge all round it, nothing cut off by a straight line',
     '6-break': 'the effect tearing apart: the shape thinning into streaks, sparks and drifting particles, dimmer, spread a little wider than at full size',
     '7-fade': 'the last moment: only faint glowing wisps, sparkles and a few drifting embers, very dim and thin, spread over a wide area',
 }

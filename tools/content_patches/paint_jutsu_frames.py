@@ -59,6 +59,12 @@ def solid_box(picture: Image.Image) -> tuple[int, int, int, int]:
     return picture.getchannel('A').point(lambda value: 255 if value > 24 else 0).getbbox()
 
 
+def cut_to_picture(frame: Image.Image, origin: tuple[int, int]) -> tuple[Image.Image, tuple[int, int]]:
+    """The frame cropped to what is visible in it, and the anchor's place in the cropped picture (each frame keeps its own box, the file stays small)."""
+    left, top, right, bottom = frame.getchannel('A').point(lambda value: 255 if value > 2 else 0).getbbox()
+    return frame.crop((left, top, right, bottom)), (origin[0] - left, origin[1] - top)
+
+
 def frames_of(jutsu: plan.Jutsu) -> tuple[list[Image.Image], tuple[int, int]]:
     """The seven frames on one canvas, and the anchor."""
     longest = plan.SIZE_OF.get(jutsu.stem, plan.MEDIUM)
@@ -119,11 +125,13 @@ def patch(raw: bytes, manifest: dict, stems: list[str]):
             raise ValueError(f'{key} is not in the game yet')
         frames, origin = frames_of(jutsu)
         bundle = f'Skill_000_skill_{key}_hit_0'
+        cuts = [cut_to_picture(frame, origin) for frame in frames]
         hit = effect_frames(bundle, len(frames), origin)
-        for frame, delay in zip(fields(hit).values(), FRAME_DELAYS):
-            put(frame, 'delay', delay)
+        for record, (_, frame_origin), delay in zip(fields(hit).values(), cuts, FRAME_DELAYS):
+            put(record, 'delay', delay)
+            put(record, 'origin', obj(x=frame_origin[0], y=frame_origin[1]))
         put(fields(table)[key], 'hit', obj(**{'0': hit}))        # only the picture: the skill's numbers, texts and owners stay as they are
-        swfs[f'swf/Skill/{bundle}.swf'] = bundles.compile_swf(bundle, bundles.distinct_pictures({f'{bundle}_{i}': frame for i, frame in enumerate(frames)}))
+        swfs[f'swf/Skill/{bundle}.swf'] = bundles.compile_swf(bundle, bundles.distinct_pictures({f'{bundle}_{i}': cut for i, (cut, _) in enumerate(cuts)}))
         swfs[f'swf/Skill/Skill_000_skill_{key}.swf'] = art.single_swf(shields.icon_image(frames[ORDER.index(PEAK_STAGE)]), f'Skill_000_skill_{key}_icon')
     put(root['Skill'], '000', story.pack(skills))
     data = story.amf.write(node)
