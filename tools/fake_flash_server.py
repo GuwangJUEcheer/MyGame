@@ -934,7 +934,21 @@ SNOW_MOVIE_PORTAL_CHANCE_PER_10K = 300     # an ordinary 波之国 monster's dea
 SNOW_MOVIE_PORTAL_SECONDS = 60
 SNOW_MOVIE_EXIT_SECONDS = 60               # after the last Boss falls, the party stays this long to pick up before it is sent back
 SNOW_MOVIE_RATE_MULTIPLIER = 2             # inside: experience, yuanbao, 柔拳秘籍 and card drop rates are doubled
-HIDDEN_PORTAL_COPY_IDS = frozenset({MICE_BOSS_COPY_ID, SNOW_MOVIE_COPY_ID})
+
+
+def load_movie_dungeons() -> dict[int, dict]:
+    """The seven movie dungeons (movie_expansion/): copy id -> its entrance maps, chances, Bosses and theme drops, written by tools/content_patches/add_movie_expansion.py."""
+    path = Path(__file__).with_name("movie_dungeons.json")
+    if not path.exists():
+        return {}
+    return {int(copy_id): row for copy_id, row in json.loads(path.read_text(encoding="utf-8")).items()}
+
+
+MOVIE_DUNGEONS = load_movie_dungeons()
+MOVIE_COPY_OF_MAP = {map_id: copy_id for copy_id, row in MOVIE_DUNGEONS.items() for map_id in row["portalMaps"]}
+MOVIE_PORTAL_OBJECT_BASE = 930_000_000
+MOVIE_HIDDEN_BOSS_OBJECT_ID = 7_100
+HIDDEN_PORTAL_COPY_IDS = frozenset({MICE_BOSS_COPY_ID, SNOW_MOVIE_COPY_ID, *MOVIE_DUNGEONS})
 ENHANCE_BEAD_ID = 16_000_016               # 强化灵珠
 EXPERIENCE_SCROLL_ID = 15_012_003          # 修炼灵符（大）: 100,000 experience
 EIGHT_GATES_TALISMAN_ID = 16_000_027       # 八门神符 (also sold in the 商城, 召唤 tab)
@@ -10574,6 +10588,7 @@ class WorldMapState:
     bosses_announced: bool = False
     mice_boss_portal: dict[str, int | float | bool] | None = None
     snow_movie_portal: dict[str, int | float | bool] | None = None
+    movie_portal: dict[str, int | float | bool] | None = None
 
 
 @dataclass
@@ -16042,7 +16057,8 @@ class FakeFlashSession:
             self._enter_mice_boss_portal()
             return
         if change_reason == 2 and requested_portal_id == str(SNOW_MOVIE_PORTAL_ID):
-            self._enter_snow_movie_portal()
+            if not self._enter_movie_portal():
+                self._enter_snow_movie_portal()
             return
         if change_reason == 2 and requested_portal_id == str(TREASURE_CAVE_EXIT_PORTAL_ID):
             self._leave_treasure_cave_by_exit()
@@ -18152,6 +18168,9 @@ class FakeFlashSession:
         snow_portal = self.world_state.snow_movie_portal if self.world_state is not None else None
         if snow_portal is not None and time.monotonic() < snow_portal["expires_at"]:
             self.send_text(self._snow_movie_portal_payload(snow_portal))
+        movie_portal = self.world_state.movie_portal if self.world_state is not None else None
+        if movie_portal is not None and time.monotonic() < movie_portal["expires_at"]:
+            self.send_text(self._snow_movie_portal_payload(movie_portal))
         self._send_treasure_cave_exit()
 
     def _send_treasure_cave_exit(self) -> None:
@@ -20441,6 +20460,11 @@ class FakeFlashSession:
         raw = config.get("raw", {})
         copy_type = self._safe_int(config.get("type"), 100)
         if copy_type == 104:
+            strings = raw.get("string", {}) if isinstance(raw, dict) else {}
+            begin = strings.get("beginCopyMessage") if isinstance(strings, dict) else ""
+            if config.get("copyId") != SNOW_MOVIE_COPY_ID and begin:
+                self._send_system_chat(f"{config.get('name', '')}：{begin}")
+                return
             self._send_system_chat("雪姬忍法帖：击败沿途的雪忍，穿过隧道和要塞，在彩虹冰壁打倒风花怒涛！")
             return
         if copy_type == 103:
@@ -21676,6 +21700,9 @@ class FakeFlashSession:
         """Advance the shared instance objective and settle it when all enemies die."""
         if self.active_copy_id == SNOW_MOVIE_COPY_ID:
             self._record_snow_movie_kill(killed_monster)
+            return
+        if self.active_copy_id in MOVIE_DUNGEONS:
+            self._record_movie_kill(killed_monster)
             return
         if (
             self.active_copy_id is None
@@ -37503,6 +37530,7 @@ class FakeFlashSession:
             self._expire_map_drops(now)
             self._expire_mice_boss_portal(now)
             self._expire_snow_movie_portal(now)
+            self._expire_movie_portal(now)
         if (
             self.pending_walk_speed_refresh_at
             and now >= self.pending_walk_speed_refresh_at
@@ -47470,6 +47498,103 @@ class FakeFlashSession:
             if self.active_copy_id == SNOW_MOVIE_COPY_ID:
                 portal["entered"] = True
 
+    # --- the seven movie dungeons (movie_dungeons.json): the entrance, the run's end and the hidden Boss --------------------------------------------------
+
+    def _try_open_movie_portal(self, monster: MonsterState) -> None:
+        """An ordinary monster of an entrance map may open that movie's dungeon: one shared, expiring entrance per map."""
+        copy_id = MOVIE_COPY_OF_MAP.get(self.character.map_id)
+        definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        if (copy_id is None or definition.boss or self.active_copy_id is not None or self.active_hero_copy_id is not None or self.active_pve_level):
+            return
+        dungeon, config = MOVIE_DUNGEONS[copy_id], GAME_DATA_CATALOG.hidden_copy_config(copy_id)
+        if config is None:
+            return
+        lock = self.hub.lock if self.hub is not None else nullcontext()
+        with lock:
+            if self.world_state is None:
+                self.world_state = WorldMapState(self.monsters, self.drops, self.chests)
+            now = time.monotonic()
+            self._expire_movie_portal(now)
+            if self.world_state.movie_portal is not None or self.random.randrange(10_000) >= int(dungeon["chancePer10k"]):
+                return
+            instance_id = self.hub.allocate_copy_instance() if self.hub is not None else time.time_ns() % 1_000_000
+            seconds = int(dungeon.get("portalSeconds", SNOW_MOVIE_PORTAL_SECONDS))
+            portal = {"object_id": MOVIE_PORTAL_OBJECT_BASE + instance_id, "instance_id": instance_id, "map_id": config["mapId"], "x": monster.x, "y": monster.y,
+                      "entered": False, "expires_at": now + seconds, "copy_id": copy_id}
+            self.world_state.movie_portal = portal
+            self._send_visible(self._snow_movie_portal_payload(portal))
+            self._send_system_chat(f"{dungeon['announcement']}，{seconds}秒内可进入「{dungeon['name']}」。")
+
+    def _expire_movie_portal(self, now: float) -> None:
+        lock = self.hub.lock if self.hub is not None else nullcontext()
+        with lock:
+            portal = self.world_state.movie_portal if self.world_state is not None else None
+            if portal is not None and now >= portal["expires_at"]:
+                self.world_state.movie_portal = None
+                self._send_visible(f"{op(ServerOpcode.REMOVE_PORTAL)}:{portal['object_id']}")
+
+    def _enter_movie_portal(self) -> bool:
+        """Take the movie entrance of this map if there is one; False when the map has none (the snow entrance is then tried)."""
+        lock = self.hub.lock if self.hub is not None else nullcontext()
+        with lock:
+            self._expire_movie_portal(time.monotonic())
+            portal = self.world_state.movie_portal if self.world_state is not None else None
+            if portal is None:
+                return False
+            copy_id = int(portal["copy_id"])
+            if (self.active_copy_id is not None or self.active_hero_copy_id is not None or self.active_pve_level or self._is_dead()):
+                return True
+            config = GAME_DATA_CATALOG.hidden_copy_config(copy_id)
+            if self.character.level < config["requiredLevel"]:
+                self._send_system_chat(f"进入{config['name']}需要达到 {config['requiredLevel']} 级。")
+                return True
+            if abs(self.x - portal["x"]) > self.PORTAL_NEAR_MAX_DELTA_X or abs(self.y - portal["y"]) > self.PORTAL_NEAR_MAX_DELTA_Y:
+                self._send_system_chat(f"请先靠近{config['name']}的入口。")
+                return True
+            initialize = not portal["entered"]
+            self._enter_copy_instance(copy_id, int(portal["instance_id"]), 1, initialize_instance=initialize)
+            if self.active_copy_id == copy_id:
+                portal["entered"] = True
+            return True
+
+    def _movie_drop_rows(self, monster: MonsterState, definition: MonsterDefinition, dungeon: dict) -> tuple[dict[str, Any], ...]:
+        """The dungeon's own material on top of the packs and equipment the hidden-map tables give: a little from every monster, a pile from each Boss."""
+        def item(item_id: int, low: int, high: int, prob: int) -> dict[str, Any]:
+            return {"kind": "item", "itemId": item_id, "count": self.random.randint(low, high), "prob10000": prob, "bind": False}
+
+        theme = dungeon.get("themeItems", {})
+        rows = [item(*row) for row in theme.get("boss" if definition.boss else "mob", ())]
+        if definition.boss:
+            rows.extend(self._boss_skill_book_rows())
+        return tuple(rows)
+
+    def _spawn_movie_drops(self, monster: MonsterState, drop_batch_positions: list) -> None:
+        dungeon = MOVIE_DUNGEONS.get(self.active_copy_id)
+        if dungeon is None:
+            return
+        definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        self._spawn_monster_drop_overrides(monster, self._movie_drop_rows(monster, definition, dungeon), drop_batch_positions)
+
+    def _record_movie_kill(self, killed_monster: MonsterState | None) -> None:
+        """The last Boss ends the run, as in the snow dungeon; before that, he may raise the hidden Boss, whose fall ends it instead."""
+        dungeon = MOVIE_DUNGEONS.get(self.active_copy_id)
+        if dungeon is None or killed_monster is None or self.active_copy_finished:
+            return
+        if (killed_monster.template_id == dungeon.get("finalBossId") and dungeon.get("hiddenBossId")
+                and self.random.randrange(10_000) < int(dungeon.get("hiddenChancePer10k", 0))):
+            hidden = self._spawn_copy_monster(MOVIE_HIDDEN_BOSS_OBJECT_ID, int(dungeon["hiddenBossId"]), killed_monster.x, killed_monster.y, killed_monster.foothold)
+            if hidden is not None:
+                for member in self._active_copy_members():
+                    member._send_system_chat("地面震动，隐藏的首领现身了！")
+                return
+        if killed_monster.template_id not in (dungeon.get("finalBossId"), dungeon.get("hiddenBossId")):
+            return
+        exit_seconds = int(dungeon.get("exitSeconds", SNOW_MOVIE_EXIT_SECONDS))
+        for member in self._active_copy_members():
+            member.active_copy_finished = True
+            member.active_copy_exit_at = time.monotonic() + exit_seconds
+            member._send_system_chat(f"{dungeon['name']}通关！{exit_seconds}秒后离开，请拾取战利品。")
+
     def _snow_movie_multiplier(self) -> int:
         return SNOW_MOVIE_RATE_MULTIPLIER if self.active_copy_id == SNOW_MOVIE_COPY_ID else 1
 
@@ -48821,7 +48946,9 @@ class FakeFlashSession:
             self._spawn_hidden_boss_equipment(monster, drop_level, drop_batch_positions)
         self._try_open_mice_boss_portal(monster)
         self._try_open_snow_movie_portal(monster)
+        self._try_open_movie_portal(monster)
         self._spawn_snow_movie_drops(monster, drop_batch_positions)
+        self._spawn_movie_drops(monster, drop_batch_positions)
         self._spawn_akatsuki_talisman(monster, drop_batch_positions)
         if scheduled_monster_event is not None:
             phase_rows = self._scheduled_phase_reward_rows(monster_event, monster.template_id)

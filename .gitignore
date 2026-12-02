@@ -19,3 +19,6 @@ local-server.pid
 assets/exported/
 assets/cache/
 assets/asset_pipeline.local.json
+
+# staged copies of the movie art (rebuilt from movie_expansion/cache by tools/content_patches/add_movie_expansion.py)
+movie_expansion/*/art/

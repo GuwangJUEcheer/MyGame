@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 92,
-  "updatedAt": "2026-12-02T11:07:01.871548+00:00",
+  "revision": 93,
+  "updatedAt": "2026-12-02T13:26:49.384159+00:00",
   "overrides": {
     "maps": {
       "100000000": {
@@ -4687,6 +4687,14 @@
             "2100211": "original",
             "2100212": "original",
             "2100213": "original",
+            "2100230": "high",
+            "2100232": "late",
+            "2100234": "high",
+            "2100236": "high",
+            "2100238": "high",
+            "2100240": "high",
+            "2100241": "high",
+            "2100243": "high",
             "2200003": "original",
             "2200006": "original",
             "2200007": "original",
@@ -4927,6 +4935,125 @@
               "bPool": "b_late",
               "aPool": "a_80",
               "sPool": "s_hidden"
+            },
+            "30002": {
+              "tier": "优秀",
+              "bPerMillion": 5000,
+              "aPerMillion": 1000,
+              "sPerMillion": 100,
+              "bPool": "b_late",
+              "aPool": "a_80",
+              "sPool": "s_hidden",
+              "bossEquipment": {
+                "orangePercent": 30,
+                "orangeStars": 5,
+                "purpleStars": [
+                  9,
+                  10
+                ]
+              }
+            },
+            "30003": {
+              "tier": "优秀",
+              "bPerMillion": 5000,
+              "aPerMillion": 1000,
+              "sPerMillion": 100,
+              "bPool": "b_late",
+              "aPool": "a_80",
+              "sPool": "s_hidden",
+              "bossEquipment": {
+                "orangePercent": 30,
+                "orangeStars": 5,
+                "purpleStars": [
+                  9,
+                  10
+                ]
+              }
+            },
+            "30004": {
+              "tier": "稀有",
+              "bPerMillion": 8000,
+              "aPerMillion": 3000,
+              "sPerMillion": 300,
+              "bPool": "b_late",
+              "aPool": "a_120",
+              "sPool": "s_boss",
+              "bossEquipment": {
+                "orangePercent": 30,
+                "orangeStars": 5,
+                "purpleStars": [
+                  9,
+                  10
+                ]
+              }
+            },
+            "30005": {
+              "tier": "稀有",
+              "bPerMillion": 8000,
+              "aPerMillion": 3000,
+              "sPerMillion": 300,
+              "bPool": "b_late",
+              "aPool": "a_120",
+              "sPool": "s_boss",
+              "bossEquipment": {
+                "orangePercent": 30,
+                "orangeStars": 5,
+                "purpleStars": [
+                  9,
+                  10
+                ]
+              }
+            },
+            "30006": {
+              "tier": "稀有",
+              "bPerMillion": 8000,
+              "aPerMillion": 3000,
+              "sPerMillion": 300,
+              "bPool": "b_late",
+              "aPool": "a_120",
+              "sPool": "s_boss",
+              "bossEquipment": {
+                "orangePercent": 30,
+                "orangeStars": 5,
+                "purpleStars": [
+                  9,
+                  10
+                ]
+              }
+            },
+            "30007": {
+              "tier": "极品",
+              "bPerMillion": 10000,
+              "aPerMillion": 5000,
+              "sPerMillion": 1000,
+              "bPool": "b_late",
+              "aPool": "a_160",
+              "sPool": "s_boss",
+              "bossEquipment": {
+                "orangePercent": 30,
+                "orangeStars": 5,
+                "purpleStars": [
+                  9,
+                  10
+                ]
+              }
+            },
+            "30008": {
+              "tier": "珍藏",
+              "bPerMillion": 15000,
+              "aPerMillion": 8000,
+              "sPerMillion": 2000,
+              "bPool": "b_late",
+              "aPool": "a_160",
+              "sPool": "s_boss",
+              "bossEquipment": {
+                "orangePercent": 30,
+                "orangeStars": 5,
+                "purpleStars": [
+                  9,
+                  10
+                ]
+              }
             }
           }
         },

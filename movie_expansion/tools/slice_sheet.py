@@ -17,16 +17,22 @@ BOSS_ACTIONS = ("stand", "move", "attack1", "attack2", "hit1", "die1")
 FOOT_ROWS = 0.08
 
 
+def background_colour(rgb: np.ndarray) -> np.ndarray:
+    """The flat green of a cell: the median of the greenest pixels along its border (a figure lying on the floor may touch the border, and its pixels are not green)."""
+    band = 6
+    edge = np.concatenate([rgb[:band].reshape(-1, 3), rgb[-band:].reshape(-1, 3), rgb[:, :band].reshape(-1, 3), rgb[:, -band:].reshape(-1, 3)])
+    greenness = edge[:, 1] - np.maximum(edge[:, 0], edge[:, 2])
+    return np.median(edge[np.argsort(greenness)[-max(1, len(edge) // 5):]], axis=0)
+
+
 def key_green(cell: Image.Image) -> Image.Image:
-    """Flat bright green to transparent, with soft edges and the green spill taken out of the figure's rim."""
-    rgb = np.asarray(cell.convert("RGB")).astype(np.int16)
-    red, green, blue = rgb[..., 0], rgb[..., 1], rgb[..., 2]
-    greenness = green - np.maximum(red, blue)                      # large on the background, near zero or negative on the figure
-    alpha = np.clip((90 - greenness) * 255 / 60, 0, 255)            # fully background above 90, fully figure below 30
-    spill = np.clip(greenness, 0, None)
-    rgb[..., 1] = np.clip(green - spill * (alpha > 0) * 0.8, 0, 255)
-    out = np.dstack([rgb.astype(np.uint8), alpha.astype(np.uint8)])
-    return Image.fromarray(out, "RGBA")
+    """The cell's own flat green to transparent, with soft edges, and the green spill taken out of the figure's rim."""
+    rgb = np.asarray(cell.convert("RGB")).astype(np.float32)
+    distance = np.linalg.norm(rgb - background_colour(rgb), axis=2)
+    alpha = np.clip((distance - 45) * 255 / 50, 0, 255)               # fully background under 45, fully figure over 95
+    spill = np.clip(rgb[..., 1] - np.maximum(rgb[..., 0], rgb[..., 2]), 0, None)
+    rgb[..., 1] = np.clip(rgb[..., 1] - spill * 0.8, 0, 255)
+    return Image.fromarray(np.dstack([rgb.astype(np.uint8), alpha.astype(np.uint8)]), "RGBA")
 
 
 def largest_blob(image: Image.Image) -> Image.Image:
@@ -39,7 +45,7 @@ def largest_blob(image: Image.Image) -> Image.Image:
     return Image.fromarray(result, "RGBA")
 
 
-def slice_sheet(sheet: Path, columns: int = 7, rows: int = 5, height: int = 118, actions: tuple[str, ...] = ACTIONS) -> dict[str, list[Image.Image]]:
+def slice_sheet(sheet: Path, columns: int = 7, rows: int = 5, height: int = 118, actions: tuple[str, ...] = ACTIONS, flip: bool = True) -> dict[str, list[Image.Image]]:
     image = Image.open(sheet).convert("RGB")
     cell_w, cell_h = image.width / columns, image.height / rows
     figures: list[list[Image.Image]] = []
@@ -59,6 +65,8 @@ def slice_sheet(sheet: Path, columns: int = 7, rows: int = 5, height: int = 118,
             if box is None:
                 continue
             cut = figure.crop(box)
+            if flip:                                  # the sheets are painted facing right; the game's own monsters face left
+                cut = cut.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
             cut = cut.resize((max(1, round(cut.width * scale)), max(1, round(cut.height * scale))), Image.Resampling.LANCZOS)
             scaled.append(cut)
         frames[name] = scaled
@@ -106,7 +114,7 @@ def foot_x(figure: Image.Image) -> int:
     return int(columns.mean()) if len(columns) else figure.width // 2
 
 
-def poses_of_sheet(sheet: Path, columns: int, rows: int, height: int, actions: tuple[str, ...]) -> dict[str, tuple[Image.Image, tuple[int, int]]]:
+def poses_of_sheet(sheet: Path, columns: int, rows: int, height: int, actions: tuple[str, ...], flip: bool = True) -> dict[str, tuple[Image.Image, tuple[int, int]]]:
     """pose name '<action>_<n>' -> (the figure cut tight, its foot point (x, y)); the feet are on the bottom edge of every picture."""
     return {f"{name}_{index}": (figure, (foot_x(figure), figure.height))
-            for name, line in slice_sheet(sheet, columns, rows, height, actions).items() for index, figure in enumerate(line)}
+            for name, line in slice_sheet(sheet, columns, rows, height, actions, flip).items() for index, figure in enumerate(line)}
