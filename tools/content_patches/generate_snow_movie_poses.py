@@ -40,11 +40,55 @@ SECOND_SPECIAL = {
 }
 
 
+# every dungeon boss hunts the players, so each has a four-picture run cycle, a leap, a two-step combo and a pose for each of his jutsu (cast, cast_b, cast_c, cast_d)
+RUN = {
+    'run_a': 'sprinting after a target, body low and leaning far forward, left foot just touching the ground, right leg kicked back, arms trailing behind, fierce face',
+    'run_b': 'sprinting after a target, body low and leaning far forward, both feet off the ground in mid-stride, arms swinging, fierce face',
+    'run_c': 'sprinting after a target, body low and leaning far forward, right foot just touching the ground, left leg kicked back, arms trailing behind, fierce face',
+    'run_d': 'sprinting after a target, body low and leaning far forward, legs crossing under the body, one arm reaching ahead, fierce face',
+}
+EXTRA_POSES = {
+    'boss_nadare_roga': {
+        **RUN,
+        'leap': 'leaping through the air toward a target, body stretched, both claw hands thrust ahead, legs trailing behind, mouth open shouting',
+        'slash_a': 'the first slash of a claw combo: right claw hand swung across from the left to the right, body twisting, three bright slash streaks in the air',
+        'slash_b': 'the second slash of a claw combo: left claw hand swung up from below, body turning the other way, three bright slash streaks in the air',
+        'cast_c': 'releasing the avalanche: both arms swept down and forward, a huge wave of white snow surging out in front of him in the shape of wolf heads, snow dust flying',
+        'cast_d': 'calling the ice whale: one arm pointing straight up, a large translucent ice-blue shape of a whale with one long horn forming above his hand, cold mist around him',
+    },
+    'boss_fubuki': {
+        **RUN,
+        'leap': 'leaping through the air toward a target, wings spread, both steel fans held out ahead, legs trailing behind, mouth open shouting',
+        'slash_a': 'the first strike of a fan combo: right fan swung across from the left to the right, body twisting, a bright crescent streak in the air',
+        'slash_b': 'the second strike of a fan combo: left fan swung up from below, body turning the other way, a bright crescent streak in the air',
+        'cast_c': 'throwing crescent blades of wind: both fans swept forward at once, two big white crescent waves flying out from them, feathers flying',
+        'cast_d': 'whirling like a tornado: spinning on one foot with both fans spread wide, a tall spiral of snow and wind around her',
+    },
+    'boss_mizore': {
+        **RUN,
+        'leap': 'leaping through the air toward a target, the iron hammer raised over his head with both hands, legs tucked, mouth open shouting',
+        'slash_a': 'the first swing of a hammer combo: the iron hammer swung sideways in a wide arc, body twisting, a bright arc streak in the air',
+        'slash_b': 'the second swing of a hammer combo: the iron hammer swung back the other way, body turning, a bright arc streak in the air',
+        'cast_c': 'raising a wall of earth: the hammer slammed into the ground, a thick wall of frozen earth and rock bursting up in front of him',
+        'cast_d': 'splitting the ground: the hammer driven deep into the ground, a long glowing crack racing forward from it, rocks flying up',
+    },
+    'boss_doto': {
+        **RUN,
+        'leap': 'leaping through the air toward a target, cape billowing, the sword thrust ahead, legs trailing behind, mouth open shouting',
+        'slash_a': 'the first slash of a sword combo: the sword swung across from the left to the right, cape flaring, a bright blue slash streak in the air',
+        'slash_b': 'the second slash of a sword combo: the sword swung up from below, body turning, a bright blue slash streak in the air',
+        'cast_c': 'summoning the two black dragons: both arms raised, two huge dragons of dark snow and ice rising from the ground on either side of him',
+        'cast_d': 'unleashing a freezing gale: both arms thrown forward, a huge cone of howling white wind and ice shards bursting out in front of him',
+    },
+}
+
+
 def poses_of(figure: str) -> dict[str, str]:
     poses = {name: text for name, text in POSES.items() if text}
     poses['cast'] = SPECIAL[figure]
     if figure in BOSSES:
         poses['cast_b'] = SECOND_SPECIAL[figure]
+    poses.update(EXTRA_POSES.get(figure, {}))
     return poses
 
 

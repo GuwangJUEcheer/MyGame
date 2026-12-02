@@ -27,13 +27,25 @@ GREEN_DISTANCE = 70              # colour distance from the screen's own green t
 MARKER = (255, 0, 255)
 
 
+def screen_colour(picture: Image.Image) -> np.ndarray:
+    """The flat green of the picture: the median of the greenest points along its border."""
+    width, height = picture.size
+    points = [(x, y) for x in range(0, width, 8) for y in (0, height - 1)] + [(x, y) for y in range(0, height, 8) for x in (0, width - 1)]
+    colours = np.array([picture.getpixel(point) for point in points], dtype=np.float32)
+    greenness = colours[:, 1] - np.maximum(colours[:, 0], colours[:, 2])
+    return np.median(colours[np.argsort(greenness)[-max(1, len(points) // 10):]], axis=0)
+
+
 def background_mask(picture: Image.Image) -> np.ndarray:
-    """Pixels that look like the screen and are connected to the border: a flood fill from every border point that is screen-coloured."""
+    """Pixels that look like the green screen and are connected to the border: a flood fill from the border points that are screen-coloured
+    (a picture's scenery may touch the border too, and a fill that starts inside it would eat it)."""
     flooded = picture.copy()
     width, height = picture.size
+    green = screen_colour(picture)
     seeds = [(x, y) for x in range(0, width, 40) for y in (0, height - 1)] + [(x, y) for y in range(0, height, 40) for x in (0, width - 1)]
     for seed in seeds:
-        if flooded.getpixel(seed) != MARKER:
+        near_green = np.linalg.norm(np.array(flooded.getpixel(seed), dtype=np.float32) - green) < GREEN_DISTANCE
+        if near_green and flooded.getpixel(seed) != MARKER:
             ImageDraw.floodfill(flooded, seed, MARKER, thresh=GREEN_DISTANCE)
     return np.all(np.asarray(flooded) == MARKER, axis=2)
 
