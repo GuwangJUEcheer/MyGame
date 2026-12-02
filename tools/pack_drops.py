@@ -10,8 +10,11 @@ Config shape (all chances are per million kills for monsters and per ten thousan
       "normal": [{"minLevel": 40, "maxLevel": 59, "bPerMillion": 1000, "aPerMillion": 100, "bPool": "b_mid", "aPool": "a_mid"}, ...],
       "elite": {"multiplier": 4, "sMinLevel": 120, "sPerMillion": 200, "sPool": "s_mid"},
       "boss": {"late": {"aPer10000": 1500, "sPer10000": 300, "ssPer10000": 10, "aPool": ..., "sPool": ..., "ssPool": ...}, ...},
-      "bossClassByTemplate": {"2100003": "late", ...}
+      "bossClassByTemplate": {"2100003": "late", ...},
+      "hidden": {"30001": {"tier": "稀有", "bPerMillion": 8000, "aPerMillion": 3000, "sPerMillion": 300, "bPool": ..., "aPool": ..., "sPool": ...}, ...}
     }
+
+A hidden map (copy id) drops by its own table: one pack per kill, S first, then A, then B, so a map's quality shows in how often the better packs come.
 """
 from __future__ import annotations
 
@@ -78,3 +81,24 @@ class PackDropRules:
             if roll < threshold:
                 return rng.choice(pool)
         return None
+
+    def hidden_pack(self, copy_id: int, rng: random.Random, *, rate_multiplier: float = 1.0) -> int | None:
+        """The pack one kill inside a hidden map drops, if any (S, then A, then B as one exclusive draw)."""
+        hidden = self.config.get("hidden")
+        table = hidden.get(str(copy_id)) if isinstance(hidden, Mapping) else None
+        if not isinstance(table, Mapping):
+            return None
+        roll = rng.randrange(MILLION)
+        threshold = 0.0
+        for chance_key, pool_key in (("sPerMillion", "sPool"), ("aPerMillion", "aPool"), ("bPerMillion", "bPool")):
+            pool = self._pool(table.get(pool_key))
+            if not pool:
+                continue
+            threshold += max(0, table.get(chance_key, 0)) * rate_multiplier
+            if roll < threshold:
+                return rng.choice(pool)
+        return None
+
+    def is_hidden_map(self, copy_id: int | None) -> bool:
+        hidden = self.config.get("hidden")
+        return copy_id is not None and isinstance(hidden, Mapping) and str(copy_id) in hidden

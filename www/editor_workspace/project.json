@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "revision": 85,
-  "updatedAt": "2026-12-02T10:37:35.532794+00:00",
+  "revision": 88,
+  "updatedAt": "2026-12-02T10:45:42.361945+00:00",
   "overrides": {
     "maps": {
       "100000000": {
@@ -1030,6 +1030,22 @@
               "prob10000": 3000,
               "bind": false,
               "source": "designed-AS-scroll-v2"
+            },
+            {
+              "itemId": 11010077,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 4000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 16000016,
+              "minCount": 15,
+              "maxCount": 30,
+              "prob10000": 9000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
             }
           ],
           "2100023": [
@@ -1039,6 +1055,14 @@
               "prob10000": 3000,
               "bind": false,
               "source": "designed-AS-scroll-v2"
+            },
+            {
+              "itemId": 11010101,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 3000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
             }
           ],
           "5200017": [
@@ -1406,6 +1430,22 @@
               "prob10000": 3000,
               "bind": false,
               "source": "designed-tuzhiguo-v1"
+            },
+            {
+              "itemId": 15029001,
+              "minCount": 2,
+              "maxCount": 4,
+              "prob10000": 6000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 11010077,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 2500,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
             }
           ],
           "2100140": [
@@ -1506,6 +1546,210 @@
               "prob10000": 10000,
               "bind": false,
               "source": "designed-tail-soul-v1"
+            }
+          ],
+          "2100001": [
+            {
+              "itemId": 16000016,
+              "minCount": 3,
+              "maxCount": 6,
+              "prob10000": 6000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "2100002": [
+            {
+              "itemId": 16000016,
+              "minCount": 3,
+              "maxCount": 8,
+              "prob10000": 6000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "2100003": [
+            {
+              "itemId": 16000012,
+              "minCount": 1,
+              "maxCount": 2,
+              "prob10000": 5000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "2100004": [
+            {
+              "itemId": 15028002,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 800,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 16000016,
+              "minCount": 5,
+              "maxCount": 10,
+              "prob10000": 7000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "2100005": [
+            {
+              "itemId": 11010077,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 2000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 15029001,
+              "minCount": 1,
+              "maxCount": 2,
+              "prob10000": 3000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "2100006": [
+            {
+              "itemId": 11020004,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 2500,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 16000016,
+              "minCount": 8,
+              "maxCount": 15,
+              "prob10000": 7000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "2100007": [
+            {
+              "itemId": 16000012,
+              "minCount": 5,
+              "maxCount": 10,
+              "prob10000": 8000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 15010004,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 3000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 16000037,
+              "minCount": 10,
+              "maxCount": 20,
+              "prob10000": 6000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "2100008": [
+            {
+              "itemId": 16000037,
+              "minCount": 20,
+              "maxCount": 40,
+              "prob10000": 9000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 15025004,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 3000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "2100009": [
+            {
+              "itemId": 11010100,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 2500,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 16000062,
+              "minCount": 3,
+              "maxCount": 6,
+              "prob10000": 8000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "5200009": [
+            {
+              "itemId": 11010100,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 1500,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 16000062,
+              "minCount": 2,
+              "maxCount": 4,
+              "prob10000": 6000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "5200046": [
+            {
+              "itemId": 11010100,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 2500,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 16000062,
+              "minCount": 3,
+              "maxCount": 6,
+              "prob10000": 8000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            }
+          ],
+          "2100070": [],
+          "2100084": [],
+          "2100075": [],
+          "2100072": [],
+          "2100073": [
+            {
+              "itemId": 11010002,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 3000,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
+            },
+            {
+              "itemId": 11010007,
+              "minCount": 1,
+              "maxCount": 1,
+              "prob10000": 800,
+              "bind": false,
+              "source": "designed-boss-theme-v1"
             }
           ]
         },
@@ -4224,6 +4468,9 @@
               11020010,
               11010091
             ],
+            "s_hidden": [
+              11000382
+            ],
             "s_boss": [
               11000382,
               11000427,
@@ -4508,6 +4755,107 @@
             "5400072": "late",
             "5400076": "late",
             "6000000": "original"
+          },
+          "hidden": {
+            "10001": {
+              "tier": "普通",
+              "bPerMillion": 3000,
+              "aPerMillion": 500,
+              "sPerMillion": 0,
+              "bPool": "b_mid",
+              "aPool": "a_40",
+              "sPool": ""
+            },
+            "10002": {
+              "tier": "普通",
+              "bPerMillion": 3000,
+              "aPerMillion": 500,
+              "sPerMillion": 0,
+              "bPool": "b_mid",
+              "aPool": "a_40",
+              "sPool": ""
+            },
+            "10003": {
+              "tier": "普通",
+              "bPerMillion": 3000,
+              "aPerMillion": 500,
+              "sPerMillion": 0,
+              "bPool": "b_mid",
+              "aPool": "a_40",
+              "sPool": ""
+            },
+            "10004": {
+              "tier": "优秀",
+              "bPerMillion": 5000,
+              "aPerMillion": 1000,
+              "sPerMillion": 100,
+              "bPool": "b_late",
+              "aPool": "a_80",
+              "sPool": "s_hidden"
+            },
+            "10005": {
+              "tier": "优秀",
+              "bPerMillion": 5000,
+              "aPerMillion": 1000,
+              "sPerMillion": 100,
+              "bPool": "b_late",
+              "aPool": "a_80",
+              "sPool": "s_hidden"
+            },
+            "10006": {
+              "tier": "优秀",
+              "bPerMillion": 5000,
+              "aPerMillion": 1000,
+              "sPerMillion": 100,
+              "bPool": "b_late",
+              "aPool": "a_80",
+              "sPool": "s_hidden"
+            },
+            "10007": {
+              "tier": "稀有",
+              "bPerMillion": 8000,
+              "aPerMillion": 3000,
+              "sPerMillion": 300,
+              "bPool": "b_late",
+              "aPool": "a_120",
+              "sPool": "s_boss"
+            },
+            "10008": {
+              "tier": "稀有",
+              "bPerMillion": 8000,
+              "aPerMillion": 3000,
+              "sPerMillion": 300,
+              "bPool": "b_late",
+              "aPool": "a_120",
+              "sPool": "s_boss"
+            },
+            "10009": {
+              "tier": "稀有",
+              "bPerMillion": 8000,
+              "aPerMillion": 3000,
+              "sPerMillion": 300,
+              "bPool": "b_late",
+              "aPool": "a_120",
+              "sPool": "s_boss"
+            },
+            "30001": {
+              "tier": "稀有",
+              "bPerMillion": 8000,
+              "aPerMillion": 3000,
+              "sPerMillion": 300,
+              "bPool": "b_late",
+              "aPool": "a_120",
+              "sPool": "s_boss"
+            },
+            "20001": {
+              "tier": "优秀",
+              "bPerMillion": 5000,
+              "aPerMillion": 1000,
+              "sPerMillion": 100,
+              "bPool": "b_late",
+              "aPool": "a_80",
+              "sPool": "s_hidden"
+            }
           }
         }
       },

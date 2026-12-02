@@ -2,7 +2,7 @@
 
 Opening the mode (1,000,000 查克拉精华) gives exactly what 万花筒写轮眼-须佐之男二阶段 gives (HP 1,000,000, attack
 420,000, defence 210,000 ...). After that the player can 精进 it for ever: every 100,000 查克拉精华 put in adds 100
-attack, 100 defence, 100 evasion and 1 critical, and there is no top.
+attack, 100 defence, 100 evasion and 1 critical for the first 1,000 of them, and less and less after that (no top).
 
   layer      1 once opened, then one more for every ten 精进 (a million essence). It names the mode, sets how much
              自然能量 can be held (100 + 10 per layer) and how hard a 仙术 hits (1.5 + 0.15 per layer).
@@ -30,6 +30,8 @@ OPEN_COST = 1_000_000
 REFINE_COST = 100_000
 REFINES_PER_LAYER = 10
 REFINE_GAIN = {"atk": 100, "def": 100, "avd": 100, "bsk": 1}    # per 精进
+FREE_REFINES = 1_000                     # the first 精进 each give the full gain; after them every one gives less and less (there is still no top)
+TAIL_REFINES, TAIL_EXPONENT = 1_000, 0.65
 ATTRIBUTE_CEILING = 1_000_000_000        # one attribute's bonus never goes past this (the wire format is a 32-bit integer)
 
 # --- what the mode does to the player's own stats and to the seals ---------------------------------------------
@@ -75,12 +77,21 @@ def energy_cap(level: int) -> int:
     return ENERGY_BASE_CAP + ENERGY_CAP_PER_LEVEL * max(0, level)
 
 
+def effective_refines(refines: int) -> float:
+    """How many full-strength 精进 the given number is worth: all of the first FREE_REFINES, then a power-law tail, so each further one adds less."""
+    if refines <= FREE_REFINES:
+        return float(max(0, refines))
+    extra = refines - FREE_REFINES
+    return FREE_REFINES + TAIL_REFINES / TAIL_EXPONENT * ((1 + extra / TAIL_REFINES) ** TAIL_EXPONENT - 1)
+
+
 def attributes(benchmark: dict[str, int], refines: int) -> dict[str, int]:
-    """The mode's bonus: the benchmark plus the 精进 gains, each held under the ceiling."""
+    """The mode's bonus: the benchmark plus the 精进 gains (worth less and less past FREE_REFINES), each held under the ceiling."""
     result = dict(benchmark)
+    worth = effective_refines(refines)
     for name, gain in REFINE_GAIN.items():
         if refines > 0:
-            result[name] = result.get(name, 0) + gain * refines
+            result[name] = result.get(name, 0) + round(gain * worth)
     return {name: min(ATTRIBUTE_CEILING, value) for name, value in result.items()}
 
 

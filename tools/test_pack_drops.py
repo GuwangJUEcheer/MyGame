@@ -92,6 +92,55 @@ class BossPackTests(unittest.TestCase):
         self.assertIsNone(PackDropRules(rules_config()).boss_pack(78, random.Random(1)))
 
 
+class HiddenMapTests(unittest.TestCase):
+    TABLE = {"tier": "稀有", "bPerMillion": 500_000, "aPerMillion": 300_000, "sPerMillion": 100_000, "bPool": "b_low", "aPool": "a_pool", "sPool": "s_pool"}
+
+    def rules(self):
+        return PackDropRules(rules_config(hidden={"30001": self.TABLE}))
+
+    def test_a_hidden_map_draw_is_exclusive_and_the_better_pack_comes_first(self):
+        rng, rules = random.Random(3), self.rules()
+        draws = [rules.hidden_pack(30001, rng) for _ in range(100_000)]
+        shares = {pool: round(draws.count(pool) / len(draws), 2) for pool in (4, 3, 1, None)}
+        self.assertEqual(shares, {4: 0.10, 3: 0.30, 1: 0.50, None: 0.10})
+
+    def test_a_map_without_a_table_drops_nothing_and_is_not_hidden(self):
+        rules = self.rules()
+        self.assertEqual((rules.hidden_pack(30002, random.Random(1)), rules.is_hidden_map(30002), rules.is_hidden_map(None)), (None, False, False))
+
+    def test_a_kill_inside_the_hidden_map_pays_a_pack_even_though_it_is_an_instance(self):
+        session = rewards.session(1)
+        session.active_copy_id = 30001
+        table = dict(self.TABLE, bPerMillion=1_000_000, aPerMillion=0, sPerMillion=0)
+        config = dict(game.GAME_DATA_CATALOG._balance_monster_drops(), packDrops=rules_config(hidden={"30001": table}))
+        with patch.object(game.GAME_DATA_CATALOG, "_balance_monster_drops", return_value=config):
+            self.assertIn(1, {drop.item_id for drop in rewards.kill(session, ORDINARY_MONSTER)})
+
+    def test_the_live_hidden_maps_get_better_with_their_tier(self):
+        hidden = live_rules()["packDrops"]["hidden"]
+        chance = {tier: sum(h["bPerMillion"] + h["aPerMillion"] + h["sPerMillion"] for h in hidden.values() if h["tier"] == tier) for tier in ("普通", "优秀", "稀有")}
+        count = {tier: sum(h["tier"] == tier for h in hidden.values()) for tier in chance}
+        average = {tier: chance[tier] / count[tier] for tier in chance}
+        self.assertTrue(average["普通"] < average["优秀"] < average["稀有"])
+
+
+class BossThemeTests(unittest.TestCase):
+    def rows(self, template_id):
+        return [row for row in live_rules()["specialDrops"][str(template_id)] if row.get("source") == "designed-boss-theme-v1"]
+
+    def test_each_boss_pays_the_material_it_is_known_for(self):
+        expected = {2_100_008: 16_000_037, 2_100_009: 16_000_062, 2_100_073: 11_010_002, 2_100_023: 11_010_101, 2_100_022: 11_010_077}
+        for template_id, item_id in expected.items():
+            self.assertIn(item_id, [row["itemId"] for row in self.rows(template_id)], template_id)
+
+    def test_every_theme_row_names_a_real_item_and_a_sane_chance(self):
+        for template_id, table in live_rules()["specialDrops"].items():
+            for row in table:
+                if row.get("source") == "designed-boss-theme-v1":
+                    self.assertIsNotNone(game.GAME_DATA_CATALOG.get_item_definition(row["itemId"]), row)
+                    self.assertTrue(0 < row["prob10000"] <= 10_000 and 1 <= row["minCount"] <= row["maxCount"], row)
+
+
 class LiveConfigurationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

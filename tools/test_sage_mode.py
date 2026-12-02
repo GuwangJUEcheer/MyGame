@@ -25,12 +25,17 @@ class SageRulesTests(unittest.TestCase):
     def test_opening_the_mode_gives_exactly_the_benchmark(self):
         self.assertEqual(sage_mode.attributes(BENCHMARK, 0), BENCHMARK)
 
-    def test_every_refine_adds_100_attack_defence_evasion_and_1_critical_and_there_is_no_top(self):
-        for refines in (1, 10, 1_000, 100_000):
+    def test_each_of_the_first_thousand_refines_adds_100_attack_defence_evasion_and_1_critical(self):
+        for refines in (1, 10, 1_000):
             bonus = sage_mode.attributes(BENCHMARK, refines)
             self.assertEqual([bonus[k] - BENCHMARK.get(k, 0) for k in ('atk', 'def', 'avd', 'bsk')],
                              [100 * refines, 100 * refines, 100 * refines, refines], refines)
             self.assertEqual(bonus['maxhp'], BENCHMARK['maxhp'])
+
+    def test_past_the_free_refines_each_one_adds_less_but_the_bonus_never_stops_growing(self):
+        attack = [sage_mode.attributes(BENCHMARK, refines)['atk'] for refines in (1_000, 2_000, 11_000, 101_000)]
+        steps = [(b - a) / n for a, b, n in zip(attack, attack[1:], (1_000, 9_000, 90_000))]
+        self.assertEqual((attack == sorted(set(attack)), steps == sorted(steps, reverse=True), steps[0] < 100), (True, True, True))
 
     def test_only_the_wire_ceiling_stops_the_numbers(self):
         huge = sage_mode.attributes(BENCHMARK, 10 ** 12)
@@ -210,7 +215,7 @@ class SageSessionTests(unittest.TestCase):
     def test_the_refines_raise_the_bonus_without_end(self):
         for refines in (10, 1_000, 100_000):
             self.reach(1, refines=refines, active=True)
-            self.assertEqual(self.session._sage_attributes()['atk'], BENCHMARK['atk'] + 100 * refines, refines)
+            self.assertEqual(self.session._sage_attributes()['atk'], sage_mode.attributes(BENCHMARK, refines)['atk'], refines)
 
     def test_the_mode_burns_one_energy_every_six_seconds_and_ends_at_zero(self):
         self.reach(1, energy=sage_mode.ENTER_MINIMUM)

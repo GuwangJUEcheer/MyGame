@@ -42,6 +42,7 @@ POOLS = {
     "a_80": (11020003, 11000164, 11000165, 11010046, 11010014, 11010002),
     "a_120": (11010014, 11010002, 11010007, 11010100, 11010102, 11010046, 11020010),
     "a_160": (11010014, 11010002, 11010007, 11010100, 11010102, 11010046, 11020010, 11010091),
+    "s_hidden": (11000382,),
     "s_boss": (11000382, 11000427, 11000423, 11000184, 11010091, 11020011),
 }
 BAND_POOLS = (("b_early", ""), ("b_early", "a_40"), ("b_mid", "a_40"), ("b_mid", "a_80"), ("b_mid", "a_80"), ("b_late", "a_120"), ("b_late", "a_120"), ("b_late", "a_160"),
@@ -62,6 +63,16 @@ TAIL_SOUL_BOSSES = {
 }
 NINE_TAILS_BOSS, NINE_TAILS_SOUL, NINE_TAILS_SOUL_RANGE = 2_100_145, 16_000_178, (80, 120)
 TAIL_SOUL_RANGE = (30, 50)
+
+
+# Hidden maps: the brief's per-kill chances divided by ten (it asked for that before any further calibration), by the map's quality tier.
+HIDDEN_TIERS = {
+    "普通": {"bPerMillion": 3000, "aPerMillion": 500, "sPerMillion": 0, "bPool": "b_mid", "aPool": "a_40", "sPool": ""},
+    "优秀": {"bPerMillion": 5000, "aPerMillion": 1000, "sPerMillion": 100, "bPool": "b_late", "aPool": "a_80", "sPool": "s_hidden"},
+    "稀有": {"bPerMillion": 8000, "aPerMillion": 3000, "sPerMillion": 300, "bPool": "b_late", "aPool": "a_120", "sPool": "s_boss"},
+}
+HIDDEN_MAP_TIERS = {**{10_000 + n: "普通" for n in (1, 2, 3)}, **{10_000 + n: "优秀" for n in (4, 5, 6)}, **{10_000 + n: "稀有" for n in (7, 8, 9)},
+                    30_001: "稀有", game.MICE_BOSS_COPY_ID: "优秀"}      # 洞窟寻宝 x9, 雪姬忍法帖, 大蛇丸秘密基地
 
 
 def pack_value(pack_id: int, anchor: float) -> float:
@@ -129,6 +140,7 @@ def build_pack_drops(bands: list[dict], boss: dict[str, dict]) -> dict:
         "elite": {"multiplier": ELITE_MULTIPLIER, "sMinLevel": ELITE_S_MIN_LEVEL, "sPerMillion": ELITE_S_PER_MILLION, "sPool": "s_boss"},
         "boss": {name: {k: v for k, v in row.items() if not k.startswith("_")} for name, row in boss.items()},
         "bossClassByTemplate": {str(t): c for t, c in sorted(by_template.items())},
+        "hidden": {str(copy_id): {"tier": tier, **HIDDEN_TIERS[tier]} for copy_id, tier in HIDDEN_MAP_TIERS.items()},
     }
 
 

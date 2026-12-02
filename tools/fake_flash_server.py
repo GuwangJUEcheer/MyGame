@@ -49237,6 +49237,8 @@ class FakeFlashSession:
             return None
         drop_config = GAME_DATA_CATALOG._balance_monster_drops()
         rules = PackDropRules(drop_config.get("packDrops"))
+        if rules.is_hidden_map(self.active_copy_id):
+            return rules.hidden_pack(self.active_copy_id, self.random, rate_multiplier=self._monster_drop_rate_multiplier(drop_config))
         if boss_reward_source:
             return rules.boss_pack(monster.template_id, self.random)
         if definition.boss or not open_world:
