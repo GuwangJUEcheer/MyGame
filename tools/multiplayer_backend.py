@@ -16,6 +16,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from save_persistence import replace_with_retries
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MULTIPLAYER_ROOT = Path(
@@ -242,7 +244,7 @@ class AccountService:
                 json.dumps(self.data, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
-            temporary.replace(self.path)
+            replace_with_retries(temporary, self.path)
         finally:
             temporary.unlink(missing_ok=True)
 

@@ -163,8 +163,8 @@ class DurabilityTests(SaveWriterCase):
         service = self.new_service(interval_seconds=60)
         character = Character(self.folder, service, "env.json")
         character.change_to(11)
-        with patch.dict("os.environ", {save_persistence.FLUSH_REQUEST_ENV: str(request)}):
-            request.write_text("flush")
+        with patch.dict("os.environ", {save_persistence.FLUSH_REQUEST_ENV: str(request)}), patch.object(save_persistence.SAVE_SERVICE, "_request_file", return_value=None):
+            request.write_text("flush")                # the process-wide writer reads the same variable and must not take the request
             self.assertTrue(self.wait_until(lambda: not request.exists() and character.file.path.exists()))
         self.assertEqual(character.on_disk(), 11)
 

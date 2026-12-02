@@ -27,6 +27,18 @@ POLL_SECONDS = 1.0                             # how often an idle writer looks 
 FLUSH_REQUEST_ENV = "PICTO_FLUSH_REQUEST_FILE"
 
 
+def replace_with_retries(temporary: Path, target: Path) -> None:
+    """Atomic replace; on Windows it is refused for a moment while a scanner or reader has the target open, so it is tried a few times."""
+    for attempt in range(REPLACE_ATTEMPTS):
+        try:
+            temporary.replace(target)
+            return
+        except PermissionError:
+            if attempt == REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(0.02 * (attempt + 1))
+
+
 def _path_key(path: Path) -> str:
     return os.path.normcase(str(path.resolve()))
 
@@ -43,6 +55,7 @@ class SaveFile:
         self._written_version = 0
         self._due_at = 0.0                          # monotonic time of the next write; 0 when nothing is pending
         self._failures_in_a_row = 0
+        self.persistent = True                      # False for a character that exists in memory only
         self._write_lock = self._service.write_lock_for(path)
         self._service.remove_stale_temp_files(path.parent)
         self._service.ensure_started()
@@ -51,6 +64,8 @@ class SaveFile:
 
     def mark_changed(self) -> None:
         """The state changed; it is written within the merge interval. Cheap enough for every hit and every pickup."""
+        if not self.persistent:
+            return
         with self._guard:
             self._changed_version += 1
             if self._due_at:
@@ -78,6 +93,8 @@ class SaveFile:
 
     def write_if_changed(self) -> None:
         """One write of the newest state if anything changed since the last one; on failure the change stays pending and is retried."""
+        if not self.persistent:
+            return
         with self._write_lock:
             with self._guard:
                 version = self._changed_version
@@ -113,19 +130,9 @@ class SaveFile:
                 handle.write(text)
                 handle.flush()
                 os.fsync(handle.fileno())
-            self._replace_with_retries(temporary)
+            replace_with_retries(temporary, self.path)
         finally:
             temporary.unlink(missing_ok=True)
-
-    def _replace_with_retries(self, temporary: Path) -> None:
-        for attempt in range(REPLACE_ATTEMPTS):
-            try:
-                temporary.replace(self.path)
-                return
-            except PermissionError:
-                if attempt == REPLACE_ATTEMPTS - 1:
-                    raise
-                time.sleep(0.02 * (attempt + 1))
 
 
 class SaveService:

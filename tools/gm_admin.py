@@ -3221,7 +3221,7 @@ def create_simulated_players(payload: dict[str, Any]) -> tuple[list[dict[str, An
 
     source_character_id = int(payload.get("characterId", 0))
     behavior = str(payload.get("behavior") or "hunt").strip().lower()
-    if behavior not in {"hunt", "farm", "meditate", "quest", "travel", "muye_battle"}:
+    if behavior not in {"hunt", "farm", "meditate", "quest", "travel", "muye_battle", "auto"}:
         behavior = "hunt"
     quantity = max(1, int(payload.get("quantity", 1)))
     line = max(1, min(8, int(payload.get("line", 1))))

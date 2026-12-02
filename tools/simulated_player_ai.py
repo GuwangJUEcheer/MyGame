@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Server-owned live players used to make the local multiplayer world feel active."""
+"""Server-owned live players used to make the local multiplayer world feel active.
 
+They have no thread, pool or timer of their own: every real player's world tick calls `tick_simulated_players`, and each actor whose
+next decision time has come takes its turn (a small time budget per call, so a busy moment never delays the real player). Their
+characters are read from the existing saves and never written back.
+"""
 from __future__ import annotations
 
 import json
@@ -8,20 +12,27 @@ import math
 import random
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
 from muye_battle_bot import MuyeBattleBrain
+from simulated_player_behavior import Behavior, BehaviorPlanner, Facts
+from simulated_player_generator import generate_person
 
 
 VISIBLE_TICK_SECONDS = (0.18, 0.28)
 BACKGROUND_TICK_SECONDS = (9.0, 12.0)
-SAVE_SECONDS = 30.0
+ACTOR_BUDGET_SECONDS = 0.008          # the most one world tick spends on simulated players; the actors still due wait for the next tick
+START_SPREAD_SECONDS = 1.0            # the first decisions of the actors are spread over this time
 MEDITATION_REPLAY_SECONDS = 1.5
 MAX_TEST_PLAYERS = 16
+COMBAT_MEMORY_SECONDS = 5.0           # after its last blow a player counts as fighting for this long
+AUTO_BEHAVIOR = "auto"                # a player that chooses what to do itself (simulated_player_behavior.py) instead of doing one fixed thing
+# the routine (the old fixed behaviours) that carries out each thing an "auto" player may decide to do
+ROUTINE_OF = {Behavior.FARMING: "farm", Behavior.MEDITATING: "meditate", Behavior.IDLE: "idle", Behavior.EVENT: "muye_battle",
+              Behavior.HOSTILE: "farm"}      # answering a real player's hit is not carried out yet: the PK rules of the game have to be decided first
 
 
 class NullSocket:
@@ -87,6 +98,7 @@ class SimulatedPlayerActor:
         if not save_path.is_file():
             raise ValueError(f"simulated character save is missing: {save_path}")
         store = hub.character_store(save_path)
+        store.stop_persisting()
         self.session = server.FakeFlashSession(
             NullSocket(server.SERVER_PORT),
             ("127.0.0.1", 40_000 + profile.character_id % 20_000),
@@ -112,21 +124,26 @@ class SimulatedPlayerActor:
         self.next_attack_at = 0.0
         self.next_decision_at = 0.0
         self.next_map_change_at = time.monotonic() + self.random.uniform(50.0, 110.0)
-        self.next_save_at = time.monotonic() + self.random.uniform(5.0, SAVE_SECONDS)
         self.next_meditation_replay_at = 0.0
         self.meditation_target_x = self.session.x
         self.meditation_target_y = self.session.y
         self.route_index = 0
         self.last_broadcast_action = 1
-        # The manager runs all actors on one thread.  Use the real elapsed time
-        # between ticks so a busy tick never makes the next absolute position
-        # arrive before the velocity tween has finished on remote clients.
+        # The world tick runs all actors one after another.  Use the real elapsed
+        # time between ticks so a busy tick never makes the next absolute
+        # position arrive before the velocity tween has finished on remote clients.
         self.last_tick_at = time.monotonic()
         self.motion_interval_seconds = max(VISIBLE_TICK_SECONDS)
         self.closed = False
-        self.muye_battle_brain = MuyeBattleBrain(self) if profile.behavior == "muye_battle" else None
+        self.muye_battle_brain = MuyeBattleBrain(self) if profile.behavior in ("muye_battle", AUTO_BEHAVIOR) else None
+        self.last_combat_at = 0.0
+        self.planner = (
+            BehaviorPlanner(generate_person(profile.character_id), self.random, time.monotonic())
+            if profile.behavior == AUTO_BEHAVIOR
+            else None
+        )
         self.hub.enter_world(self.session)
-        self._enter_behavior(profile.behavior, time.monotonic())
+        self._enter_behavior(ROUTINE_OF[Behavior.FARMING] if self.planner else profile.behavior, time.monotonic())
 
     @property
     def behavior(self) -> str:
@@ -146,22 +163,12 @@ class SimulatedPlayerActor:
         )
 
     def close(self) -> None:
-        """Persist and remove this server-owned session from the live world."""
+        """Remove this server-owned session from the live world."""
         if self.closed:
             return
         self.closed = True
-        try:
-            with self.session.store.lock:
-                self.session.store.save()
-            self.hub.accounts.update_character_summary(
-                self.session.character.character_id,
-                level=self.session.character.level,
-                mapId=self.session.character.map_id,
-                line=self.session.line_id,
-            )
-        finally:
-            self.hub.leave_world(self.session)
-            self.session.entered_game = False
+        self.hub.leave_world(self.session)
+        self.session.entered_game = False
 
     def _ground_session_position(self) -> None:
         """Keep the simulated authority on the same footholds used by clients."""
@@ -420,6 +427,7 @@ class SimulatedPlayerActor:
         if now < self.next_attack_at:
             return
         self.next_attack_at = now + self.random.uniform(1.1, 2.2)
+        self.last_combat_at = now
         skill_id = self.profile.skill_id
         self.session._broadcast_player_attack_info(
             character_id=self.session.character.character_id,
@@ -495,10 +503,30 @@ class SimulatedPlayerActor:
         self.next_map_change_at = now + self.random.uniform(55.0, 125.0)
         self.next_decision_at = now + self.random.uniform(2.0, 6.0)
 
+    def _follow_planner(self, now: float) -> None:
+        """An "auto" player asks its planner what to do and, when that changed, switches to the routine that does it."""
+        session = self.session
+        facts = Facts(
+            now=now,
+            hp_share=session.character.hp / max(1, session._current_max_hp()),
+            chakra_share=session.character.mp / max(1, session._current_max_mp()),
+            in_combat=now - self.last_combat_at < COMBAT_MEMORY_SECONDS,
+            hit_by_player=bool(session.pending_pvp_hits),
+            event_open=self.muye_battle_brain._window_open(),
+        )
+        routine = ROUTINE_OF[self.planner.plan(facts)]
+        if routine == self.behavior:
+            return
+        if self.behavior == "muye_battle":
+            self.muye_battle_brain._stand_down()
+        self._enter_behavior(routine, now)
+
     def tick(self, now: float) -> None:
         elapsed = max(0.05, min(1.0, now - self.last_tick_at))
         self.last_tick_at = now
         self.motion_interval_seconds = elapsed
+        if self.planner is not None:
+            self._follow_planner(now)
         behavior = self.behavior
         if behavior == "farm":
             self._tick_farm(now)
@@ -506,22 +534,14 @@ class SimulatedPlayerActor:
             self._tick_meditate(now)
         elif behavior == "muye_battle" and self.muye_battle_brain is not None:
             self.muye_battle_brain.tick(now)
+        elif behavior == "idle":
+            self._walk_toward(self.session.x, self.session.y)        # stands
         elif behavior == "quest":
             self._tick_walk_behavior(now, speed=105.0)
             self._change_route_map(now)
         else:
             self._tick_walk_behavior(now, speed=120.0)
             self._change_route_map(now)
-        if now >= self.next_save_at:
-            with self.session.store.lock:
-                self.session.store.save()
-            self.hub.accounts.update_character_summary(
-                self.session.character.character_id,
-                level=self.session.character.level,
-                mapId=self.session.character.map_id,
-                line=self.session.line_id,
-            )
-            self.next_save_at = now + SAVE_SECONDS + self.random.uniform(0.0, 8.0)
 
 
 class ManagerState(str, Enum):
@@ -545,7 +565,6 @@ class ActorRuntime:
     last_delay_ms: float = 0.0
     max_delay_ms: float = 0.0
     last_error: str = ""
-    in_flight: bool = False
 
 
 class SimulatedPlayerManager:
@@ -555,10 +574,8 @@ class SimulatedPlayerManager:
         self.config_path = config_path
         self.actors: list[SimulatedPlayerActor] = []
         self.runtimes: dict[int, ActorRuntime] = {}
-        self.thread: threading.Thread | None = None
-        self.executor: ThreadPoolExecutor | None = None
-        self.lock = threading.RLock()
-        self.condition = threading.Condition(self.lock)
+        self.lock = threading.RLock()                   # the actor list and the status counters
+        self._ticking = threading.Lock()                # one world tick at a time runs the actors
         self.state = ManagerState.DISABLED
         self.started_at = 0.0
         self.stopped_at = 0.0
@@ -633,7 +650,7 @@ class SimulatedPlayerManager:
             )
 
     def start(self) -> int:
-        with self.condition:
+        with self.lock:
             if self.state in {ManagerState.STARTING, ManagerState.RUNNING}:
                 return len(self.actors)
             self.state = ManagerState.STARTING
@@ -645,10 +662,13 @@ class SimulatedPlayerManager:
             now = time.monotonic()
             for profile in profiles:
                 created.append(SimulatedPlayerActor(self.server, self.hub, profile))
-            with self.condition:
+            with self.lock:
                 self.actors = created
                 self.runtimes = {
-                    actor.profile.character_id: ActorRuntime(actor=actor, next_due_at=now)
+                    actor.profile.character_id: ActorRuntime(
+                        actor=actor,
+                        next_due_at=now + actor.random.uniform(0.0, START_SPREAD_SECONDS),
+                    )
                     for actor in created
                 }
                 self.started_at = time.time()
@@ -658,16 +678,6 @@ class SimulatedPlayerManager:
                 self.delay_total_ms = 0.0
                 self.max_delay_ms = 0.0
                 self.state = ManagerState.RUNNING
-                self.executor = ThreadPoolExecutor(
-                    max_workers=len(created),
-                    thread_name_prefix="simulated-player-actor",
-                )
-                self.thread = threading.Thread(
-                    target=self._run,
-                    name="simulated-player-ai",
-                    daemon=True,
-                )
-                self.thread.start()
             print(
                 f"[simulated-player-ai] started {len(created)} live players",
                 flush=True,
@@ -679,7 +689,7 @@ class SimulatedPlayerManager:
                     actor.close()
                 except Exception:
                     pass
-            with self.condition:
+            with self.lock:
                 self.actors = []
                 self.runtimes = {}
                 self.last_error = str(exc)
@@ -687,31 +697,23 @@ class SimulatedPlayerManager:
                 self.state = ManagerState.ERROR
             raise
 
-    def stop(self, timeout: float = 5.0) -> int:
-        with self.condition:
+    def stop(self) -> int:
+        with self.lock:
             if self.state in {ManagerState.DISABLED, ManagerState.STOPPED}:
                 self.state = ManagerState.STOPPED
                 return 0
             self.state = ManagerState.STOPPING
-            thread = self.thread
-            executor = self.executor
-            actor_count = len(self.actors)
-            self.condition.notify_all()
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(max(0.0, float(timeout)))
-        if executor is not None:
-            executor.shutdown(wait=True, cancel_futures=True)
+            actors = tuple(self.actors)
         close_errors: list[str] = []
-        for actor in tuple(self.actors):
-            try:
-                actor.close()
-            except Exception as exc:
-                close_errors.append(str(exc))
-        with self.condition:
+        with self._ticking:                             # a tick in progress finishes before the actors leave
+            for actor in actors:
+                try:
+                    actor.close()
+                except Exception as exc:
+                    close_errors.append(str(exc))
+        with self.lock:
             self.actors = []
             self.runtimes = {}
-            self.thread = None
-            self.executor = None
             self.stopped_at = time.time()
             if close_errors:
                 self.error_count += len(close_errors)
@@ -719,8 +721,8 @@ class SimulatedPlayerManager:
                 self.state = ManagerState.ERROR
             else:
                 self.state = ManagerState.STOPPED
-        print(f"[simulated-player-ai] stopped {actor_count} live players", flush=True)
-        return actor_count
+        print(f"[simulated-player-ai] stopped {len(actors)} live players", flush=True)
+        return len(actors)
 
     def reload(self) -> int:
         self.stop()
@@ -729,6 +731,27 @@ class SimulatedPlayerManager:
     def _next_interval(self, visible: bool) -> float:
         low, high = VISIBLE_TICK_SECONDS if visible else BACKGROUND_TICK_SECONDS
         return random.uniform(low, high)
+
+    def tick(self, now: float | None = None) -> int:
+        """Let the actors whose time has come take their turn (called from a real player's world tick); returns how many did.
+
+        Two world ticks never run the actors at once: the second one returns at once. The turns of one call share a small time budget."""
+        if self.state is not ManagerState.RUNNING or not self._ticking.acquire(blocking=False):
+            return 0
+        try:
+            now = time.monotonic() if now is None else now
+            started = time.perf_counter()
+            ran = 0
+            for runtime in sorted(self.runtimes.values(), key=lambda value: value.next_due_at):
+                if runtime.next_due_at > now:
+                    break
+                self._run_actor(runtime, now)
+                ran += 1
+                if time.perf_counter() - started > ACTOR_BUDGET_SECONDS:
+                    break
+            return ran
+        finally:
+            self._ticking.release()
 
     def _run_actor(self, runtime: ActorRuntime, now: float) -> None:
         delay_ms = max(0.0, (now - runtime.next_due_at) * 1000.0)
@@ -752,53 +775,14 @@ class SimulatedPlayerManager:
                 flush=True,
             )
         finally:
-            with self.condition:
+            with self.lock:
                 self.tick_count += 1
                 self.delay_total_ms += delay_ms
                 self.max_delay_ms = max(self.max_delay_ms, delay_ms)
                 if error_message:
                     self.error_count += 1
                     self.last_error = error_message
-                runtime.next_due_at = time.monotonic() + self._next_interval(
-                    runtime.visible_observers > 0
-                )
-                runtime.in_flight = False
-                self.condition.notify_all()
-
-    def _run(self) -> None:
-        while True:
-            with self.condition:
-                if self.state is not ManagerState.RUNNING:
-                    return
-                available = [
-                    runtime
-                    for runtime in self.runtimes.values()
-                    if not runtime.in_flight
-                ]
-                if not available:
-                    self.condition.wait(1.0)
-                    continue
-                now = time.monotonic()
-                runtime = min(available, key=lambda value: value.next_due_at)
-                wait_seconds = runtime.next_due_at - now
-                if wait_seconds > 0:
-                    self.condition.wait(wait_seconds)
-                    continue
-                runtime.in_flight = True
-                executor = self.executor
-            if executor is None:
-                with self.condition:
-                    runtime.in_flight = False
-                    self.condition.notify_all()
-                return
-            try:
-                executor.submit(self._run_actor, runtime, time.monotonic())
-            except RuntimeError as exc:
-                with self.condition:
-                    runtime.in_flight = False
-                    self.error_count += 1
-                    self.last_error = str(exc)
-                    self.condition.notify_all()
+            runtime.next_due_at = time.monotonic() + self._next_interval(runtime.visible_observers > 0)
 
     def wake_for_observer(self, session: Any) -> int:
         if getattr(session, "server_simulated", False) or not getattr(
@@ -807,7 +791,7 @@ class SimulatedPlayerManager:
             return 0
         now = time.monotonic()
         woken = 0
-        with self.condition:
+        with self.lock:
             if self.state is not ManagerState.RUNNING:
                 return 0
             for runtime in self.runtimes.values():
@@ -819,8 +803,6 @@ class SimulatedPlayerManager:
                 ):
                     runtime.next_due_at = min(runtime.next_due_at, now)
                     woken += 1
-            if woken:
-                self.condition.notify_all()
         return woken
 
     def status(self) -> dict[str, Any]:
@@ -833,7 +815,7 @@ class SimulatedPlayerManager:
                 config_error = str(exc)
         now = time.time()
         monotonic_now = time.monotonic()
-        with self.condition:
+        with self.lock:
             actor_rows = [
                 {
                     "characterId": runtime.actor.profile.character_id,
@@ -893,6 +875,12 @@ def start_simulated_players(server: Any, hub: Any) -> SimulatedPlayerManager | N
         return None
     manager.start()
     return manager
+
+
+def tick_simulated_players(now: float) -> int:
+    """The simulated players' turn on a real player's world tick."""
+    manager = _MANAGER
+    return manager.tick(now) if manager is not None else 0
 
 
 def notify_real_session_visibility(session: Any) -> int:

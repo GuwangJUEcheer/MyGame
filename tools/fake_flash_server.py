@@ -6172,6 +6172,10 @@ class SinglePlayerStore:
             self.state.normalize_item_quantities()
             return self.state.to_dict()
 
+    def stop_persisting(self) -> None:
+        """This character lives in memory only (a simulated player): nothing of it is ever written."""
+        self.file.persistent = False
+
     def save(self) -> None:
         """The state changed: it is written in the background within the merge interval."""
         self.file.mark_changed()
@@ -37379,6 +37383,13 @@ class FakeFlashSession:
                 f"{pending.skill_id}:{pending.skill_level}:true:{direction}"
             )
 
+    def _tick_simulated_players(self, now: float) -> None:
+        """The simulated players take their turn on the world tick of a real player, not on a thread of their own."""
+        if self.entered_game and not getattr(self, "server_simulated", False):
+            simulated_module = sys.modules.get("simulated_player_ai")
+            if simulated_module is not None:
+                simulated_module.tick_simulated_players(now)
+
     def _guarded_stage(self, stage, *arguments) -> None:
         """Run one stage of the runtime tick; an error in it is reported and the tick goes on (monsters must still move, attack and show their HP)."""
         try:
@@ -37403,6 +37414,7 @@ class FakeFlashSession:
         self._tick_activity_gift_badge(now)
         self._tick_item_expiry(now)
         self._guarded_stage(self._tick_auto_pickup, now)
+        self._guarded_stage(self._tick_simulated_players, now)
         self._tick_sage_mode(now)
         if self.entered_game and now >= self._auto_sell_next_check_at:
             self._auto_sell_next_check_at = now + AUTO_SELL_CHECK_INTERVAL_SECONDS

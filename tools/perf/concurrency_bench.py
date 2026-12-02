@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib
 import copy
 import io
 import json
@@ -48,17 +49,20 @@ BOT_PACE = {'stress': dict(hit=0.28, pickup=1.0), 'real': dict(hit=3.0, pickup=3
 KILL_SHARE = 6                                       # a monster is hit for a sixth of its life, so kills (drops, rewards, respawns) keep coming
 
 
-def load_server(ref: str):
-    """The server module: the working tree's, or the one of a git commit placed where the working tree's file is (so its paths stay the same)."""
+def load_module(ref: str, stem: str):
+    """A tools module: the working tree's, or the one of a git commit placed where the working tree's file is (so its paths stay the same)."""
     if ref == 'working':
-        import fake_flash_server
-        return fake_flash_server
-    source = subprocess.check_output(['git', '-C', str(TOOLS.parent), 'show', f'{ref}:tools/fake_flash_server.py']).decode('utf-8-sig')
-    module = types.ModuleType('fake_flash_server')
-    module.__file__ = str(TOOLS / 'fake_flash_server.py')
-    sys.modules['fake_flash_server'] = module
+        return importlib.import_module(stem)
+    source = subprocess.check_output(['git', '-C', str(TOOLS.parent), 'show', f'{ref}:tools/{stem}.py']).decode('utf-8-sig')
+    module = types.ModuleType(stem)
+    module.__file__ = str(TOOLS / f'{stem}.py')
+    sys.modules[stem] = module
     exec(compile(source, module.__file__, 'exec'), module.__dict__)
     return module
+
+
+def load_server(ref: str):
+    return load_module(ref, 'fake_flash_server')
 
 
 def process_memory_mb() -> float:
@@ -187,8 +191,9 @@ class HolderSampler(threading.Thread):
 
 
 class Bench:
-    def __init__(self, game, players: int, seconds: float, seed: int, scenario: str = 'real') -> None:
+    def __init__(self, game, players: int, seconds: float, seed: int, scenario: str = 'real', simulated_ref: str | None = None) -> None:
         self.game, self.seconds, self.random, self.pace = game, seconds, random.Random(seed), BOT_PACE[scenario]
+        self.manager = None
         self.stats, self.stop = LockStats(), threading.Event()
         self.latencies: dict[str, list[float]] = defaultdict(list)
         self.ticks: list[float] = []
@@ -206,6 +211,8 @@ class Bench:
         self.track_saves()
         self.sessions = [self.make_session(root, index) for index in range(players)]
         self.add_boss()
+        if simulated_ref:
+            self.start_simulated_players(simulated_ref)
         self.sampler = HolderSampler(self.hub.lock, str(TOOLS / 'fake_flash_server.py'))
 
     def count_work(self) -> None:
@@ -279,6 +286,29 @@ class Bench:
         self.hub.enter_world(session)
         self.fill_bag(session)
         return session
+
+    def start_simulated_players(self, ref: str, count: int = 9) -> None:
+        """The real SimulatedPlayerManager with nine actors (one meditating, eight fighting) on characters of the real save's size; the real player's world tick runs them."""
+        import json as json_module
+        module = load_module(ref, 'simulated_player_ai')
+        template, profiles = self.real_state_template(), []
+        for index in range(count):
+            account = self.accounts.register(f'sim{index}', 'bench-only-password')
+            record = self.accounts.create_character(self.accounts.account_by_id(account['id']), f'模拟{index}')
+            store = self.hub.character_store(self.accounts.character_path(record))
+            character = store.state.character
+            character.map_id, character.x, character.y, character.level = MAP_ID, START_X + 60 * index, 400, 100
+            if template is not None:
+                store.state.bag_capacity = template.bag_capacity
+                store.state.inventory = copy.deepcopy(template.inventory)
+                store.state.transform_card_storage = copy.deepcopy(template.transform_card_storage)
+            store.save_now()
+            profiles.append({'accountId': account['id'], 'characterId': record['id'], 'username': f'sim{index}', 'behavior': 'meditate' if index == 0 else 'farm',
+                             'route': [], 'skillId': 0, 'line': 1, 'enabled': True})
+        config = self.accounts.path.with_name('simulated_players.json')
+        config.write_text(json_module.dumps({'players': profiles}), encoding='utf-8')
+        self.manager = module.get_simulated_player_manager(self.game, self.hub)
+        self.manager.start()
 
     def fill_bag(self, session) -> None:
         template = self.real_state_template()
@@ -421,7 +451,7 @@ class Bench:
         scheduled = round(elapsed / self.game.FakeFlashSession.SOCKET_TICK_SECONDS) * len(self.sessions)
         return dict(seconds=round(elapsed, 1), players=len(self.sessions), counts=dict(self.counts), packets_sent=outgoing,
                     cpu_percent=self.cpu_percent, allocated_blocks_growth=self.blocks_growth, tick_overruns=overruns, memory_mb=self.memory_mb, memory_growth_mb=self.memory_growth_mb,
-                    threads=self.threads, thread_total=sum(self.threads.values()), ticks=dict(scheduled=scheduled, executed=len(self.ticks), overrun_share=round(overruns / max(1, len(self.ticks)), 4), per_session_ticks=True),
+                    threads=self.threads, thread_total=sum(self.threads.values()), simulated=self.manager.status() if self.manager is not None else None, ticks=dict(scheduled=scheduled, executed=len(self.ticks), overrun_share=round(overruns / max(1, len(self.ticks)), 4), per_session_ticks=True),
                     per_second=dict(save_writes=round(self.io['writes'] / elapsed, 1), state_snapshots=round(self.work['state_snapshots'] / elapsed, 1),
                                     game_data_parses=round(self.work['game_data_parses'] / elapsed, 1)),
                     saves_per_minute=round(self.io['writes'] / elapsed * 60), state_kb=round(len(json.dumps(self.sessions[0].store.state.to_dict(), ensure_ascii=False)) / 1024),
@@ -431,6 +461,8 @@ class Bench:
                     inside_the_hub_lock=self.sampler.top())
 
     def close(self) -> None:
+        if self.manager is not None:
+            self.manager.stop()
         for session in self.sessions:
             session.store.flush_background_writes()
         self.temp.cleanup()
@@ -446,6 +478,7 @@ def main() -> None:
     parser.add_argument('--scenario', choices=sorted(BOT_PACE), default='real')
     parser.add_argument('--what-if-async-saves', action='store_true', help='before the save writer only: every save() becomes the old coalesced request_save')
     parser.add_argument('--save-interval', type=float, help="the save writer's merge interval in seconds (default: the server's)")
+    parser.add_argument('--simulated', metavar='REF', help='run the real SimulatedPlayerManager of this ref (working or a commit) with nine actors, driven by the real player world tick; use with --players 1')
     parser.add_argument('--real-save', type=Path, default=REAL_SAVE, help='the character save whose bag and card storage every session gets')
     parser.add_argument('--json', type=Path)
     arguments = parser.parse_args()
@@ -458,11 +491,12 @@ def main() -> None:
         save_persistence.SAVE_SERVICE.interval_seconds = arguments.save_interval
     output = io.StringIO()
     with contextlib.redirect_stdout(output):
-        bench = Bench(game, arguments.players, arguments.seconds, arguments.seed, arguments.scenario)
+        bench = Bench(game, arguments.players, arguments.seconds, arguments.seed, arguments.scenario, arguments.simulated)
         report = bench.run()
         bench.close()
     report['server_ref'] = arguments.server_ref + (' + async saves' if arguments.what_if_async_saves else '')
     report['save_interval'] = arguments.save_interval
+    report['simulated_ref'] = arguments.simulated
     report['real_save'] = arguments.real_save.name
     report['scenario'] = arguments.scenario
     report['logged_failures'] = sum(1 for line in output.getvalue().splitlines() if any(word in line for word in ('failed', 'dropped maintenance', 'Traceback')))
