@@ -1,0 +1,21 @@
+{
+  "sheet:prison_guard": "cache\\prison_guard-4e100d4fa7a10536.png",
+  "tile:top": "cache\\06_blood_prison_tile_top-51a3c860b4bc0443.png",
+  "sheet:prison_demon": "cache\\prison_demon-7975990e212f2dae.png",
+  "sheet:prison_satori": "cache\\prison_satori-2f1da7fefaf495f8.png",
+  "tile:under": "cache\\06_blood_prison_tile_under-4229e6f8494b3705.png",
+  "sheet:prison_muui": "cache\\prison_muui-c0bcdce86b61fde6.png",
+  "layer:map1-far": "cache\\06_blood_prison_map1_far-70262046ebf287ca.png",
+  "tile:fill": "cache\\06_blood_prison_tile_fill-1ad25ce2eeef3331.png",
+  "layer:map2-far": "cache\\06_blood_prison_map2_far-6854ecb3866db3f1.png",
+  "layer:map1-near": "cache\\06_blood_prison_map1_near-f29ee5358c01248d.png",
+  "layer:map1-mid": "cache\\06_blood_prison_map1_mid-fce22f3d7e9c0edf.png",
+  "layer:map2-mid": "cache\\06_blood_prison_map2_mid-55544bb9d462ef7c.png",
+  "layer:map2-near": "cache\\06_blood_prison_map2_near-c218671f6e4eba68.png",
+  "layer:map3-far": "cache\\06_blood_prison_map3_far-28941516bc14fa0a.png",
+  "layer:map3-mid": "cache\\06_blood_prison_map3_mid-b6ecd262649dfb58.png",
+  "layer:map3-near": "cache\\06_blood_prison_map3_near-66e0900c1d9d9871.png",
+  "layer:map4-far": "cache\\06_blood_prison_map4_far-b8716d3cf5b45e6c.png",
+  "layer:map4-mid": "cache\\06_blood_prison_map4_mid-4a454c7958e0e7c8.png",
+  "layer:map4-near": "cache\\06_blood_prison_map4_near-6caf627699bd608d.png"
+}

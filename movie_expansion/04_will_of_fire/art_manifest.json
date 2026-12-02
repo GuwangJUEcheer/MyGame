@@ -1,0 +1,22 @@
+{
+  "sheet:wof_wolf": "cache\\wof_wolf-0573e6d855f12a5a.png",
+  "sheet:wof_guard": "cache\\wof_guard-e4b4a0e89a07b917.png",
+  "sheet:wof_hiruko": "cache\\wof_hiruko-dbedd5a008bc7867.png",
+  "sheet:wof_bird": "cache\\wof_bird-9419b75d7296f567.png",
+  "tile:under": "cache\\04_will_of_fire_tile_under-ed02097a5ea27ef2.png",
+  "sheet:wof_chimera": "cache\\wof_chimera-d8a51cc9f5475ede.png",
+  "tile:top": "cache\\04_will_of_fire_tile_top-5f6d0525e3dc487e.png",
+  "tile:fill": "cache\\04_will_of_fire_tile_fill-93fad86d5346a3c3.png",
+  "layer:map1-far": "cache\\04_will_of_fire_map1_far-d9165829e598097c.png",
+  "layer:map1-mid": "cache\\04_will_of_fire_map1_mid-5c3b364a3821908a.png",
+  "layer:map2-far": "cache\\04_will_of_fire_map2_far-c8be5ed8ab6435b0.png",
+  "layer:map2-mid": "cache\\04_will_of_fire_map2_mid-ae1a152bfc3597c1.png",
+  "layer:map1-near": "cache\\04_will_of_fire_map1_near-187f7c485db96ec1.png",
+  "layer:map2-near": "cache\\04_will_of_fire_map2_near-b1717c84baeaa319.png",
+  "layer:map3-far": "cache\\04_will_of_fire_map3_far-2836609aa3813268.png",
+  "layer:map3-mid": "cache\\04_will_of_fire_map3_mid-9932e1631e0d24c4.png",
+  "layer:map3-near": "cache\\04_will_of_fire_map3_near-9bb5ae3a5017babf.png",
+  "layer:map4-mid": "cache\\04_will_of_fire_map4_mid-1c567c75939da065.png",
+  "layer:map4-near": "cache\\04_will_of_fire_map4_near-909d53bf1dec8329.png",
+  "layer:map4-far": "cache\\04_will_of_fire_map4_far-3de024540a368db3.png"
+}

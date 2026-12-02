@@ -1,0 +1,17 @@
+{
+  "tile:under": "cache\\05_lost_tower_tile_under-09c7d056ad3b6ce8.png",
+  "tile:top": "cache\\05_lost_tower_tile_top-49462d39a5ece5ce.png",
+  "tile:fill": "cache\\05_lost_tower_tile_fill-a8242007d6fd7557.png",
+  "layer:map1-far": "cache\\05_lost_tower_map1_far-f24aa67abdd6bb04.png",
+  "layer:map2-far": "cache\\05_lost_tower_map2_far-5e3ef65dd0bf44c0.png",
+  "layer:map1-near": "cache\\05_lost_tower_map1_near-8b6de62d1ef7d84c.png",
+  "layer:map1-mid": "cache\\05_lost_tower_map1_mid-5daeec5d45ffae40.png",
+  "layer:map2-mid": "cache\\05_lost_tower_map2_mid-30c990ded5665fb5.png",
+  "layer:map2-near": "cache\\05_lost_tower_map2_near-b0f87b0c8d39edf3.png",
+  "layer:map3-mid": "cache\\05_lost_tower_map3_mid-2b725cad01beeec0.png",
+  "layer:map3-near": "cache\\05_lost_tower_map3_near-dc3034a145d4ad97.png",
+  "layer:map3-far": "cache\\05_lost_tower_map3_far-7394f74991b5eb86.png",
+  "layer:map4-far": "cache\\05_lost_tower_map4_far-614991471500dd2e.png",
+  "layer:map4-mid": "cache\\05_lost_tower_map4_mid-c20d9c44fdad3eba.png",
+  "layer:map4-near": "cache\\05_lost_tower_map4_near-1fe682b4c142f90d.png"
+}

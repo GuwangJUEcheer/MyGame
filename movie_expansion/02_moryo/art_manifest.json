@@ -1,0 +1,20 @@
+{
+  "sheet:moryo_statue": "cache\\moryo_statue-1adcb2ad4d297ca4.png",
+  "tile:top": "cache\\02_moryo_tile_top-715986f148929c62.png",
+  "tile:under": "cache\\02_moryo_tile_under-dc54048ae5aa8466.png",
+  "tile:fill": "cache\\02_moryo_tile_fill-e51ca255decebcf0.png",
+  "sheet:moryo_wraith": "cache\\moryo_wraith-cb4345c163f8daa0.png",
+  "sheet:moryo_boss": "cache\\moryo_boss-775964f9237c8178.png",
+  "layer:map1-far": "cache\\02_moryo_map1_far-ae135e231477fdb0.png",
+  "layer:map1-mid": "cache\\02_moryo_map1_mid-7f33470b5c0cfb6e.png",
+  "layer:map2-far": "cache\\02_moryo_map2_far-a6f81c982bd90be9.png",
+  "layer:map1-near": "cache\\02_moryo_map1_near-60ec34ccf3fee8d4.png",
+  "layer:map2-mid": "cache\\02_moryo_map2_mid-5df33204df77baf3.png",
+  "layer:map2-near": "cache\\02_moryo_map2_near-2d3aebf63841e4dd.png",
+  "layer:map3-far": "cache\\02_moryo_map3_far-90127ab0a863da26.png",
+  "layer:map3-mid": "cache\\02_moryo_map3_mid-36670151b7bb3bb6.png",
+  "layer:map4-far": "cache\\02_moryo_map4_far-b4ad52bac8a596ec.png",
+  "layer:map3-near": "cache\\02_moryo_map3_near-15e3489413fd1300.png",
+  "layer:map4-near": "cache\\02_moryo_map4_near-6c8ad1e49233e4ed.png",
+  "layer:map4-mid": "cache\\02_moryo_map4_mid-ce021c349839547e.png"
+}

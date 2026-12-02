@@ -1,0 +1,20 @@
+{
+  "tile:fill": "cache\\01_gelel_tile_fill-e5304e741165e290.png",
+  "tile:under": "cache\\01_gelel_tile_under-ebfef199a71c830b.png",
+  "tile:top": "cache\\01_gelel_tile_top-fb06e0065ab0942d.png",
+  "sheet:gelel_soldier": "cache\\gelel_soldier-59e57104ecdc0051.png",
+  "sheet:gelel_hade": "cache\\gelel_hade-3264de8616298a22.png",
+  "layer:map1-far": "cache\\01_gelel_map1_far-d96dbe920afa99d5.png",
+  "sheet:gelel_golem": "cache\\gelel_golem-5c3d5f9bbd3e295a.png",
+  "layer:map1-near": "cache\\01_gelel_map1_near-55a0f653fe5a67aa.png",
+  "layer:map1-mid": "cache\\01_gelel_map1_mid-70d7de9cd7da37ea.png",
+  "layer:map2-far": "cache\\01_gelel_map2_far-c8c4b12c0a58f65a.png",
+  "layer:map3-far": "cache\\01_gelel_map3_far-8cafd64bbb8cf720.png",
+  "layer:map2-near": "cache\\01_gelel_map2_near-d4809c5466d7c2b8.png",
+  "layer:map2-mid": "cache\\01_gelel_map2_mid-fc49a3be4ec7d904.png",
+  "layer:map3-mid": "cache\\01_gelel_map3_mid-296810c224e1f114.png",
+  "layer:map3-near": "cache\\01_gelel_map3_near-fab832cb2d9f0796.png",
+  "layer:map4-far": "cache\\01_gelel_map4_far-abf2c5cfa2caa410.png",
+  "layer:map4-near": "cache\\01_gelel_map4_near-c532e3c52864f37d.png",
+  "layer:map4-mid": "cache\\01_gelel_map4_mid-dbd46bab26aceb9e.png"
+}
