@@ -45,8 +45,14 @@ class SaveWriterCase(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.folder = Path(self.temp.name)
-        self.service = SaveService(interval_seconds=INTERVAL)
+        self.service = self.new_service(interval_seconds=INTERVAL)
         self.character = Character(self.folder, self.service)
+
+    def new_service(self, **options) -> SaveService:
+        """A writer of its own; it is stopped when the test ends, so no earlier test's thread answers a later test's flush request."""
+        service = SaveService(**options)
+        self.addCleanup(service.stop)
+        return service
 
     def tearDown(self):
         self.service.flush_all()
@@ -143,7 +149,7 @@ class DurabilityTests(SaveWriterCase):
 
     def test_the_stop_script_s_flush_request_writes_what_is_pending(self):
         request = self.folder / "flush.request"
-        service = SaveService(interval_seconds=60, flush_request_file=request)
+        service = self.new_service(interval_seconds=60, flush_request_file=request)
         character = Character(self.folder, service, "waiting.json")
         character.change_to(9)
         request.write_text("flush")
@@ -151,12 +157,14 @@ class DurabilityTests(SaveWriterCase):
         self.assertEqual(character.on_disk(), 9)
 
     def test_the_flush_request_file_can_be_set_in_the_environment_after_the_service_exists(self):
+        self.service.stop()                            # the case's own writer reads the same environment variable and would take the request
+        time.sleep(0.2)
         request = self.folder / "env-flush.request"
-        service = SaveService(interval_seconds=60)
+        service = self.new_service(interval_seconds=60)
         character = Character(self.folder, service, "env.json")
         character.change_to(11)
-        with patch.dict("os.environ", {save_persistence.FLUSH_REQUEST_ENV: str(request)}), patch.object(self.service, "_request_file", return_value=None):
-            request.write_text("flush")                # the test case's own writer must not take the request first
+        with patch.dict("os.environ", {save_persistence.FLUSH_REQUEST_ENV: str(request)}):
+            request.write_text("flush")
             self.assertTrue(self.wait_until(lambda: not request.exists() and character.file.path.exists()))
         self.assertEqual(character.on_disk(), 11)
 
@@ -296,7 +304,7 @@ if how == "kill":
         self.assertEqual(self.run_child("kill"), 1)
 
 
-class HousekeepingTests(unittest.TestCase):
+class HousekeepingTests(SaveWriterCase):
     def test_temp_files_a_killed_process_left_are_removed_once_they_are_old(self):
         with tempfile.TemporaryDirectory() as folder:
             old = Path(folder) / ".1001.json.1.2.abcd.tmp"
@@ -306,8 +314,7 @@ class HousekeepingTests(unittest.TestCase):
             long_ago = time.time() - 3_600
             import os
             os.utime(old, (long_ago, long_ago))
-            service = SaveService(interval_seconds=INTERVAL)
-            Character(Path(folder), service)
+            Character(Path(folder), self.new_service(interval_seconds=INTERVAL))
             self.assertEqual((old.exists(), fresh.exists()), (False, True))
 
 

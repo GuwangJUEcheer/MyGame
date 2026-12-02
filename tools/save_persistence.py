@@ -140,6 +140,7 @@ class SaveService:
         self._write_locks: dict[str, threading.Lock] = {}
         self._swept_folders: set[str] = set()
         self._guard = threading.Lock()
+        self._stopped = False
         self.failed_writes = 0
 
     # ---- registry
@@ -203,8 +204,14 @@ class SaveService:
 
     # ---- the writer thread
 
+    def stop(self) -> None:
+        """End the writer thread (what is pending is not written; flush first when it matters)."""
+        with self._wake:
+            self._stopped = True
+            self._wake.notify_all()
+
     def _run(self) -> None:
-        while True:
+        while not self._stopped:
             save_file = self._wait_for_due_file()
             if save_file is not None:
                 self._write_in_background(save_file)
