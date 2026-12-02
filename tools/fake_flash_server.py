@@ -12301,9 +12301,10 @@ class FakeFlashSession:
     COPY1_MOBS_ON_MAP = 30  # fewer trainees on screen, so the client draws and animates less
     COPY1_NEXT_BOSS_DELAY_SECONDS = 2.5
     COPY1_LEVEL_SPAN = 3  # trainees run from player level -3 up to +3 over the whole arena
-    COPY1_SPREAD = 0.9  # share of the authored width the trainees occupy, around the middle
-    COPY1_MIN_GAP = 18  # an area skill reaches only part of the floor
-    COPY1_EXTRA_SLOT_GAP = 20
+    COPY1_REFILL_DELAY_SECONDS = 1.0     # the slot of a fallen trainee stays empty this long
+    COPY1_REFILL_BATCH = 2               # and at most this many trainees appear per tick, so a chain of kills never brings a burst of new ones
+    COPY1_SAFE_SPAWN_DISTANCE = (150, 120)   # no trainee appears this close (sideways, up or down) to a player: they would stand inside him
+    COPY1_SPAWN_GRACE_SECONDS = 1.2      # a new trainee waits this long before its first attack
     COPY1_PRESENCE_CAP = COPY1_MOBS_ON_MAP
     COPY1_THIN_AFTER_KILLS = 1_600
     COPY1_WAVE_COUNT = 18
@@ -21043,53 +21044,10 @@ class FakeFlashSession:
             positions.append((x, floor.y_at(x), floor.foothold_id))
         return positions
 
-    def _copy1_authored_positions(self, count: int) -> list[tuple[int, int, int]]:
-        """Use the map's own authored trainee coordinates; extra slots sit beside them."""
-        if self.current_map is None:
-            return []
-        authored = sorted(
-            (
-                monster
-                for monster in self.current_map.monsters
-                if not GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss
-            ),
-            key=lambda monster: monster.x,
-        )
-        if not authored:
-            return []
-        # Every authored spot keeps one trainee; the extras crowd the middle and thin out
-        # towards both edges (weight falls off with the distance from the centre).
-        centre = (authored[0].x + authored[-1].x) / 2
-        half_width = max(1.0, (authored[-1].x - authored[0].x) / 2)
-        weights = [max(0.05, 1 - abs(spot.x - centre) / half_width) ** 2 for spot in authored]
-        extras = max(0, count - len(authored))
-        shares = [extras * weight / sum(weights) for weight in weights]
-        counts = [int(share) for share in shares]
-        by_remainder = sorted(range(len(authored)), key=lambda i: shares[i] - counts[i], reverse=True)
-        for i in by_remainder[: extras - sum(counts)]:
-            counts[i] += 1
-        slots: list[tuple[object, int]] = [(spot, 0) for spot in authored]
-        for spot, extra in zip(authored, counts):
-            slots.extend((spot, ring) for ring in range(1, extra + 1))
-        positions: list[tuple[int, int, int]] = []
-        for spot, ring in slots[:count]:
-            side = 1 if ring % 2 else -1
-            x = spot.x + side * self.COPY1_EXTRA_SLOT_GAP * ((ring + 1) // 2)
-            x = round(centre + (x - centre) * self.COPY1_SPREAD)
-            nudge = 0
-            while any(abs(x + nudge - other_x) < self.COPY1_MIN_GAP for other_x, _, _ in positions):
-                nudge = -nudge if nudge > 0 else self.COPY1_MIN_GAP - nudge  # +g, -g, +2g ...: never stack two
-            x += nudge
-            positions.append(self.current_map.ground_position(x, spot.y, spot.foothold))
-        return positions
-
     def _copy1_spawn_positions(self, count: int) -> list[tuple[int, int, int]]:
-        """Trainee slots: the map's authored coordinates, or an even row along the ground."""
+        """Trainee slots: one even row along the whole ground, from the left edge to the right edge."""
         if count <= 0 or self.current_map is None:
             return []
-        authored_positions = self._copy1_authored_positions(count)
-        if authored_positions:
-            return authored_positions
         ground = sorted(
             (
                 floor
@@ -21110,7 +21068,6 @@ class FakeFlashSession:
                 )
                 for _ in range(count)
             ]
-        # One even row along the whole ground, from the left edge to the right edge.
         spans = [floor.right - floor.left - 48 for floor in ground]
         total = sum(spans)
         positions: list[tuple[int, int, int]] = []
@@ -21229,6 +21186,7 @@ class FakeFlashSession:
             "common_positions": tuple(self._copy1_spawn_positions(self.COPY1_MOBS_ON_MAP)),
             "total_common": len(common_templates),
             "total_boss": len(boss_templates),
+            "slot_ready_at": {},        # slot -> when a trainee may appear in it again
         }
         return self._copy1_spawn_cache
 
@@ -21313,6 +21271,7 @@ class FakeFlashSession:
             self.active_copy_commons_spawned += 1
             monster.copy_serial = self.active_copy_commons_spawned
             monster.copy_slot = slot
+            monster.next_attack_at = time.monotonic() + self.COPY1_SPAWN_GRACE_SECONDS
         return monster
 
     def _cleanup_copy1_stragglers(self) -> None:
@@ -21372,7 +21331,7 @@ class FakeFlashSession:
                 is_boss=True
             ) is not None
         if next_index == 0:
-            self._fill_copy1_trainees()  # the whole arena floor is stocked before anyone sees it
+            self._fill_copy1_trainees(stock=True)  # the whole arena floor is stocked before anyone sees it
         self._sync_copy1_members(members)
         if next_index == 0:
             self._send_system_chat(
@@ -21503,26 +21462,41 @@ class FakeFlashSession:
         self._sync_copy1_members(members)
         return bool(common_templates or boss_templates)
 
-    def _fill_copy1_trainees(self) -> int:
-        """Stock the arena floor: every free ground slot holds a trainee while the reserve lasts.
+    def _copy1_slot_is_near_a_player(self, position: tuple[int, int, int], members: list[FakeFlashSession]) -> bool:
+        reach_x, reach_y = self.COPY1_SAFE_SPAWN_DISTANCE
+        return any(abs(member.x - position[0]) < reach_x and abs(member.y - position[1]) < reach_y for member in members)
 
-        Slots are evenly spread along the ground; a killed trainee's slot is refilled at once,
-        so replacements appear at the original spot.
+    def _fill_copy1_trainees(self, *, stock: bool = False) -> int:
+        """Bring trainees into the free ground slots while the reserve lasts.
+
+        A slot is free once its trainee has been gone for COPY1_REFILL_DELAY_SECONDS and no player stands near it; at most
+        COPY1_REFILL_BATCH trainees appear per call, in the slots farthest from the players. `stock` fills every
+        free slot at once (the start of the run).
         """
         if self.active_copy_commons_spawned >= self.active_copy_commons_total:
             return 0
         self._purge_dead_copy_monsters()
         target = self._copy1_presence_target()
-        slot_count = len(self._copy1_spawn_cache_build()["common_positions"])
+        cache = self._copy1_spawn_cache_build()
+        positions, ready_at = cache["common_positions"], cache["slot_ready_at"]
+        now = time.monotonic()
         taken = {
             monster.copy_slot
             for monster in tuple(self.monsters.values())
             if monster.hp > 0 and not monster.respawn_at and monster.copy_slot >= 0
         }
-        free_slots = [slot for slot in range(slot_count) if slot not in taken]
+        members = self._active_copy_members()
+        free_slots = [
+            slot for slot in range(len(positions))
+            if slot not in taken and (stock or ready_at.get(slot, 0.0) <= now)
+            and not self._copy1_slot_is_near_a_player(positions[slot], members)
+        ]
+        free_slots.sort(key=lambda slot: -min((abs(member.x - positions[slot][0]) for member in members), default=0))
+        limit = len(free_slots) if stock else self.COPY1_REFILL_BATCH
         spawned = 0
         while (
             free_slots
+            and spawned < limit
             and self._copy1_alive_commons() < target
             and self.active_copy_commons_spawned < self.active_copy_commons_total
         ):
@@ -21823,6 +21797,8 @@ class FakeFlashSession:
                 sum(len(row["common"]) for row in waves[:self.active_copy_wave_index + 1])
                 - commons_killed,
             )
+            if not definition.boss and killed_monster.copy_slot >= 0:
+                self._copy1_spawn_cache_build()["slot_ready_at"][killed_monster.copy_slot] = time.monotonic() + self.COPY1_REFILL_DELAY_SECONDS
             self._purge_dead_copy_monsters()
             self._sync_copy1_members(members)
             # A dead instructor brings the next one on at once; the trainees keep coming
@@ -48439,8 +48415,7 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(
                 monster, self._copy1_drop_rows(monster, definition), []
             )
-            self._flush_copy1_refill()  # the replacement appears the moment this one dies
-            return
+            return          # the next tick brings the replacement
         monster_event = (
             scheduled_monster_event[0]
             if scheduled_monster_event is not None
