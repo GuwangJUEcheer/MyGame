@@ -417,20 +417,20 @@ class InstanceExitTests(unittest.TestCase):
         )
 
 
-    def test_six_paths_starts_at_double_the_outer_path_and_grows_with_the_bar(self):
+    def test_six_paths_starts_at_the_outer_path_and_grows_with_the_bar(self):
         progression = self.store.state.progression
         progression.stages['轮眼'] = 9
         progression.stage_progress['轮眼'] = 0
         start = self.session._lunhuiyan_current_attributes(9)
-        self.assertEqual((start['maxhp'], start['atk'], start['def'], start['avd']), (6_000, 1_200, 600, 60))
+        self.assertEqual((start['maxhp'], start['atk'], start['def'], start['avd']), (1_249_780, 833_187, 381_877, 30))      # the 外道 values (no doubling on the 800万 budget)
         progression.stage_progress['轮眼'] = 37_500
         half = self.session._lunhuiyan_current_attributes(9)
-        self.assertEqual((half['maxhp'], half['maxmp']), (30_033_000, 1_500_000))
+        self.assertEqual((half['maxhp'], half['maxmp']), (1_524_890, 225_000))
         progression.stage_progress['轮眼'] = 75_000
         full = self.session._lunhuiyan_current_attributes(9)
         self.assertEqual(
             (full['maxhp'], full['maxmp'], full['atk'], full['def']),
-            (60_060_000, 3_000_000, 6_012_000, 6_006_000),
+            (1_800_000, 450_000, 1_200_000, 550_000),
         )
 
     def test_a_boss_kill_adds_half_a_percent_of_the_six_paths_bar(self):

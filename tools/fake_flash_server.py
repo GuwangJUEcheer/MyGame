@@ -17830,7 +17830,7 @@ class FakeFlashSession:
             1,
             sum(affix.value for affix in monster.elite_affixes),
         )
-        monster.max_hp = min(INT32_MAX, max(1, round(monster.base_max_hp * hp_multiplier)))
+        monster.max_hp = max(1, round(monster.base_max_hp * hp_multiplier))      # no ceiling: the client keeps a monster's life as a Number (patch_client_monster_hp_number.py)
         monster.hp = monster.max_hp
         monster.remove_at = 0.0
         monster.experience = max(
@@ -21603,7 +21603,7 @@ class FakeFlashSession:
                 continue
             stats = edo_tensei_boss_stats(wave_index, wave_count)
             monster.copy_attack_multiplier = stats
-            monster.max_hp = monster.hp = min(INT32_MAX, round(monster.max_hp * stats))
+            monster.max_hp = monster.hp = round(monster.max_hp * stats)
             if target is not None:
                 monster.target_x, monster.target_y = target
             elif routes:
@@ -21929,9 +21929,10 @@ class FakeFlashSession:
         elif action == 3:
             monster = self.monsters.get(target_id)
             if monster is not None:
+                scale = max(1, -(-monster.max_hp // INT32_MAX))        # the client's target panel reads these two as int: a monster with more life shows both divided by `scale`
                 self.send_text(
                     f"{op(ServerOpcode.TARGET_INFO)}:{monster.object_id}:0:"
-                    f"{monster.template_id}:{monster.hp}:{monster.max_hp}:0:0"
+                    f"{monster.template_id}:{monster.hp // scale}:{monster.max_hp // scale}:0:0"
                 )
         elif action == 5 and self.character.map_id in self.MAP_FLAG_LOCATIONS:
             self.send_text(
@@ -49786,7 +49787,7 @@ class FakeFlashSession:
             for attribute in self.WORLD_BOSS_MUTANT_ATTRIBUTES
         )
         object_id = max(self.monsters, default=20_000) + 1
-        max_hp = min(INT32_MAX, definition.max_hp * multiplier)
+        max_hp = definition.max_hp * multiplier
         mutant = MonsterState(
             object_id=object_id,
             template_id=dead_boss.template_id,
@@ -58076,7 +58077,7 @@ class FakeFlashSession:
 
     SIX_PATHS_STAGE = 9
     SIX_PATHS_BAR_PERCENT_PER_BOSS = 0.5
-    SIX_PATHS_DOUBLED_ATTRIBUTES = frozenset({"maxhp", "avd", "bsk", "def", "atk"})
+    SIX_PATHS_DOUBLED_ATTRIBUTES: frozenset[str] = frozenset()      # 六道 used to start at twice the 外道 values; on the 800万 budget it starts at them
 
     def _lunhuiyan_current_attributes(self, stage: int) -> dict[str, int]:
         """轮回六道 starts at double the 外道 attributes; the rest of its bonus grows with the bar."""
