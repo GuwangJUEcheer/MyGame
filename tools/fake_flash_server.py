@@ -393,6 +393,7 @@ BOSS_BEHAVIORS: dict[int, BossBehavior] = {
     SHADOW_CLONE_BODY_ID: BossBehavior(attack_seconds=0.7),
     WOOD_GOLEM_ID: CHASER,                                                            # a summoned body: it must reach the players wherever they stand
     **dict.fromkeys((2_100_080, 2_100_081, 2_100_083), BossBehavior(attack_seconds=0.6)),   # the fast world Kage 纲手, 我爱罗, 雷影
+    **dict.fromkeys(range(2_100_210, 2_100_214), BossBehavior(engages_on_sight=True, chases_across_floors=True, attack_seconds=1.2)),   # the 雪姬忍法帖 bosses run after the players
 }
 
 
@@ -938,9 +939,16 @@ SNOW_MOVIE_PORTAL_MAPS = frozenset({104_010_000, 104_020_000, 104_030_000, 104_0
 SNOW_MOVIE_PORTAL_CHANCE_PER_10K = 300     # an ordinary 波之国 monster's death opens the entrance this often (3%)
 SNOW_MOVIE_PORTAL_SECONDS = 60
 SNOW_MOVIE_EXIT_SECONDS = 60               # after the last Boss falls, the party stays this long to pick up before it is sent back
-SNOW_MOVIE_RATE_MULTIPLIER = 2             # inside: yuanbao, 柔拳秘籍 and card drop rates are doubled
+SNOW_MOVIE_RATE_MULTIPLIER = 2             # inside: experience, yuanbao, 柔拳秘籍 and card drop rates are doubled
 HIDDEN_PORTAL_COPY_IDS = frozenset({MICE_BOSS_COPY_ID, SNOW_MOVIE_COPY_ID})
 ENHANCE_BEAD_ID = 16_000_016               # 强化灵珠
+EXPERIENCE_SCROLL_ID = 15_012_003          # 修炼灵符（大）: 100,000 experience
+EIGHT_GATES_TALISMAN_ID = 16_000_027       # 八门神符 (also sold in the 商城, 召唤 tab)
+TALISMAN_WORLD_BOSS_MIN_LEVEL = 60         # a world Boss of this level or more drops one 八门神符
+AKATSUKI_DUNGEON_MAPS = frozenset({110_010_000, 110_020_000, 110_030_000})     # 晓组织基地, 魂冢, 地窟: their ordinary monsters may drop one too
+AKATSUKI_TALISMAN_PER_10K = 800
+BOSS_LOOT_NAMES_SHOWN = 8                      # a boss's loot message names this many kinds
+SNOW_MOVIE_SHOP_TABS = (0, 1, 2)           # the 商城 tabs (常用, 药品, 召唤) a random 商城 item of the dungeon's drops comes from
 SNOW_MOVIE_GIFTS = (11_010_123, 11_010_044, 11_010_043, 11_000_250)    # 40级卡片随机礼包, 残卷随机礼包, 忍术随机礼包, 精玉灵珠(10颗)礼包
 SNOW_MOVIE_BOSS_GIFT = 11_010_124                                      # 50级卡片随机礼包
 RAIKAGE_AY_ID = 2_100_200                                        # 雷影·艾, sometimes stands in 大蛇丸秘密基地
@@ -2181,6 +2189,8 @@ COMBAT_DEBUFF_TYPE_BY_EFFECT = {
 
 PLAYER_PERIODIC_DAMAGE_EFFECTS = frozenset({"poison", "tian_zhao", "atk_buff"})
 
+BOSS_POISON_ATTACK_PERCENT_PER_VALUE = 10      # each second a poisoned boss loses (the poison's value x this)% of the poisoner's attack, not a share of its own life
+
 # 盾术 (the shield ninjutsu 9301-9305) follow the five elements: 火克风, 风克雷, 雷克土, 土克水, 水克火.
 # An attack of the element that beats a shield's element breaks that shield, unless the shield's level
 # is above 50: then it holds and takes a further 50% off that hit (反克制). A shield resists the element
@@ -3016,6 +3026,18 @@ def boss_book_pools() -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]
         tuple(book for book in books_of(FAMILY_SKILL_IDS) if book not in forbidden),
         forbidden,
     )
+
+
+@functools.lru_cache(maxsize=2048)
+def _inflated_section(value: bytes) -> Any:
+    return Amf3Reader(zlib.decompress(value)).read_value()
+
+
+@functools.lru_cache(maxsize=1)
+def snow_movie_shop_pool() -> tuple[int, ...]:
+    """The 商城 items (常用, 药品 and 召唤 tabs) the dungeon's monsters may drop one of at random."""
+    by_tab = GAME_DATA_CATALOG.cash_shop_item_ids_by_category()
+    return tuple(item_id for tab in SNOW_MOVIE_SHOP_TABS for item_id in by_tab.get(tab, ()))
 
 
 @functools.lru_cache(maxsize=1)
@@ -10185,9 +10207,9 @@ class GameDataCatalog:
 
     @staticmethod
     def _decode_section(value: Any) -> Any:
-        """Inflate the byte-array nodes used by GameData.dat, leaving objects unchanged."""
+        """Inflate the byte-array nodes used by GameData.dat, leaving objects unchanged; a node is parsed once (callers only read the result)."""
         if isinstance(value, bytes):
-            return Amf3Reader(zlib.decompress(value)).read_value()
+            return _inflated_section(value)
         return value
 
     @staticmethod
@@ -17295,7 +17317,7 @@ class FakeFlashSession:
             installed.add(existing.object_id)
             if publish:
                 if existing.hp > 0 and not existing.respawn_at:
-                    self._face_sasuke_toward_player(existing, publish=False)
+                    self._face_boss_toward_player(existing, publish=False)
                     self._send_visible(self._monster_spawn_payload(existing))
                     if existing.template_id in SASUKE_TRIAL_TEMPLATE_IDS:
                         self._broadcast_server_monster_action(existing, 1)
@@ -18146,7 +18168,7 @@ class FakeFlashSession:
         )
         scheduled_ids.discard(monster.object_id)
         scheduled_ids.add(object_id)
-        self._face_sasuke_toward_player(changed_monster, publish=False)
+        self._face_boss_toward_player(changed_monster, publish=False)
         self._send_visible(self._monster_spawn_payload(changed_monster))
         if changed_monster.template_id in SASUKE_TRIAL_TEMPLATE_IDS:
             self._broadcast_server_monster_action(changed_monster, 1)
@@ -37539,6 +37561,15 @@ class FakeFlashSession:
                 f"{pending.skill_id}:{pending.skill_level}:true:{direction}"
             )
 
+    def _guarded_stage(self, stage, *arguments) -> None:
+        """Run one stage of the runtime tick; an error in it is reported and the tick goes on (monsters must still move, attack and show their HP)."""
+        try:
+            stage(*arguments)
+        except (ConnectionError, OSError):
+            raise
+        except Exception as error:
+            print(f"[runtime-tick] {stage.__name__} failed: {error!r}", flush=True)
+
     def _is_in_combat(self, now: float | None = None) -> bool:
         """Return whether the configured post-combat recovery delay is still active."""
         current_time = time.monotonic() if now is None else now
@@ -37553,7 +37584,7 @@ class FakeFlashSession:
         self._tick_welcome_announcement(now)
         self._tick_activity_gift_badge(now)
         self._tick_item_expiry(now)
-        self._tick_auto_pickup(now)
+        self._guarded_stage(self._tick_auto_pickup, now)
         self._tick_sage_mode(now)
         if self.entered_game and now >= self._auto_sell_next_check_at:
             self._auto_sell_next_check_at = now + AUTO_SELL_CHECK_INTERVAL_SECONDS
@@ -37958,15 +37989,20 @@ class FakeFlashSession:
             participants.append(participant)
         return participants
 
-    def _face_sasuke_toward_player(
+    @staticmethod
+    def _faces_its_target(monster: MonsterState) -> bool:
+        """Every boss (and Sasuke's trial forms, which are bosses too) turns to the player it fights, instead of keeping the way it last walked."""
+        return monster.template_id in SASUKE_TRIAL_TEMPLATE_IDS or GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss
+
+    def _face_boss_toward_player(
         self,
         monster: MonsterState,
         now: float | None = None,
         *,
         publish: bool = True,
     ) -> None:
-        """Keep all trial forms facing their target, including between attacks."""
-        if monster.template_id not in SASUKE_TRIAL_TEMPLATE_IDS:
+        """Keep every boss facing its target, including between attacks."""
+        if not self._faces_its_target(monster):
             return
         players = [player for player in self._monster_world_sessions() if not player._is_dead()]
         target = next((player for player in players
@@ -38044,8 +38080,8 @@ class FakeFlashSession:
         # client translate the model while holding its idle animation.
         movement_status = 6 if direction > 0 else 7
         motion_signature = (velocity_x, velocity_y, 3, monster.foothold)
-        if monster.template_id in SASUKE_TRIAL_TEMPLATE_IDS:
-            self._face_sasuke_toward_player(monster, current, publish=False)
+        if self._faces_its_target(monster):
+            self._face_boss_toward_player(monster, current, publish=False)
             movement_status = 6 if monster.facing_right else 7
             motion_signature += (int(monster.facing_right),)
         # TCP already preserves every velocity transition. Re-sending an
@@ -38133,7 +38169,7 @@ class FakeFlashSession:
         monster.motion_destination_y = destination_y
         monster.motion_started_at = current
         monster.motion_ends_at = current + duration_ms / 1_000
-        if monster.template_id not in SASUKE_TRIAL_TEMPLATE_IDS:
+        if not self._faces_its_target(monster):
             monster.facing_right = direction > 0
         monster.x = destination_x
         monster.y = destination_y
@@ -38808,6 +38844,8 @@ class FakeFlashSession:
         monster_definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
         if effect_type == "tian_zhao" and monster_definition.boss:
             return False
+        if effect_type in PLAYER_PERIODIC_DAMAGE_EFFECTS and self._boss_outlevels(monster_definition, skill_level):
+            return False
         if not self._skill_status_triggered(
             definition,
             skill_level,
@@ -38839,6 +38877,18 @@ class FakeFlashSession:
             for effect_type, payload in monster.skill_statuses.items()
         )
 
+    @staticmethod
+    def _boss_outlevels(definition: MonsterDefinition, skill_level: int) -> bool:
+        """A boss whose level is above the skill's level cannot be poisoned (or burnt) by it."""
+        return bool(definition.boss and skill_level < definition.level)
+
+    @staticmethod
+    def _periodic_damage(owner: "FakeFlashSession", monster: MonsterState, boss: bool, value: float) -> int:
+        """One second of poison: a share of the monster's life, but for a boss a share of the poisoner's attack."""
+        if boss:
+            return round(owner._current_attack() * value * BOSS_POISON_ATTACK_PERCENT_PER_VALUE / 100.0)
+        return round(monster.max_hp * value / 100.0)
+
     @synchronized_world_combat
     def _tick_monster_skill_statuses(self, now: float) -> None:
         """Expire Debuffs and settle poison/burn damage once for the shared map."""
@@ -38861,10 +38911,6 @@ class FakeFlashSession:
                 payload["next_tick_at"] = now + 1.0
                 value = max(0.0, float(payload.get("value") or 0))
                 flat_damage = int(payload.get("flat_damage") or 0)
-                damage = self._monster_damage_amount(
-                    monster,
-                    max(1, flat_damage or round(monster.max_hp * value / 100.0)),
-                )
                 caster = (
                     self.hub.session_for_character(
                         self._safe_int(payload.get("caster_id"), 0)
@@ -38873,6 +38919,11 @@ class FakeFlashSession:
                     else self
                 )
                 owner = caster if caster is not None else self
+                boss = GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss
+                damage = self._monster_damage_amount(
+                    monster,
+                    max(1, flat_damage or self._periodic_damage(owner, monster, boss, value)),
+                )
                 damage = owner._apply_copy_damage_rules(monster, damage)
                 monster.hp -= damage
                 owner._record_world_boss_damage(monster, damage)
@@ -40123,9 +40174,9 @@ class FakeFlashSession:
                     for character_id, progress in monster.hidan_curse_damage.items()
                     if character_id in players_by_id and progress[0] == id(players_by_id[character_id])
                 }
-            if monster.template_id in SASUKE_TRIAL_TEMPLATE_IDS:
+            if self._faces_its_target(monster):
                 self._settle_monster_motion(monster, current)
-                self._face_sasuke_toward_player(monster, current)
+                self._face_boss_toward_player(monster, current)
             definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
             copy1_trainer = (
                 self.active_copy_id == 1
@@ -42266,6 +42317,8 @@ class FakeFlashSession:
             return
         effect_type = PET_MONSTER_DEBUFF_EFFECTS.get(definition.effect_type)
         if effect_type is None:
+            return
+        if effect_type in PLAYER_PERIODIC_DAMAGE_EFFECTS and self._boss_outlevels(GAME_DATA_CATALOG.get_monster_definition(monster.template_id), level):
             return
         duration_ms = max(1_000, definition.duration_ms(level))
         now = time.monotonic()
@@ -47572,12 +47625,16 @@ class FakeFlashSession:
         def item(item_id: int, count: int, prob: int = 10_000) -> dict[str, Any]:
             return {"kind": "item", "itemId": item_id, "count": count, "prob10000": prob, "bind": False}
 
+        shop = snow_movie_shop_pool()
         if not definition.boss:
-            return (item(ENHANCE_BEAD_ID, self.random.randint(1, 3), 3_000), item(self.random.choice(SNOW_MOVIE_GIFTS), 1, 800))
+            rows = [item(ENHANCE_BEAD_ID, self.random.randint(1, 3), 3_000), item(EXPERIENCE_SCROLL_ID, 1, 150), item(self.random.choice(SNOW_MOVIE_GIFTS), 1, 800)]
+            return (*rows, item(self.random.choice(shop), 1, 500)) if shop else tuple(rows)
         final = monster.template_id == SNOW_MOVIE_FINAL_BOSS_ID
         pair = 2 if final else 1
-        rows = [item(ENHANCE_BEAD_ID, 30 if final else 10), item(SNOW_MOVIE_BOSS_GIFT, pair), item(11_010_044, pair),
+        rows = [item(ENHANCE_BEAD_ID, 30 if final else 10), item(EXPERIENCE_SCROLL_ID, 5 if final else 2), item(SNOW_MOVIE_BOSS_GIFT, pair), item(11_010_044, pair),
                 item(11_010_043, pair, 10_000 if final else 5_000)]
+        if shop:
+            rows.extend(item(self.random.choice(shop), 1) for _ in range(4 if final else 2))
         if final:
             rows.append(item(11_000_250, 2))
             books = elemental_book_pool()
@@ -48425,7 +48482,38 @@ class FakeFlashSession:
         return self.random.randint(minimum, minimum * 2)
 
     @synchronized_world_combat
-    def _handle_monster_killed(
+    def _handle_monster_killed(self, monster: MonsterState, critical: bool = False) -> None:
+        """Settle one kill; when a boss falls, tell the player what it dropped."""
+        before = set(self.drops)
+        self._settle_monster_kill(monster, critical)
+        if GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss:
+            self._announce_boss_loot([self.drops[object_id] for object_id in sorted(set(self.drops) - before)])
+
+    def _announce_boss_loot(self, dropped: list["DropState"]) -> None:
+        """A chat line listing a boss's drops, and (through _loot_to_pick_up) a second one when the last of them is picked up."""
+        if not dropped:
+            return
+        counts: dict[str, int] = {}
+        for drop in dropped:
+            if drop.is_money:
+                name, amount = "金币", drop.item_id
+            else:
+                definition = GAME_DATA_CATALOG.get_item_definition(drop.item_id)
+                name, amount = (definition.name if definition is not None else f"物品{drop.item_id}"), max(1, drop.quantity)
+            counts[name] = counts.get(name, 0) + amount
+        shown = [f"{name}x{amount}" for name, amount in list(counts.items())[:BOSS_LOOT_NAMES_SHOWN]]
+        more = f"等{len(counts)}种" if len(counts) > BOSS_LOOT_NAMES_SHOWN else ""
+        self._send_system_chat(f"【首领掉落】共{len(dropped)}件：{'、'.join(shown)}{more}，拾取后会提示。")
+        self._loot_to_pick_up = {drop.object_id for drop in dropped}
+
+    def _loot_picked_up(self, object_id: int) -> None:
+        pending = getattr(self, "_loot_to_pick_up", None)
+        if pending and object_id in pending:
+            pending.discard(object_id)
+            if not pending:
+                self._send_system_chat("【首领掉落】战利品已全部拾取。")
+
+    def _settle_monster_kill(
         self,
         monster: MonsterState,
         critical: bool = False,
@@ -48877,6 +48965,7 @@ class FakeFlashSession:
         self._try_open_mice_boss_portal(monster)
         self._try_open_snow_movie_portal(monster)
         self._spawn_snow_movie_drops(monster, drop_batch_positions)
+        self._spawn_akatsuki_talisman(monster, drop_batch_positions)
         if scheduled_monster_event is not None:
             phase_rows = self._scheduled_phase_reward_rows(monster_event, monster.template_id)
             if phase_rows:
@@ -48899,7 +48988,8 @@ class FakeFlashSession:
                     monster,
                     self._world_boss_bonus_rows(monster, definition)
                     + self._world_boss_yuanbao_rows(definition)
-                    + self._world_boss_eye_rows(definition),
+                    + self._world_boss_eye_rows(definition)
+                    + self._eight_gates_rows(definition),
                     drop_batch_positions,
                 )
             self._spawn_monster_drop_overrides(
@@ -50052,6 +50142,21 @@ class FakeFlashSession:
         amount = definition.level * WORLD_BOSS_YUANBAO_PER_LEVEL
         return ({"itemId": YUANBAO_BAG_ID, "count": 1, "yuanbao": amount, "prob10000": 10_000, "bind": False},)
 
+    @staticmethod
+    def _eight_gates_rows(definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """One 八门神符 from every world Boss of level 60 or more."""
+        if definition.level < TALISMAN_WORLD_BOSS_MIN_LEVEL:
+            return ()
+        return ({"itemId": EIGHT_GATES_TALISMAN_ID, "count": 1, "prob10000": 10_000, "bind": False},)
+
+    def _spawn_akatsuki_talisman(self, monster: MonsterState, drop_batch_positions: list) -> None:
+        """An ordinary monster of the 晓组织 maps may drop an 八门神符 (the bosses there drop theirs as world Bosses)."""
+        if (self.character.map_id not in AKATSUKI_DUNGEON_MAPS or self.active_copy_id is not None
+                or GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss):
+            return
+        row = {"kind": "item", "itemId": EIGHT_GATES_TALISMAN_ID, "count": 1, "prob10000": AKATSUKI_TALISMAN_PER_10K, "bind": False}
+        self._spawn_monster_drop_overrides(monster, (row,), drop_batch_positions)
+
     def _world_boss_eye_rows(self, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
         """One 写轮眼祝福丹 or 写轮眼幸运符, certain to drop, each of the ten kinds with the same chance."""
         item_id = self.random.choice(WORLD_BOSS_EYE_ITEM_IDS)
@@ -50625,7 +50730,7 @@ class FakeFlashSession:
         return 0
 
     def _monster_experience_reward(self, amount: int) -> int:
-        """Apply GameData's transform-card monster-experience percentage."""
+        """Apply GameData's transform-card monster-experience percentage, and the snow dungeon's doubling."""
         rate = max(0, self._equipped_attribute_bonus(EquipmentAttribute.MOB_EXP))
         rate += self._lianzhan_exp_rate()
         rate += self._bond_party_experience_rate()
@@ -50641,7 +50746,7 @@ class FakeFlashSession:
             if self._has_active_vip():
                 rate += event_bonus
         rate += self._active_gain_item_rate("exp")
-        return max(1, round(amount * (100 + rate) / 100))
+        return max(1, round(amount * (100 + rate) / 100 * self._snow_movie_multiplier()))
 
     def _bond_party_experience_rate(self) -> int:
         """Apply 同生共死 only for the real spouse in the same party and world."""
@@ -51172,6 +51277,15 @@ class FakeFlashSession:
             self.handle_item_pickup(f"{op(ClientOpcode.ITEM_PICKUP)}:{drop.object_id}")
 
     def handle_item_pickup(self, read_str: str) -> None:
+        """Pick one drop up, and say so when it was the last of a boss's loot."""
+        fields = self._request_fields(read_str, ClientOpcode.ITEM_PICKUP)
+        object_id = self._safe_int(fields[0], -1) if fields else -1
+        on_the_ground = object_id in self.drops
+        self._pick_up_drop(read_str)
+        if on_the_ground and object_id not in self.drops:
+            self._loot_picked_up(object_id)
+
+    def _pick_up_drop(self, read_str: str) -> None:
         """Move a known map drop into an existing stack or the first free bag slot."""
         fields = self._request_fields(read_str, ClientOpcode.ITEM_PICKUP)
         if not fields:
@@ -51711,7 +51825,7 @@ class FakeFlashSession:
 
     def _has_inventory_capacity(self, rewards: list[tuple[int, int]]) -> bool:
         """Check free slots before transactions that must not partially mutate state."""
-        occupied = {slot for slot in self.store.state.inventory if slot > 0}
+        occupied = {slot for slot in tuple(self.store.state.inventory) if slot > 0}
         required_slots = 0
         for item_id, quantity in rewards:
             if quantity <= 0:
@@ -51727,7 +51841,7 @@ class FakeFlashSession:
                     stack_limit
                     - _safe_item_quantity(current.item_id, current.quantity),
                 )
-                for current in self.store.state.inventory.values()
+                for current in tuple(self.store.state.inventory.values())
                 if current.slot > 0
                 and self._items_can_stack(
                     current,

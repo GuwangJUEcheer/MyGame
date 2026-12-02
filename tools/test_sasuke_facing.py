@@ -44,19 +44,19 @@ class SasukeFacingTests(unittest.TestCase):
             unit = game.MonsterState(template_id=mob_id, x=500, y=400)
             self.session.monsters[unit.object_id] = unit
             self.session.x = 400
-            self.session._face_sasuke_toward_player(unit, 100)
+            self.session._face_boss_toward_player(unit, 100)
             self.assertFalse(unit.facing_right)
             self.assertEqual(int(self.messages[-1].split(':')[10]), 3)
             self.session._broadcast_server_monster_attack(unit, self.session, 100)
             attack_action = unit.client_movement_action
             self.session.x = 600
-            self.session._face_sasuke_toward_player(unit, 100.1)
+            self.session._face_boss_toward_player(unit, 100.1)
             self.assertTrue(unit.facing_right)
             self.assertEqual(unit.client_movement_action, attack_action)
             self.assertEqual(int(self.messages[-1].split(':')[10]), attack_action << 1)
             self.assertGreater(unit.attack_animation_until, 100.1)
             count = len(self.messages)
-            self.session._face_sasuke_toward_player(unit, 100.2)
+            self.session._face_boss_toward_player(unit, 100.2)
             self.assertEqual(len(self.messages), count)
 
     def test_tick_turns_during_attack_cooldown_without_an_extra_hit(self):
@@ -93,11 +93,13 @@ class SasukeFacingTests(unittest.TestCase):
             self.assertFalse(unit.facing_right)
             self.assertEqual(unit.client_movement_action, 1)
 
-    def test_other_monsters_keep_their_existing_facing(self):
-        unit = game.MonsterState(template_id=5200017, x=500, facing_right=True)
+    def test_every_boss_turns_to_the_player_but_an_ordinary_monster_keeps_its_facing(self):
+        boss = game.MonsterState(template_id=5200017, x=500, facing_right=True)
+        plain = game.MonsterState(template_id=1000003, x=500, facing_right=True)
         self.session.x = 100
-        self.session._face_sasuke_toward_player(unit)
-        self.assertTrue(unit.facing_right)
+        self.session._face_boss_toward_player(boss, publish=False)
+        self.session._face_boss_toward_player(plain)
+        self.assertEqual((boss.facing_right, plain.facing_right), (False, True))
         self.assertFalse(self.messages)
 
 

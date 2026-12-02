@@ -104,18 +104,29 @@ class InsideTheDungeonTests(unittest.TestCase):
         result._active_double_gain = outside._active_double_gain = lambda: (False, False)
         self.assertEqual((outside._monster_drop_rate_multiplier(), result._monster_drop_rate_multiplier()), (1.0, 2.0))
 
-    def test_every_monster_may_drop_enhance_beads_and_a_gift_pack(self):
+    def test_the_experience_is_doubled(self):
+        for name in ("_equipped_attribute_bonus", "_lianzhan_exp_rate", "_bond_party_experience_rate"):
+            setattr(game.FakeFlashSession, name, getattr(game.FakeFlashSession, name))
+        result, outside = self.inside(), in_the_wave_country()
+        for each in (result, outside):
+            each._equipped_attribute_bonus = lambda attribute: 0
+            each._lianzhan_exp_rate = each._bond_party_experience_rate = lambda: 0
+            each._active_double_gain = lambda: (False, False)
+            each._active_gain_item_rate = lambda kind: 0
+        self.assertEqual((game.FakeFlashSession._monster_experience_reward(result, 500), game.FakeFlashSession._monster_experience_reward(outside, 500)), (1000, 500))
+
+    def test_every_monster_may_drop_enhance_beads_an_experience_scroll_and_a_gift_pack(self):
         result = self.inside()
         rows = result._snow_movie_drop_rows(monster(MOB_IDS[0]), CATALOG.get_monster_definition(MOB_IDS[0]))
-        self.assertEqual(rows[0]["itemId"], game.ENHANCE_BEAD_ID)
-        self.assertIn(rows[1]["itemId"], game.SNOW_MOVIE_GIFTS)
+        self.assertEqual([rows[0]["itemId"], rows[1]["itemId"]], [game.ENHANCE_BEAD_ID, game.EXPERIENCE_SCROLL_ID])
+        self.assertIn(rows[2]["itemId"], game.SNOW_MOVIE_GIFTS)
 
     def test_the_last_boss_drops_a_full_pile_with_one_of_the_elemental_books(self):
         result = self.inside()
         final = BOSS_IDS[-1]
         rows = result._snow_movie_drop_rows(monster(final), CATALOG.get_monster_definition(final))
         items = {row["itemId"]: row["count"] for row in rows}
-        self.assertEqual((items[game.ENHANCE_BEAD_ID], game.elemental_book_pool()[0] in items), (30, True))
+        self.assertEqual((items[game.ENHANCE_BEAD_ID], items[game.EXPERIENCE_SCROLL_ID], game.elemental_book_pool()[0] in items), (30, 5, True))
 
     def test_killing_the_last_boss_ends_the_run_with_a_minute_to_pick_up(self):
         result = self.inside()
@@ -127,6 +138,51 @@ class InsideTheDungeonTests(unittest.TestCase):
         result._record_snow_movie_kill(monster(game.SNOW_MOVIE_FINAL_BOSS_ID))
         self.assertEqual((result.active_copy_finished, before + game.SNOW_MOVIE_EXIT_SECONDS <= result.active_copy_exit_at <= time.monotonic() + game.SNOW_MOVIE_EXIT_SECONDS),
                          (True, True))
+
+
+class BossRulesTests(unittest.TestCase):
+    def test_a_boss_turns_to_the_player_it_fights_but_an_ordinary_monster_does_not(self):
+        result = session()
+        player = SimpleNamespace(x=900, character=SimpleNamespace(character_id=7), _is_dead=lambda: False)
+        result._monster_world_sessions = lambda: [player]
+        boss = game.MonsterState(template_id=BOSS_IDS[0], x=500, facing_right=False, target_character_id=7)
+        plain = game.MonsterState(template_id=WAVE_COUNTRY_MONSTER, x=500, facing_right=False, target_character_id=7)
+        result._face_boss_toward_player(boss, publish=False)
+        result._face_boss_toward_player(plain, publish=False)
+        self.assertEqual((boss.facing_right, plain.facing_right), (True, False))
+
+    def test_the_dungeon_bosses_hunt_the_players(self):
+        for template_id in BOSS_IDS:
+            behavior = game.boss_behavior(template_id)
+            self.assertEqual((behavior.engages_on_sight, behavior.chases_across_floors), (True, True), template_id)
+
+    def test_the_bosses_pick_their_jutsu_more_often_than_the_monsters_do(self):
+        def weights(template_id):
+            attacks = CATALOG.get_monster_definition(template_id).attacks
+            return sum(a.probability for a in attacks if a.skill_id != 8000) / sum(a.probability for a in attacks)
+        self.assertTrue(all(weights(boss) > 0.5 for boss in BOSS_IDS) and all(weights(mob) > 0.25 for mob in MOB_IDS))
+
+    def test_a_world_boss_of_level_60_or_more_drops_one_eight_gates_talisman(self):
+        rows = game.FakeFlashSession._eight_gates_rows
+        self.assertEqual((len(rows(SimpleNamespace(level=60))), rows(SimpleNamespace(level=59))), (1, ()))
+        self.assertEqual(rows(SimpleNamespace(level=180))[0]["itemId"], game.EIGHT_GATES_TALISMAN_ID)
+
+    def test_an_ordinary_monster_of_the_akatsuki_maps_may_drop_one_and_elsewhere_none_does(self):
+        result = session()
+        result._spawn_monster_drop_overrides = Mock()
+        result.store.state.character.map_id = 110_010_000
+        result._spawn_akatsuki_talisman(monster(WAVE_COUNTRY_MONSTER), [])
+        result.store.state.character.map_id = 109_010_000
+        result._spawn_akatsuki_talisman(monster(WAVE_COUNTRY_MONSTER), [])
+        self.assertEqual(result._spawn_monster_drop_overrides.call_count, 1)
+        self.assertEqual(result._spawn_monster_drop_overrides.call_args.args[1][0]["itemId"], game.EIGHT_GATES_TALISMAN_ID)
+
+    def test_the_talisman_is_sold_in_the_shop_and_a_random_shop_item_is_among_the_dungeon_drops(self):
+        pool = game.snow_movie_shop_pool()
+        self.assertTrue(game.EIGHT_GATES_TALISMAN_ID in pool and game.ENHANCE_BEAD_ID in pool)
+        result = in_the_wave_country()
+        rows = result._snow_movie_drop_rows(monster(MOB_IDS[0]), CATALOG.get_monster_definition(MOB_IDS[0]))
+        self.assertIn(rows[-1]["itemId"], pool)
 
 
 if __name__ == '__main__':
