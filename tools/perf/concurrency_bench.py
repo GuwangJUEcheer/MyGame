@@ -431,7 +431,7 @@ class Bench:
         self.sampler.start()
         for thread in threads:
             thread.start()
-        time.sleep(self.seconds)
+        self.sample_while_running()
         self.stop.set()
         self.sampler.halt.set()
         for thread in threads:
@@ -445,13 +445,28 @@ class Bench:
             session.store.flush_background_writes()
         return self.report(elapsed)
 
+    def sample_while_running(self, every: float = 30.0) -> None:
+        """Wait for the run to end, noting every `every` seconds what must not grow in a long run: memory, threads, entities, pending saves."""
+        self.samples = []
+        begun, first = time.monotonic(), self.sessions[0]
+        while True:
+            left = self.seconds - (time.monotonic() - begun)
+            if left <= 0:
+                return
+            time.sleep(min(every, left))
+            service = getattr(sys.modules.get('save_persistence'), 'SAVE_SERVICE', None)
+            self.samples.append(dict(at=round(time.monotonic() - begun), memory_mb=process_memory_mb(), threads=threading.active_count(),
+                                     blocks=sys.getallocatedblocks(), drops=len(first.drops), monsters=len(first.monsters),
+                                     sessions=len(self.hub.sessions_by_character), pending_saves=len(service._pending) if service else 0,
+                                     simulated_ticks=self.manager.tick_count if self.manager is not None else 0, errors=sum(self.errors.values())))
+
     def report(self, elapsed: float) -> dict:
         outgoing = sum(session.outgoing for session in self.sessions)
         overruns = sum(1 for tick in self.ticks if tick * 1000 > TICK_BUDGET_MS)
         scheduled = round(elapsed / self.game.FakeFlashSession.SOCKET_TICK_SECONDS) * len(self.sessions)
         return dict(seconds=round(elapsed, 1), players=len(self.sessions), counts=dict(self.counts), packets_sent=outgoing,
                     cpu_percent=self.cpu_percent, allocated_blocks_growth=self.blocks_growth, tick_overruns=overruns, memory_mb=self.memory_mb, memory_growth_mb=self.memory_growth_mb,
-                    threads=self.threads, thread_total=sum(self.threads.values()), simulated=self.manager.status() if self.manager is not None else None, ticks=dict(scheduled=scheduled, executed=len(self.ticks), overrun_share=round(overruns / max(1, len(self.ticks)), 4), per_session_ticks=True),
+                    samples=getattr(self, 'samples', []), threads=self.threads, thread_total=sum(self.threads.values()), simulated=self.manager.status() if self.manager is not None else None, ticks=dict(scheduled=scheduled, executed=len(self.ticks), overrun_share=round(overruns / max(1, len(self.ticks)), 4), per_session_ticks=True),
                     per_second=dict(save_writes=round(self.io['writes'] / elapsed, 1), state_snapshots=round(self.work['state_snapshots'] / elapsed, 1),
                                     game_data_parses=round(self.work['game_data_parses'] / elapsed, 1)),
                     saves_per_minute=round(self.io['writes'] / elapsed * 60), state_kb=round(len(json.dumps(self.sessions[0].store.state.to_dict(), ensure_ascii=False)) / 1024),
