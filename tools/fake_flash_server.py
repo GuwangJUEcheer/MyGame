@@ -3113,6 +3113,13 @@ LIANZHAN_MAX_COUNT = 1_000
 INT32_MAX = 2_147_483_647
 
 
+def combat_rate(value: float) -> float:
+    """The chance (0..1) that a critical or an evasion stat of `value` per mille comes up: value / 1000 up to 50%, then 1 - 250 / value.
+    The two parts meet at 500 with the same slope, so a stat is never wasted, and no value reaches 100% (1,000 gives 75%, 2,500 gives 90%)."""
+    value = max(0.0, float(value))
+    return value / 1000 if value <= 500 else 1 - 250 / value
+
+
 def ratio_damage(attack: float, defence: float) -> int:
     """One blow of `attack` against `defence`: attack^2 / (attack + defence). The same curve whoever hits whom, so a defence equal to the attack halves the blow,
     a defence far above it still lets something through, and a defence of 0 lets all of it through."""
@@ -47587,9 +47594,8 @@ class FakeFlashSession:
         )
 
     def _roll_combat_rate(self, value: int) -> bool:
-        """Roll original per-mille combat stats, capped at the game's 50 percent limit."""
-        chance = min(self.COMBAT_RATE_CAP, max(0, value))
-        return self.random.randrange(self.COMBAT_RATE_SCALE) < chance
+        """Roll a player's critical or evasion stat (per mille): linear to 50%, then ever slower, never certain (see combat_rate). The monsters' own critical rolls keep the 50% cap."""
+        return self.random.random() < combat_rate(value)
 
     def _attack_skill_id(self, read_str: str) -> int:
         """Read the skill ID from either the animation or impact phase."""
