@@ -29,7 +29,8 @@ PAINTED = GAME / "movie_expansion" / "susanoo"
 MARKER = "susanoo-canon-v1"
 FIGURE_HEIGHT = {"bones": 560, "body": 560, "complete": 680}     # standing height in pixels: the first two were 320, the full body was already 680
 BACKGROUND_BELOW = 0.22        # a pixel this dark and connected to the picture's border is background; dark lines inside the figure are not
-GLOW_FROM, GLOW_RANGE = 0.03, 0.2
+GLOW_FROM, GLOW_RANGE = 0.07, 0.2
+BONES_HUE_SHIFT = -18          # of 256 hue steps, about 25 degrees from purple towards blue
 FLOOD_SCALE = 4                # the background is found on a quarter-size copy, which is plenty for a flat black border
 
 
@@ -47,9 +48,17 @@ def background_of(brightness: np.ndarray) -> np.ndarray:
     return (flooded & (brightness < BACKGROUND_BELOW))
 
 
+def bluer(picture: Image.Image) -> Image.Image:
+    """The skeleton was painted before the colour was settled: turn its purple towards blue, as far as the other forms."""
+    hue, saturation, value = picture.convert("HSV").split()
+    hue = hue.point(lambda step: (step + BONES_HUE_SHIFT) % 256)
+    return Image.merge("HSV", (hue, saturation, value)).convert("RGB")
+
+
 def solid_figure(path: Path, form: str) -> Image.Image:
     """The painting on black as an opaque sprite: the background is clear, its soft glow fades out, everything inside the figure is solid."""
-    rgb = np.asarray(Image.open(path).convert("RGB"), dtype=np.float32) / 255
+    picture = Image.open(path).convert("RGB")
+    rgb = np.asarray(bluer(picture) if form == "bones" else picture, dtype=np.float32) / 255
     brightness = rgb.max(axis=2)
     glow = np.clip((brightness - GLOW_FROM) / GLOW_RANGE, 0, 1)
     alpha = np.where(background_of(brightness), glow, 1.0).astype(np.float32)
