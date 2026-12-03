@@ -42613,6 +42613,10 @@ class FakeFlashSession:
                 return True
             self._handle_change_map(f"{op(ClientOpcode.CHANGE_MAP)}:2:{portal_id}")
             return True
+        for prefix in ("@剧场", "@movie"):
+            if normalized.lower().startswith(prefix):
+                self._enter_movie_dungeon_by_command(normalized[len(prefix):].strip())
+                return True
         if normalized.lower().replace(" ", "") in ("@百炼解锁", "@pve解锁", "@pveunlock"):
             self._unlock_all_pve_levels()
             return True
@@ -47543,6 +47547,32 @@ class FakeFlashSession:
             self.world_state.movie_portal = portal
             self._send_visible(self._snow_movie_portal_payload(portal))
             self._send_system_chat(f"{dungeon['announcement']}，{seconds}秒内可进入「{dungeon['name']}」。")
+
+    def _movie_dungeon_for_command(self, query: str) -> int | None:
+        """The copy id a `@剧场` argument names: its number in the list (1-7), its copy id, or part of its name."""
+        copy_ids = sorted(MOVIE_DUNGEONS)
+        if query.isdigit() and 1 <= int(query) <= len(copy_ids):
+            return copy_ids[int(query) - 1]
+        if query.isdigit() and int(query) in MOVIE_DUNGEONS:
+            return int(query)
+        named = [copy_id for copy_id in copy_ids if query and query in MOVIE_DUNGEONS[copy_id]["name"]]
+        return named[0] if len(named) == 1 else None
+
+    def _enter_movie_dungeon_by_command(self, query: str) -> None:
+        """`@剧场 <number or name>` walks into that movie dungeon at once, alone, without waiting for an entrance to open."""
+        copy_id = self._movie_dungeon_for_command(query)
+        if copy_id is None:
+            listing = "、".join(f"{number}={MOVIE_DUNGEONS[copy]['name']}" for number, copy in enumerate(sorted(MOVIE_DUNGEONS), 1))
+            self._send_system_chat(f"用法：@剧场 编号或名字。{listing}")
+            return
+        config = GAME_DATA_CATALOG.hidden_copy_config(copy_id)
+        if self.active_copy_id is not None or self.active_hero_copy_id is not None or self.active_pve_level or self._is_dead():
+            self._send_system_chat("请先离开当前副本再进入剧场版副本。")
+        elif self.character.level < config["requiredLevel"]:
+            self._send_system_chat(f"进入{config['name']}需要达到 {config['requiredLevel']} 级。")
+        else:
+            instance_id = self.hub.allocate_copy_instance() if self.hub is not None else time.time_ns() % 1_000_000
+            self._enter_copy_instance(copy_id, instance_id, 1, initialize_instance=True)
 
     def _expire_movie_portal(self, now: float) -> None:
         lock = self.hub.lock if self.hub is not None else nullcontext()

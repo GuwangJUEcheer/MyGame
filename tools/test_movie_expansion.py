@@ -297,3 +297,24 @@ class UntouchedTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChatCommandTests(unittest.TestCase):
+    def test_the_command_names_a_dungeon_by_number_copy_id_or_name(self):
+        result = session_in(100_000_000)
+        named = [result._movie_dungeon_for_command(query) for query in ("1", "30008", "血狱", "不存在", "")]
+        self.assertEqual(named, [30_002, 30_008, 30_007, None, None])
+
+    def test_the_command_walks_a_player_into_the_dungeon_alone(self):
+        result = session_in(100_000_000)
+        result.character.level = 200
+        result._enter_copy_instance = Mock()
+        result._handle_map_chat_command("@剧场 血狱")
+        self.assertEqual(result._enter_copy_instance.call_args.args[::2], (30_007, 1))
+
+    def test_a_player_who_is_too_low_does_not_get_in(self):
+        result = session_in(100_000_000)
+        result.character.level = 1
+        result._enter_copy_instance = Mock()
+        result._handle_map_chat_command("@剧场 3")
+        result._enter_copy_instance.assert_not_called()
