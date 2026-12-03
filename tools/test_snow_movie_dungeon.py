@@ -55,6 +55,12 @@ class DungeonDataTests(unittest.TestCase):
             self.assertEqual((CATALOG.get_skill_definition(skill_id).damage_percent(1), game.ATTACK_ELEMENT_BY_SKILL_ID[skill_id]), (percent, "water"))
 
 
+class MinimapTests(unittest.TestCase):
+    def test_no_map_hides_its_minimap_because_the_client_crashes_entering_one(self):
+        hidden = [map_id for map_id in CATALOG.raw_maps if CATALOG._decode_section(CATALOG.raw_maps[map_id])["info"].get("hideMinimap") == 1]
+        self.assertEqual(hidden, [])
+
+
 class EntranceTests(unittest.TestCase):
     def test_an_ordinary_wave_country_kill_opens_a_shared_entrance_to_the_first_map(self):
         result = in_the_wave_country()
