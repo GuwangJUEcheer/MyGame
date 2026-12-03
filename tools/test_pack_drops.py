@@ -124,6 +124,9 @@ class HiddenMapTests(unittest.TestCase):
         self.assertTrue(average["普通"] < average["优秀"] < average["稀有"])
 
 
+PIECES = {(5, 5), (4, 7), (4, 8), (4, 9), (4, 10)}      # (aptitude, stars): orange +5, purple +7 to +10
+
+
 class HiddenBossEquipmentTests(unittest.TestCase):
     RULE = {"orangePercent": 30, "orangeStars": 5, "purpleStars": [7, 8, 9, 10]}
     CAVE_BOSS = 5_700_001
@@ -142,11 +145,11 @@ class HiddenBossEquipmentTests(unittest.TestCase):
             drops = rewards.kill(session, template)
         return [drop for drop in drops if drop.inventory_item is not None]
 
-    def test_the_rule_is_thirty_percent_orange_plus_five_else_purple_nine_or_ten(self):
+    def test_the_rule_is_thirty_percent_orange_plus_five_else_purple_seven_to_ten(self):
         rules, rng = PackDropRules(self.config(self.RULE)["packDrops"]), random.Random(4)
         draws = [rules.hidden_boss_equipment(10001, rng) for _ in range(60_000)]
-        shares = {draw: round(draws.count(draw) / len(draws), 2) for draw in {(5, 5), (4, 9), (4, 10)}}
-        self.assertEqual((shares, set(draws)), ({(5, 5): 0.30, (4, 9): 0.35, (4, 10): 0.35}, {(5, 5), (4, 9), (4, 10)}))
+        shares = {draw: round(draws.count(draw) / len(draws), 1) for draw in PIECES}
+        self.assertEqual((shares, set(draws)), ({(5, 5): 0.3, (4, 7): 0.2, (4, 8): 0.2, (4, 9): 0.2, (4, 10): 0.2}, PIECES))
 
     def test_a_map_without_the_rule_gives_none(self):
         self.assertIsNone(PackDropRules(self.config(None)["packDrops"]).hidden_boss_equipment(10001, random.Random(1)))
@@ -156,7 +159,7 @@ class HiddenBossEquipmentTests(unittest.TestCase):
         pieces = self.kill_in_the_cave(self.RULE)
         items = [piece.inventory_item for piece in pieces]
         self.assertEqual((len(items), game.GAME_DATA_CATALOG.is_equipment_item(items[0].item_id), game.GAME_DATA_CATALOG.get_pet_equipment_definition(items[1].item_id) is not None,
-                          all((item.aptitude, item.strength_level) in {(5, 5), (4, 9), (4, 10)} for item in items),
+                          all((item.aptitude, item.strength_level) in PIECES for item in items),
                           all(len(item.strength_info) == item.strength_level and item.strength_value > 0 for item in items)), (2, True, True, True, True))
 
     def test_the_piece_is_of_the_boss_level_and_keeps_its_secondary_lines(self):
