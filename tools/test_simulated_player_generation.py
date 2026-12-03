@@ -132,18 +132,20 @@ class EventTests(PlannerCase):
         left = planner.plan(facts(400.0, event=False))
         self.assertEqual((joined, busy, left), (Behavior.EVENT, Behavior.EVENT, Behavior.FARMING))
 
-    def test_an_unwilling_player_does_not_join(self):
-        planner = self.planner(willingness=0.0)
-        self.assertEqual(self.drive(planner, 0, 100, event=True), Behavior.FARMING)
+    def test_every_player_joins_an_open_activity_whatever_its_temperament(self):
+        for willingness in (0.0, 0.2, 1.0):
+            planner = self.planner(willingness=willingness)
+            self.assertEqual(planner.plan(facts(0.0, event=True)), Behavior.EVENT)
 
-    def test_each_player_decides_once_per_opening_so_a_crowd_does_not_all_join(self):
-        joined = 0
-        for seed in range(200):
-            planner = self.planner(willingness=0.5, seed=seed)
-            decisions = {planner.plan(facts(float(second), event=True)) is Behavior.EVENT for second in range(30)}
-            self.assertEqual(len(decisions), 1)           # all joined or none did: no flipping inside one opening
-            joined += True in decisions
-        self.assertTrue(70 <= joined <= 130)
+
+class RotationTests(PlannerCase):
+    def test_every_half_hour_the_main_behaviour_changes(self):
+        planner = self.planner(willingness=1.0)
+        seen = set()
+        for second in range(0, 6 * 3600, 2):
+            seen.add(planner.plan(facts(float(second), event=False)))
+        self.assertGreaterEqual(planner.rotations, 8)
+        self.assertTrue({Behavior.FARMING, Behavior.MEDITATING, Behavior.IDLE} <= seen)
 
 
 class CountingRandom(random.Random):

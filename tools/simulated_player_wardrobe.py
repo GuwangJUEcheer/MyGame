@@ -19,6 +19,7 @@ OTHER_PIECE_CHANCE = 0.6
 BEST_OF = 3                                  # the piece is one of the best this many that the level allows
 MAX_SKILLS = 4
 MIN_HUNTING_MONSTERS = 5
+WEALTH_MICE = (4_100_000, 4_100_019)          # the players' prize: simulated players neither fight them nor count them as monsters to hunt
 TOWN_MAP_ID = 100_000_000                     # the maps a player can walk to from here through portals are the open world; copies, towers and event grounds are not
 
 
@@ -100,7 +101,7 @@ def _hunting_maps(catalog: Any) -> tuple[tuple[float, int, int], ...]:
         levels = [
             definition.level
             for monster in (catalog.get_map(map_id).monsters if catalog.get_map(map_id) else ())
-            if (definition := catalog.get_monster_definition(monster.template_id)) is not None and not definition.boss
+            if (definition := catalog.get_monster_definition(monster.template_id)) is not None and not definition.boss and not WEALTH_MICE[0] <= monster.template_id <= WEALTH_MICE[1]
         ]
         if len(levels) >= MIN_HUNTING_MONSTERS:
             rows.append((sum(levels) / len(levels), map_id, catalog.get_map(map_id).required_level))

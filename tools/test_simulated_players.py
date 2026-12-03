@@ -307,3 +307,31 @@ class FloorTests(SimulatedWorldCase):
         near = type('Monster', (), {'object_id': 2, 'foothold': floor, 'x': 0, 'y': 0})()
         far = type('Monster', (), {'object_id': 1, 'foothold': floor + 99, 'x': 0, 'y': 0})()
         self.assertIs(actor._pick_target([far, near]), near)
+
+
+class EmptyMapTests(SimulatedWorldCase):
+    def start_in_the_town(self):
+        self.profiles = [dict(profile, behavior='farm', mapId=100_000_000) for profile in self.profiles]
+        self.config_path.write_text(json.dumps({'players': self.profiles}), encoding='utf-8')
+        self.start()
+        return self.manager.actors[1]
+
+    def test_a_player_in_a_town_with_nothing_to_fight_moves_to_a_map_with_monsters(self):
+        actor = self.start_in_the_town()
+        actor._tick_farm(1000.0)
+        self.assertEqual(actor.session.character.map_id, 100_000_000)
+        actor._tick_farm(1000.0 + simulated.EMPTY_MAP_SECONDS + 1)
+        self.assertNotEqual(actor.session.character.map_id, 100_000_000)
+
+    def test_a_player_that_came_for_company_stays_where_it_is(self):
+        actor = self.start_in_the_town()
+        actor.stay_until = 5000.0
+        actor._tick_farm(1000.0)
+        actor._tick_farm(1000.0 + simulated.EMPTY_MAP_SECONDS + 1)
+        self.assertEqual(actor.session.character.map_id, 100_000_000)
+
+    def test_wealth_mice_are_nobodys_to_hunt(self):
+        actor = self.start_in_the_town()
+        mouse = type('Monster', (), {'template_id': 4_100_000, 'hp': 10, 'respawn_at': 0})()
+        actor.session.monsters = {1: mouse}
+        self.assertEqual(actor._normal_monsters(), [])

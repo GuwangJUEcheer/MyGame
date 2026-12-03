@@ -21,7 +21,7 @@ from simulated_player_activities import activities_for
 from simulated_player_behavior import Behavior, BehaviorPlanner, Facts
 from simulated_player_pvp import FIGHT_MODE, HostileRoutine
 from simulated_player_generator import SimulatedPerson, generate_person
-from simulated_player_wardrobe import Wardrobe, build_state
+from simulated_player_wardrobe import WEALTH_MICE, Wardrobe, build_state
 
 
 VISIBLE_TICK_SECONDS = (0.18, 0.28)
@@ -30,7 +30,9 @@ ACTOR_BUDGET_SECONDS = 0.008          # the most one world tick spends on simula
 START_SPREAD_SECONDS = 1.0            # the first decisions of the actors are spread over this time
 MEDITATION_REPLAY_SECONDS = 1.5
 MAX_TEST_PLAYERS = 20
+EMPTY_MAP_SECONDS = 20.0               # with no monster to hunt this long a player moves to another map
 HOP_SECONDS = 2.5                     # the least time between two jumps to another floor
+COMPANY_STAY_SECONDS = 600.0           # how long a player that came to keep company stays on that map, whether it can fight there or not
 COMPANY_PER_PLAYER = 3                # how many simulated players come to a real player whose map has none
 SIMULATED_CHARACTER_ID_BASE = 700_000_000      # their own id range: nothing a real account can ever be given
 SEED_BASE = 20_261_202                         # slot n is always the same person: seed = SEED_BASE + n
@@ -102,6 +104,7 @@ class SimulatedPlayerActor:
         self.profile = profile
         self.person: SimulatedPerson = generate_person(SEED_BASE + profile.slot)
         self.random = random.Random(self.person.seed)
+        self.wardrobe = wardrobe
         self.skill_ids = wardrobe.skills_for(self.random, self.person)
         map_id = profile.map_id or (
             wardrobe.hunting_map_for(self.random, self.person)
@@ -135,6 +138,9 @@ class SimulatedPlayerActor:
         self.next_decision_at = 0.0
         self.next_map_change_at = time.monotonic() + self.random.uniform(50.0, 110.0)
         self.next_hop_at = 0.0
+        self.empty_since = 0.0           # since when there has been nothing to fight on this map
+        self.stay_until = 0.0            # it came to keep a real player company and stays here, fighting or not
+        self.rotations_seen = 0
         self.next_meditation_replay_at = 0.0
         self.meditation_target_x = self.session.x
         self.meditation_target_y = self.session.y
@@ -384,7 +390,7 @@ class SimulatedPlayerActor:
             if monster.hp <= 0 or monster.respawn_at:
                 continue
             definition = self.server.GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
-            if definition is None or definition.boss:
+            if definition is None or definition.boss or WEALTH_MICE[0] <= monster.template_id <= WEALTH_MICE[1]:
                 continue
             result.append(monster)
         return result
@@ -439,9 +445,37 @@ class SimulatedPlayerActor:
         self._ground_session_position()
         self._broadcast_action(1, force=True)
 
+    def _move_to_another_hunting_map(self, now: float) -> None:
+        """Where there is nothing to fight it goes to a map with monsters its level can take on."""
+        for _ in range(8):
+            map_id = self.wardrobe.hunting_map_for(self.random, self.person, spread=6)
+            if map_id and map_id != self.session.character.map_id:
+                break
+        else:
+            return
+        self.session._warp_to_map(map_id)
+        self._ground_session_position()
+        self._broadcast_action(1, force=True)
+        self.target_object_id = 0
+        self.empty_since = 0.0
+        self.next_map_change_at = now + self.random.uniform(50.0, 110.0)
+
+    def _leave_a_map_with_nothing_to_fight(self, monsters: list[Any], now: float) -> bool:
+        """True when it is leaving: the map has no monster to hunt for EMPTY_MAP_SECONDS (a town, a boss-only map, all of them killed and not back yet)."""
+        if monsters or now < self.stay_until:
+            self.empty_since = 0.0
+            return False
+        self.empty_since = self.empty_since or now
+        if now - self.empty_since < EMPTY_MAP_SECONDS:
+            return False
+        self._move_to_another_hunting_map(now)
+        return True
+
     def _tick_farm(self, now: float) -> None:
         self._refresh_due_monsters_without_player_controller(now)
         monsters = self._normal_monsters()
+        if self._leave_a_map_with_nothing_to_fight(monsters, now):
+            return
         target = self.session.monsters.get(self.target_object_id)
         if target not in monsters or not self._is_on_my_floor(target) and self._monsters_on_my_floor(monsters):
             target = self._pick_target(monsters)
@@ -552,6 +586,10 @@ class SimulatedPlayerActor:
             event_open=self._open_activity() is not None,
         )
         routine = ROUTINE_OF[self.planner.plan(facts)]
+        if self.planner.rotations != self.rotations_seen:
+            self.rotations_seen = self.planner.rotations
+            if routine == "farm" and now >= self.stay_until:
+                self._move_to_another_hunting_map(now)
         if routine == self.behavior:
             return
         if self.activity is not None and routine != "event":
@@ -589,7 +627,7 @@ class SimulatedPlayerActor:
         elif behavior == "hostile":
             self._tick_hostile(now)
         elif behavior == "idle":
-            self._walk_toward(self.session.x, self.session.y)        # stands
+            self._tick_walk_behavior(now, speed=90.0)                # strolls
         elif behavior == "quest":
             self._tick_walk_behavior(now, speed=105.0)
             self._change_route_map(now)
@@ -828,6 +866,7 @@ class SimulatedPlayerManager:
                 if runtime.actor.session.line_id == session.line_id and runtime.actor.profile.behavior == AUTO_BEHAVIOR
             ][:COMPANY_PER_PLAYER]
         for actor in company:
+            actor.stay_until = time.monotonic() + COMPANY_STAY_SECONDS
             actor.session._warp_to_map(session.character.map_id)
             actor._ground_session_position()
             actor._broadcast_action(1, force=True)

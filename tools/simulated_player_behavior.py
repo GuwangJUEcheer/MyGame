@@ -25,6 +25,8 @@ MEDITATE_UNTIL = 0.90                  # and the share that lets it go on
 HOSTILE_SECONDS = 20.0                 # how long it stays angry after a hit
 IDLE_SECONDS = (5.0, 20.0)
 IDLE_CHANCE_AT_REVIEW = 0.3            # times its restlessness
+ROTATION_SECONDS = 30 * 60.0           # every half hour the main thing it does changes: fight in another place, sit and recover, or wander
+ACTIVITY_JOIN_CHANCE = 1.0             # every simulated player takes part in a world activity that opens
 
 
 class Behavior(str, Enum):
@@ -33,6 +35,9 @@ class Behavior(str, Enum):
     HOSTILE = "hostile"
     EVENT = "event"
     IDLE = "idle"
+
+
+ROTATION = (Behavior.FARMING, Behavior.FARMING, Behavior.FARMING, Behavior.MEDITATING, Behavior.IDLE)    # what a rotation picks from; the current one is left out
 
 
 @dataclass(frozen=True)
@@ -54,6 +59,8 @@ class BehaviorPlanner:
         self.next_review_at = now + person.decision_offset_seconds + rng.uniform(*REVIEW_SECONDS)
         self.until = 0.0                      # when a timed behaviour (hostile, idle) ends
         self.joined_event = False
+        self.rotate_at = now + person.decision_offset_seconds + rng.uniform(0.0, ROTATION_SECONDS)     # spread, so they do not all change together
+        self.rotations = 0                    # how many times the main behaviour was rotated; the actor moves to another map on a rotation to farming
 
     def plan(self, facts: Facts) -> Behavior:
         immediate = self._event_driven_change(facts)
@@ -75,7 +82,7 @@ class BehaviorPlanner:
             return Behavior.HOSTILE
         if facts.event_open and not self.joined_event and self.behavior is not Behavior.EVENT:
             self.joined_event = True          # decided once per opening: asking again each turn would make everyone join
-            if self.rng.random() < self.person.temperament.activity_willingness:
+            if self.rng.random() < ACTIVITY_JOIN_CHANCE:
                 return Behavior.EVENT
         if not facts.event_open:
             self.joined_event = False
@@ -91,7 +98,7 @@ class BehaviorPlanner:
                 self._enter(Behavior.FARMING, facts.now)
             return
         if self.behavior is Behavior.MEDITATING:
-            if min(facts.hp_share, facts.chakra_share) >= MEDITATE_UNTIL:
+            if min(facts.hp_share, facts.chakra_share) >= MEDITATE_UNTIL and facts.now >= self.until:
                 self._enter(Behavior.FARMING, facts.now)
             return
         if self.behavior is Behavior.IDLE:
@@ -100,10 +107,20 @@ class BehaviorPlanner:
             return
         if min(facts.hp_share, facts.chakra_share) < MEDITATE_BELOW:
             self._enter(Behavior.MEDITATING, facts.now)
+        elif facts.now >= self.rotate_at and not facts.in_combat:
+            self._rotate(facts.now)
         elif facts.now >= self.next_review_at and not facts.in_combat:
             self.next_review_at = facts.now + self.rng.uniform(*REVIEW_SECONDS)
             if self.rng.random() < IDLE_CHANCE_AT_REVIEW * self.person.temperament.restlessness:
                 self._enter(Behavior.IDLE, facts.now)
+
+    def _rotate(self, now: float) -> None:
+        """Half-hourly: something other than what it has been doing, held until the next rotation."""
+        self.rotate_at = now + ROTATION_SECONDS
+        self.rotations += 1
+        self._enter(self.rng.choice([choice for choice in ROTATION if choice is not self.behavior]), now)
+        if self.behavior in (Behavior.MEDITATING, Behavior.IDLE):
+            self.until = self.rotate_at
 
     def _enter(self, behavior: Behavior, now: float) -> None:
         self.behavior = behavior
@@ -111,3 +128,5 @@ class BehaviorPlanner:
             self.until = now + HOSTILE_SECONDS
         elif behavior is Behavior.IDLE:
             self.until = now + self.rng.uniform(*IDLE_SECONDS)
+        elif behavior is Behavior.MEDITATING:
+            self.until = 0.0
