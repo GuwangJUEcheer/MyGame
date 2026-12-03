@@ -61,6 +61,13 @@ class MinimapTests(unittest.TestCase):
         self.assertEqual(hidden, [])
 
 
+class MovieBossBehaviourTests(unittest.TestCase):
+    def test_every_boss_of_the_movie_dungeons_goes_for_players_on_sight(self):
+        bosses = {boss for row in game.MOVIE_DUNGEONS.values() for boss in (row["finalBossId"], row.get("hiddenBossId", 0)) if boss}
+        self.assertTrue(bosses)
+        self.assertTrue(all(game.boss_behavior(boss).engages_on_sight and game.boss_behavior(boss).chases_across_floors for boss in bosses))
+
+
 class EntranceTests(unittest.TestCase):
     def test_an_ordinary_wave_country_kill_opens_a_shared_entrance_to_the_first_map(self):
         result = in_the_wave_country()
