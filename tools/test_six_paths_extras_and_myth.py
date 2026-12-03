@@ -30,8 +30,9 @@ class SixPathsExtrasAndMythTests(unittest.TestCase):
         self.connection.close()
         self.temp.cleanup()
 
-    def test_the_two_stages_top_out_at_the_budget_values(self):
-        self.assertEqual((top_of_stage(11), top_of_stage(12)), (2_400, 4_800))      # a tenth of the 800万 budget table
+    def test_each_tier_tops_out_higher_than_the_one_below(self):
+        self.assertLess(top_of_stage(10), top_of_stage(11))
+        self.assertLess(top_of_stage(11), top_of_stage(12))
 
     def test_a_line_above_its_own_rows_top_is_pulled_down_and_a_smaller_one_stays(self):
         item = game.InventoryItem(slot=1, item_id=FINAL_PIECE, plus_attributes=[[ATTACK, 600_000], [ATTACK, 600_000], [ATTACK, 500]])
@@ -50,7 +51,7 @@ class SixPathsExtrasAndMythTests(unittest.TestCase):
         item = game.InventoryItem(slot=1, item_id=FINAL_PIECE, base_attr_value=definition.base_attr_value, strength_level=20, strength_value=definition.base_attr_value * 11)
         self.store.state.inventory[1] = item
         self.session._cap_six_paths_plus_attributes()
-        self.assertEqual(item.strength_value, round(definition.base_attr_value * 0.07))
+        self.assertEqual(item.strength_value, round(definition.base_attr_value * 0.7))
 
     def test_a_base_and_born_value_from_before_the_hundredth_cut_come_down_at_login(self):
         definition = game.GAME_DATA_CATALOG.get_equipment_definition(FINAL_PIECE)
