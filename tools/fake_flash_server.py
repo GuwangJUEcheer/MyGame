@@ -162,7 +162,7 @@ SUSANOO_SLANT_FACE = 10_000_093          # the complete 须佐 seen slanting fro
 SLANT_OPTION = 1_000 + SUSANOO_COMPLETE_STAGE     # its value in the effect switch (not a stage: the client never sees it as one)
 
 
-SUSANOO_FORM_NAMES = ("骷髅", "三阶", "完全体")
+SUSANOO_FORM_NAMES = ("骷髅", "二阶", "完全体")
 STATE_QUERY_BELOW = -50      # a client value below this asks for the effect switch state (it opens the picker) instead of choosing
 
 
@@ -28977,11 +28977,13 @@ class FakeFlashSession:
             actual = max(1, progression.stages.get("写轮眼", 1))
             value = progression.effect_xielunyan_stage or actual      # the client shows this stage's eye, so it is always a stage
             follow = progression.effect_xielunyan_stage == 0
+            listed = min(actual, SUSANOO_COMPLETE_STAGE)           # the stages after the complete 须佐 only repeat it
+            value = min(value, listed)
             names = {0: "跟随实际"}
-            for stage in range(1, actual + 1):
+            for stage in range(1, listed + 1):
                 row = GAME_DATA_CATALOG.get_cultivation_stage("XieLunYan", stage)
                 names[stage] = susanoo_option_label(str(row.get("name") or f"写轮眼{stage}阶"), stage)
-            options = [0, *range(1, actual + 1)]
+            options = [0, *range(1, listed + 1)]
             if actual >= SUSANOO_COMPLETE_STAGE:
                 names[SLANT_OPTION] = "完全体·斜视"           # the menu is 120 px wide: six characters and the ▶ fit
                 names[SUSANOO_COMPLETE_STAGE] = "完全体·平视"

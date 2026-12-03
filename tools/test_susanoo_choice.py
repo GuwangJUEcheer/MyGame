@@ -58,7 +58,7 @@ class SlantedCompleteTests(unittest.TestCase):
 class OptionLabelTests(unittest.TestCase):
     def test_a_stage_that_shows_a_form_names_it_and_a_lower_stage_does_not(self):
         self.assertEqual([game.susanoo_option_label("写轮眼", stage) for stage in (5, 6, 7, 8, 11)],
-                         ["写轮眼", "须佐·骷髅", "须佐·三阶", "须佐·完全体", "须佐·完全体"])
+                         ["写轮眼", "须佐·骷髅", "须佐·二阶", "须佐·完全体", "须佐·完全体"])
 
 
 class EffectSwitchTests(unittest.TestCase):
@@ -84,3 +84,16 @@ class EffectSwitchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MenuTests(unittest.TestCase):
+    def test_the_menu_lists_each_form_once_with_the_complete_one_level_and_slanting(self):
+        result = session_at(15)
+        result._send_effect_switch_state = game.FakeFlashSession._send_effect_switch_state.__get__(result)
+        result.wire_mode = "text"
+        result.send_text = Mock()
+        result._send_effect_switch_state(1)
+        menu = result.send_text.call_args.args[0].split(":")[-1]
+        labels = [entry.split("|")[1] for entry in menu.split("@")]
+        self.assertEqual(labels[-4:], ["须佐·骷髅", "须佐·二阶", "完全体·平视", "完全体·斜视"])
+        self.assertEqual(sum("完全体" in label for label in labels), 2)
