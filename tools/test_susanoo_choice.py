@@ -36,6 +36,12 @@ class FaceForStageTests(unittest.TestCase):
         self.assertEqual([game.susanoo_face_for_stage(stage) for stage in (6, 7, 8, 11)], [BONES, BODY, COMPLETE, COMPLETE])
 
 
+class OptionLabelTests(unittest.TestCase):
+    def test_a_stage_that_shows_a_form_names_it_and_a_lower_stage_does_not(self):
+        self.assertEqual([game.susanoo_option_label("写轮眼", stage) for stage in (5, 6, 7, 8, 11)],
+                         ["写轮眼", "写轮眼·须佐骷髅", "写轮眼·须佐三阶", "写轮眼·须佐完全体", "写轮眼·须佐完全体"])
+
+
 class EffectSwitchTests(unittest.TestCase):
     def test_following_the_actual_stage_shows_the_newest_form(self):
         self.assertEqual(shown_face(session_at(8)), COMPLETE)

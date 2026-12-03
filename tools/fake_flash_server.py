@@ -159,9 +159,23 @@ SUSANOO_FACES = (10_000_091, 10_000_092, 10_000_090)
 SUSANOO_FIRST_STAGE = 6
 
 
+SUSANOO_FORM_NAMES = ("骷髅", "三阶", "完全体")
+
+
+def susanoo_form_for_stage(shown_stage: int) -> int:
+    """1-based form shown at this stage of the 写轮眼 (the newest one from the last stage on); 0 when the stage shows none."""
+    return max(0, min(len(SUSANOO_FACES), shown_stage - SUSANOO_FIRST_STAGE + 1))
+
+
 def susanoo_face_for_stage(shown_stage: int) -> int:
-    form = min(len(SUSANOO_FACES), shown_stage - SUSANOO_FIRST_STAGE + 1)
+    form = susanoo_form_for_stage(shown_stage)
     return SUSANOO_FACES[form - 1] if form > 0 else 0
+
+
+def susanoo_option_label(stage_name: str, stage: int) -> str:
+    """The name of a stage in the 写轮眼 panel's effect switch, with the 须佐 form that stage shows."""
+    form = susanoo_form_for_stage(stage)
+    return f"{stage_name}·须佐{SUSANOO_FORM_NAMES[form - 1]}" if form else stage_name
 
 
 def resolve_ling_face(
@@ -28937,7 +28951,7 @@ class FakeFlashSession:
             names = {0: "跟随实际"}
             for stage in range(1, actual + 1):
                 row = GAME_DATA_CATALOG.get_cultivation_stage("XieLunYan", stage)
-                names[stage] = str(row.get("name") or f"写轮眼{stage}阶")
+                names[stage] = susanoo_option_label(str(row.get("name") or f"写轮眼{stage}阶"), stage)
             options = [0, *range(1, actual + 1)]
         elif effect_type == 2:
             actual = self._skill_jingjie_realm()
