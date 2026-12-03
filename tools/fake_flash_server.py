@@ -27841,24 +27841,23 @@ class FakeFlashSession:
         )
 
     def handle_cash_search(self, read_str: str) -> None:
-        """Search every tab of the mall by item name and optional price range."""
+        """Search the local GameData catalog by original item name and optional price range."""
         fields = self._request_fields(read_str, ClientOpcode.CASH_SEARCH)
         keyword = fields[1].strip().lower() if len(fields) > 1 else ""
         minimum_price = max(0, self._safe_int(fields[2], 0)) if len(fields) > 2 else 0
         maximum_price = max(0, self._safe_int(fields[3], 0)) if len(fields) > 3 else 0
         index_begin = self._safe_int(fields[4], 0) if len(fields) > 4 else 0
         matches: list[int] = []
-        for category in CashShopCategory:
-            for item_id in self._cash_shop_item_ids(int(category)):
-                definition = GAME_DATA_CATALOG.get_item_definition(item_id)
-                if definition is None or item_id in matches:
-                    continue
-                price = self._cash_shop_price(item_id, int(category))
-                if keyword and keyword not in definition.name.lower():
-                    continue
-                if price < minimum_price or (maximum_price > 0 and price > maximum_price):
-                    continue
-                matches.append(item_id)
+        for item_id in self._cash_shop_item_ids():
+            definition = GAME_DATA_CATALOG.get_item_definition(item_id)
+            if definition is None:
+                continue
+            price = self._cash_shop_price(item_id, int(CashShopCategory.COMMON))
+            if keyword and keyword not in definition.name.lower():
+                continue
+            if price < minimum_price or (maximum_price > 0 and price > maximum_price):
+                continue
+            matches.append(item_id)
         self._send_cash_items(
             ServerOpcode.CASH_SEARCH,
             matches,
