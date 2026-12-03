@@ -163,6 +163,7 @@ SLANT_OPTION = 1_000 + SUSANOO_COMPLETE_STAGE     # its value in the effect swit
 
 
 SUSANOO_FORM_NAMES = ("骷髅", "三阶", "完全体")
+STATE_QUERY_BELOW = -50      # a client value below this asks for the effect switch state (it opens the picker) instead of choosing
 
 
 def susanoo_form_for_stage(shown_stage: int) -> int:
@@ -177,9 +178,9 @@ def susanoo_face_for_stage(shown_stage: int, slanted: bool = False) -> int:
 
 
 def susanoo_option_label(stage_name: str, stage: int) -> str:
-    """The name of a stage in the 写轮眼 panel's effect switch, with the 须佐 form that stage shows."""
+    """The name of a stage in the effect switch's menu (only 120 px wide): a stage that shows a 须佐 form is named after the form."""
     form = susanoo_form_for_stage(stage)
-    return f"{stage_name}·须佐{SUSANOO_FORM_NAMES[form - 1]}" if form else stage_name
+    return f"须佐·{SUSANOO_FORM_NAMES[form - 1]}" if form else stage_name
 
 
 def resolve_ling_face(
@@ -28954,7 +28955,7 @@ class FakeFlashSession:
         progression = self.store.state.progression
         if effect_type == 1:
             actual = max(1, progression.stages.get("写轮眼", 1))
-            value = SLANT_OPTION if progression.susanoo_slanted else progression.effect_xielunyan_stage or actual
+            value = progression.effect_xielunyan_stage or actual      # the client shows this stage's eye, so it is always a stage
             follow = progression.effect_xielunyan_stage == 0
             names = {0: "跟随实际"}
             for stage in range(1, actual + 1):
@@ -28962,9 +28963,11 @@ class FakeFlashSession:
                 names[stage] = susanoo_option_label(str(row.get("name") or f"写轮眼{stage}阶"), stage)
             options = [0, *range(1, actual + 1)]
             if actual >= SUSANOO_COMPLETE_STAGE:
-                names[SLANT_OPTION] = f"{names[SUSANOO_COMPLETE_STAGE]}·斜视"
-                names[SUSANOO_COMPLETE_STAGE] += "·平视"
+                names[SLANT_OPTION] = f"{names[SUSANOO_COMPLETE_STAGE]}(斜视)"
+                names[SUSANOO_COMPLETE_STAGE] += "(平视)"
                 options.append(SLANT_OPTION)
+            current = SLANT_OPTION if progression.susanoo_slanted else 0 if follow else value
+            names[current] = f"▶{names[current]}"
         elif effect_type == 2:
             actual = self._skill_jingjie_realm()
             value = progression.effect_skill_jingjie if progression.effect_skill_jingjie >= 0 else actual
@@ -28998,7 +29001,7 @@ class FakeFlashSession:
         effect_type = self._safe_int(fields[0], -1)
         value = self._safe_int(fields[1], -999)
         progression = self.store.state.progression
-        if value == -999:
+        if value < STATE_QUERY_BELOW:
             self._send_effect_switch_state(effect_type)
             return
         with self.store.lock:
