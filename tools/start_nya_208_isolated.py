@@ -64,6 +64,9 @@ NYA208_CASH_ROW_STRUCT = struct.Struct("<iii bb ii b ii bbb ii b")
 # them as explicit server-side additions so category/search/detail/purchase use
 # one native CashItemInfo contract without rewriting the evidence capture.
 NYA208_CASH_CATALOG_ADDITIONS = {
+    0: (
+        (16000190, 50000, 50000, 15027001),  # 能量灵符
+    ),
     3: (
         (4019, 3888, 1888, 16000184),
         (4020, 688, 488, 16000185),
