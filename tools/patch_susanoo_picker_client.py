@@ -7,6 +7,7 @@ UIConfig.effectSwitchPendingPopup is set) but nothing ever asked for it. This pa
     whose click goes to the window's own onClickBtn;
   * prefixes TongshuWindow.onClickBtn with: if (event.target.name == "susanooPicker") { UIConfig.effectSwitchPendingPopup = 1;
     API.client.requestEffectSwitch(1, -100); return; }      // a negative value only asks for the state; the menu opens when it arrives
+  * opens the form menu as wide as its longest label instead of 120 px (the names of the 须佐 views were cut off);
   * shortens the labels of the three 须佐 stage buttons (须佐之男一阶段 ...) so they fit the 70 px buttons instead of being cut off.
 
 Two strings are added at the end of the ABC string pool; every other string, multiname and instruction keeps its index, and the only
@@ -29,7 +30,9 @@ ASSET_DIR = Path(__file__).resolve().parents[1] / "www/act_web_nya_208_isolated/
 QUERY_VALUE = -100
 PICKER_NAME = "susanooPicker"
 PICKER_LABEL = "写轮眼设置"
-PICKER_BOX = {"x": 303, "y": 176, "width": 110}
+PICKER_BOX = {"x": 303, "y": 166, "width": 110}      # high enough that the window's lower edge does not cut the label
+MENU_WIDTH_ARGUMENT = 120               # MPopupMenu(labels, 120) in showEffectPickerWithOptions: a fixed width that cuts the longer form names
+AUTO_MENU_WIDTH = 0                     # 0 makes the menu as wide as its widest label
 SHORT_LABELS = {"须佐之男一阶段": "须佐一阶段", "须佐之男二阶段": "须佐二阶段", "完全体须佐能乎": "完全体须佐"}   # five characters fit a button
 GETLOCAL0, GETLOCAL1, DUP, SWAP, RETURNVOID = 0xD0, 0xD1, 0x2A, 0x2B, 0x47
 PUSHBYTE, PUSHSHORT, PUSHSTRING, PUSHTRUE, PUSHFALSE = 0x24, 0x25, 0x2C, 0x26, 0x27
@@ -150,6 +153,18 @@ def picker_click_code(abc: bag.Abc, name: int) -> bytes:
             + bytes([PUSHSTRING]) + u30(name) + bytes([IFNE]) + s24(len(open_menu)) + open_menu)
 
 
+def widen_effect_menu(abc: bag.Abc) -> None:
+    """MPopupMenu(labels, 120) becomes MPopupMenu(labels, 0): the same two bytes, so nothing moves."""
+    method = abc.method_index("CharactorInfoPane", "showEffectPickerWithOptions")
+    code = abc.code(method)
+    widths = [i for i in bag.decode(code) if i.opcode == PUSHBYTE and i.operands[0] == MENU_WIDTH_ARGUMENT]
+    if len(widths) != 1:
+        raise ValueError("CharactorInfoPane.showEffectPickerWithOptions does not build its menu as expected")
+    patched = bytearray(code)
+    patched[widths[0].start + 1] = AUTO_MENU_WIDTH
+    abc.set_code(method, bytes(patched))
+
+
 def patch_abc(data: bytes) -> bytes:
     added = [PICKER_LABEL, PICKER_NAME, *SHORT_LABELS.values()]
     data, indexes = add_strings(data, added)
@@ -173,6 +188,7 @@ def patch_abc(data: bytes) -> bytes:
         raise ValueError("TongshuWindow.onClickBtn is not the expected method")
     no_exception_table(abc, click)
     abc.set_code(click, code[:9] + picker_click_code(abc, name) + code[9:])
+    widen_effect_menu(abc)
     return bytes(abc.data)
 
 

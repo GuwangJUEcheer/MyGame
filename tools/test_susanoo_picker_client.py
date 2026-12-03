@@ -45,6 +45,13 @@ class SusanooPickerClientTests(unittest.TestCase):
         for short in patch.SHORT_LABELS.values():
             self.assertIn(short.encode(), payload)
 
+    def test_the_form_menu_is_as_wide_as_its_longest_label(self):
+        tag, payload = tongshu_window(MAIN_LIB.read_bytes())
+        abc = bag.Abc(payload[bag.abc_start(payload, tag):])
+        code = abc.code(abc.method_index("CharactorInfoPane", "showEffectPickerWithOptions"))
+        pushed = [i.operands[0] for i in bag.decode(code) if i.opcode == patch.PUSHBYTE]
+        self.assertNotIn(patch.MENU_WIDTH_ARGUMENT, pushed)
+
     def test_the_patch_is_refused_once_applied(self):
         with self.assertRaises(ValueError):
             patch.patch_swf(MAIN_LIB.read_bytes())
