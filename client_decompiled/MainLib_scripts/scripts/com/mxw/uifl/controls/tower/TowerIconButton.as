@@ -1,0 +1,73 @@
+package com.mxw.uifl.controls.tower
+{
+   import com.mxw.common.gameCommon.config.Config;
+   import com.mxw.uifl.utils.StyleUtil;
+   import flash.display.Loader;
+   import flash.display.Sprite;
+   import flash.events.Event;
+   import flash.events.IOErrorEvent;
+   import flash.events.MouseEvent;
+   import flash.events.SecurityErrorEvent;
+   import flash.net.URLRequest;
+   
+   public class TowerIconButton extends Sprite
+   {
+      
+      private static const ICON_WIDTH:Number = 42;
+      
+      private static const ICON_HEIGHT:Number = 42;
+      
+      private var _loader:Loader;
+      
+      public function TowerIconButton()
+      {
+         super();
+         buttonMode = true;
+         useHandCursor = true;
+         mouseChildren = false;
+         graphics.beginFill(0,0);
+         graphics.drawRect(0,0,ICON_WIDTH,ICON_HEIGHT);
+         graphics.endFill();
+         addEventListener(MouseEvent.ROLL_OVER,this.onRollOver,false,0,true);
+         addEventListener(MouseEvent.ROLL_OUT,this.onRollOut,false,0,true);
+         this.loadIcon();
+      }
+      
+      private function onRollOver(param1:MouseEvent) : void
+      {
+         if(this._loader)
+         {
+            this._loader.filters = [StyleUtil.getLightFilter(30)];
+         }
+      }
+      
+      private function onRollOut(param1:MouseEvent) : void
+      {
+         if(this._loader)
+         {
+            this._loader.filters = [StyleUtil.getLightFilter(0)];
+         }
+      }
+      
+      private function loadIcon() : void
+      {
+         this._loader = new Loader();
+         this._loader.contentLoaderInfo.addEventListener(Event.COMPLETE,this.onIconLoaded,false,0,true);
+         this._loader.contentLoaderInfo.addEventListener(IOErrorEvent.IO_ERROR,this.onIconError,false,0,true);
+         this._loader.contentLoaderInfo.addEventListener(SecurityErrorEvent.SECURITY_ERROR,this.onIconError,false,0,true);
+         addChild(this._loader);
+         this._loader.load(new URLRequest(Config.BASE_URL + "images/custom-icons/tower.png?v=20260808-2"));
+      }
+      
+      private function onIconLoaded(param1:Event) : void
+      {
+         this._loader.width = ICON_WIDTH;
+         this._loader.height = ICON_HEIGHT;
+      }
+      
+      private function onIconError(param1:Event) : void
+      {
+      }
+   }
+}
+
