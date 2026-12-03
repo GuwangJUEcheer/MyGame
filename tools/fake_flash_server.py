@@ -37887,6 +37887,8 @@ class FakeFlashSession:
     @staticmethod
     def _faces_its_target(monster: MonsterState) -> bool:
         """Every boss (and Sasuke's trial forms, which are bosses too) turns to the player it fights, instead of keeping the way it last walked."""
+        if monster.template_id == OROCHIMARU_CLONE_TEMPLATE_ID:
+            return False   # a Boss row, but it runs from players: facing them while it runs away looked like walking backwards
         return monster.template_id in SASUKE_TRIAL_TEMPLATE_IDS or GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss
 
     def _face_boss_toward_player(
