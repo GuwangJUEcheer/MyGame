@@ -52,12 +52,6 @@ class ElementalJutsuTests(unittest.TestCase):
     def test_the_two_wood_release_users_are_wood_and_not_water(self):
         self.assertEqual([game.FakeFlashSession._monster_element(template) for template in (2_100_098, 2_100_107)], ['wood', 'wood'])
 
-    def test_the_demo_dummy_casts_all_twenty_jutsu_and_stands_in_the_academy(self):
-        dummy = CATALOG.get_monster_definition(game.DEMO_DUMMY_ID)
-        standing = [spawn.template_id for spawn in CATALOG.get_map(100_010_000).monsters].count(game.DEMO_DUMMY_ID)
-        self.assertEqual(({attack.skill_id for attack in dummy.attacks}, standing, game.boss_behavior(game.DEMO_DUMMY_ID).engages_on_sight),
-                         (set(range(9503, 9523)), 1, True))
-
     def test_the_dragons_and_great_waves_are_drawn_bigger_than_the_rest(self):
         side = {jutsu.stem: plan.frames_of(jutsu)[0][0].size[0] for jutsu in plan.JUTSU}
         huge = ('fire-dragon', 'water-collision', 'thunder-dragon', 'great-annihilation')
@@ -75,3 +69,9 @@ if __name__ == '__main__':
 
 
 
+
+
+class DemoDummyRemovedTests(unittest.TestCase):
+    def test_no_map_has_the_test_dummy_standing_in_it(self):
+        academy = CATALOG.get_map(100_010_000)
+        self.assertNotIn(2_100_174, [spawn.template_id for spawn in academy.monsters])

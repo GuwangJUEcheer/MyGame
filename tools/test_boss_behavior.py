@@ -21,8 +21,8 @@ class BossBehaviorTests(unittest.TestCase):
 
     def test_the_attack_rates_are_those_each_boss_had_before(self):
         rates = {template: behavior(template).attack_seconds for template in (
-            game.NEJI_ID, game.DEMO_DUMMY_ID, game.SAGE_NARUTO_CLONE_ID, game.SHADOW_CLONE_BODY_ID, 2_100_080, 2_100_081, 2_100_083)}
-        self.assertEqual(rates, {game.NEJI_ID: 0.8, game.DEMO_DUMMY_ID: 1.0, game.SAGE_NARUTO_CLONE_ID: 0.7, game.SHADOW_CLONE_BODY_ID: 0.7,
+            game.NEJI_ID, game.SAGE_NARUTO_CLONE_ID, game.SHADOW_CLONE_BODY_ID, 2_100_080, 2_100_081, 2_100_083)}
+        self.assertEqual(rates, {game.NEJI_ID: 0.8, game.SAGE_NARUTO_CLONE_ID: 0.7, game.SHADOW_CLONE_BODY_ID: 0.7,
                                  2_100_080: 0.6, 2_100_081: 0.6, 2_100_083: 0.6})
 
     def test_the_fast_world_kage_do_not_go_for_players_on_sight_by_this_table(self):

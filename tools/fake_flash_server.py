@@ -319,10 +319,9 @@ TAILED_BOSS_LEVELS = {
     2_100_138: 200, 2_100_139: 196, 2_100_140: 197, 2_100_141: 198, 2_100_142: 197, 2_100_143: 197, 2_100_144: 198,
     2_100_145: 205, 2_100_146: 210, 2_100_147: 195,
 }
-# 日向宁次 stands in the 忍者学校试炼场; 【测试】忍术演示 is a test target that keeps casting all the elemental jutsu (add_jutsu_demo_dummy.py).
+# 日向宁次 stands in the 忍者学校试炼场.
 # How they and the other special bosses act is in BOSS_BEHAVIORS.
 NEJI_ID = 2_100_124
-DEMO_DUMMY_ID = 2_100_174
 # The five 晓 members of the 晓组织出没 event (2100148-2100152) pay like the story bosses of their level.
 AKATSUKI_BOSS_LEVELS = {2_100_148: 188, 2_100_149: 187, 2_100_150: 186, 2_100_151: 189, 2_100_152: 192}
 for _boss_id, _level in AKATSUKI_BOSS_LEVELS.items():
@@ -410,7 +409,6 @@ BOSS_BEHAVIORS: dict[int, BossBehavior] = {
     **dict.fromkeys(range(2_100_180, 2_100_188), ON_SIGHT),                           # the 木叶崩溃 arc (add_konoha_crush_arc.py)
     **dict.fromkeys(range(2_200_006, 2_200_013), ON_SIGHT),                           # the bosses of the 草薙剑争夺战 map
     NEJI_ID: BossBehavior(engages_on_sight=True, attack_seconds=0.8),
-    DEMO_DUMMY_ID: BossBehavior(engages_on_sight=True, attack_seconds=1.0),
     SAGE_NARUTO_CLONE_ID: BossBehavior(attack_seconds=0.7),                           # he hunts the players who carry crime: CRIMINAL_HUNTER_TEMPLATES
     SHADOW_CLONE_BODY_ID: BossBehavior(attack_seconds=0.7),
     WOOD_GOLEM_ID: CHASER,                                                            # a summoned body: it must reach the players wherever they stand
