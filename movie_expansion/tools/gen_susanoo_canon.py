@@ -21,8 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "susanoo"
 REFS = OUT / "refs"
 
-LOOK = ("Keep the exact colours, linework and level of detail of the reference picture (the third-stage spirit is light sky-blue and translucent with a bright glowing rim, "
-        "the complete spirit is deep cobalt-blue inked comic art). Plain pure BLACK background, nothing else: no clouds, no sky, no ground, no rocks, no smoke, no small person, no text, no watermark.")
+LOOK = ("Keep the exact colours, linework and level of detail of the reference picture, and keep the head and faces exactly as they are. Plain pure BLACK background, nothing else: no clouds, no sky, no ground, no rocks, no smoke, no small person, no text, no watermark.")
 FORMS = {
     "bones": ("A giant energy skeleton, a ribcage of curved rib bands around a spine of round joints, a skull-like face with two glowing eyes "
               "and a toothed jaw, long bony arms with big skeletal hands spread out to the sides. Framed from the head down to the pelvis, cut off there.",
@@ -35,7 +34,7 @@ FORMS = {
                  "Whole body from head to feet.",
                  (1728, 2304)),
 }
-DESIGNS = {"body": ("body-design.png",), "complete": ("complete-design-clean.png", "complete-face.png")}   # the owner's pictures of the original design; the clean one is the figure cut out of its page
+DESIGNS = {"body": ("stage3-design.png", "head-stage3.png"), "complete": ("complete-design-clean.png", "head-complete-manga.png", "complete-face.png")}   # the owner's pictures of the original design; the clean one is the figure cut out of its page
 POSE_ALONE = ("bones",)    # the skeleton was kept as it was: it has no design pictures and is not repainted
 
 
@@ -79,7 +78,7 @@ def paint_pose(form: str, pose: str) -> None:
     description, size = FORMS[form]
     prompt = (f"The reference is the finished picture of this figure: keep its look, face, armour, colours and framing exactly, and draw {POSES[pose]}. "
               f"If it is cut off at the waist or hips keep exactly that cut-off with NO legs. {LOOK}")
-    path = seedream.generate(f"susanoo-{form}-{pose}-v3", prompt, size, [stand_picture(form)])
+    path = seedream.generate(f"susanoo-{form}-{pose}-v4", prompt, size, [stand_picture(form)])
     shutil.copyfile(path, OUT / f"{form}-{pose}.png")
     print(form, pose, path.name, flush=True)
 

@@ -1,4 +1,4 @@
-"""Put the repainted 须佐能乎 (movie_expansion/gen_susanoo_canon.py: solid purple chakra, closer to the anime) into the game.
+"""Put the repainted 须佐能乎 (movie_expansion/tools/gen_susanoo_canon.py: painted from the owner's reference pictures, in the colours of the owner's colour picture) into the game.
 
 It reuses redraw_susanoo_full_body.py (poses, clips, origins, portraits) and changes only how a painted picture becomes a game sprite:
 the black background is keyed out and the figure stays fully opaque, instead of the old see-through ghost. The swfs are written with
@@ -10,6 +10,7 @@ movie_expansion/tools/swf_writer.py (the Flex compiler is gone). Stop the game s
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import sys
@@ -26,11 +27,13 @@ import patch_skill_effects_gamedata as skill_effects  # noqa: E402
 import swf_writer  # noqa: E402
 
 PAINTED = GAME / "movie_expansion" / "susanoo"
-MARKER = "susanoo-canon-v1"
+MARKER = "susanoo-canon-v2"
 FIGURE_HEIGHT = {"bones": 560, "body": 560, "complete": 680}     # standing height in pixels: the first two were 320, the full body was already 680
 BACKGROUND_BELOW = 0.22        # a pixel this dark and connected to the picture's border is background; dark lines inside the figure are not
 GLOW_FROM, GLOW_RANGE = 0.07, 0.2
-BONES_HUE_SHIFT = -18          # of 256 hue steps, about 25 degrees from purple towards blue
+LUMA = np.array([0.299, 0.587, 0.114], dtype=np.float32)
+PALETTE_STEPS = 512            # brightness quantiles of the colour picture
+BLACK_BELOW = 0.06             # brightness of the painted black background
 FLOOD_SCALE = 4                # the background is found on a quarter-size copy, which is plenty for a flat black border
 
 
@@ -48,18 +51,31 @@ def background_of(brightness: np.ndarray) -> np.ndarray:
     return (flooded & (brightness < BACKGROUND_BELOW))
 
 
-def bluer(picture: Image.Image) -> Image.Image:
-    """The skeleton was painted before the colour was settled: turn its purple towards blue, as far as the other forms."""
-    hue, saturation, value = picture.convert("HSV").split()
-    hue = hue.point(lambda step: (step + BONES_HUE_SHIFT) % 256)
-    return Image.merge("HSV", (hue, saturation, value)).convert("RGB")
+@functools.lru_cache(maxsize=None)
+def palette_of(form: str) -> np.ndarray:
+    """256 colours, one per brightness: the owner's colour picture's colours, matched to the brightness spread of this form's standing picture."""
+    reference = np.asarray(Image.open(PAINTED / "refs" / "colour-reference.png").convert("RGB"), dtype=np.float32).reshape(-1, 3)
+    reference = reference[np.argsort(reference @ LUMA)]
+    steps = np.array([chunk.mean(axis=0) for chunk in np.array_split(reference, PALETTE_STEPS)])
+    stand = np.asarray(Image.open(PAINTED / f"{form}-stand.png").convert("RGB"), dtype=np.float32) / 255
+    figure = np.sort((stand @ LUMA)[(stand @ LUMA) > BLACK_BELOW])
+    levels = np.arange(256) / 255
+    rank = np.searchsorted(figure, levels) / len(figure)
+    palette = steps[np.minimum(PALETTE_STEPS - 1, (rank * PALETTE_STEPS).astype(int))]
+    return palette * np.clip(levels / BLACK_BELOW, 0, 1)[:, None]      # the black background stays black
+
+
+def recoloured(rgb: np.ndarray, form: str) -> np.ndarray:
+    """The painting in the colours of the owner's colour picture (0..1 floats in, 0..1 floats out)."""
+    return palette_of(form)[(rgb @ LUMA * 255).round().astype(int)] / 255
 
 
 def solid_figure(path: Path, form: str) -> Image.Image:
     """The painting on black as an opaque sprite: the background is clear, its soft glow fades out, everything inside the figure is solid."""
     picture = Image.open(path).convert("RGB")
-    rgb = np.asarray(bluer(picture) if form == "bones" else picture, dtype=np.float32) / 255
-    brightness = rgb.max(axis=2)
+    painted = np.asarray(picture, dtype=np.float32) / 255
+    brightness = painted.max(axis=2)
+    rgb = recoloured(painted, form)
     glow = np.clip((brightness - GLOW_FROM) / GLOW_RANGE, 0, 1)
     alpha = np.where(background_of(brightness), glow, 1.0).astype(np.float32)
     side, bottom = redraw.EDGE_FADE[form]
