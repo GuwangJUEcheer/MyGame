@@ -56,11 +56,11 @@ class SixPathsStatsDataTests(unittest.TestCase):
         item = game.InventoryItem(item_id=WEAPON_FINAL, slot=1, strength_level=25, base_attr_value=final.base_attr_value)
         self.assertLess(game.FakeFlashSession._equipment_strength_value(item, final), 2 ** 31)
 
-    def test_twenty_stars_add_seventy_percent_of_the_base_on_every_tier(self):
-        for item_id in (WEAPON_SHADOW, WEAPON_SIX, WEAPON_FINAL):
+    def test_twenty_stars_add_seventy_percent_of_the_base_and_a_tenth_of_that_on_the_six_paths_tiers(self):
+        for item_id, share in ((WEAPON_SHADOW, 1), (WEAPON_SIX, 0.1), (WEAPON_FINAL, 0.1)):
             definition = self.definition(item_id)
             item = game.InventoryItem(item_id=item_id, slot=1, strength_level=20, base_attr_value=definition.base_attr_value)
-            self.assertEqual(game.FakeFlashSession._equipment_strength_value(item, definition), round(definition.base_attr_value * 0.7), item_id)
+            self.assertEqual(game.FakeFlashSession._equipment_strength_value(item, definition), round(definition.base_attr_value * 0.7 * share), item_id)
 
     def test_every_refined_star_adds_a_lot_more(self):
         definition = self.definition(WEAPON_SIX)
@@ -69,7 +69,7 @@ class SixPathsStatsDataTests(unittest.TestCase):
             item = game.InventoryItem(item_id=WEAPON_SIX, slot=1, strength_level=star, base_attr_value=definition.base_attr_value)
             values.append(game.FakeFlashSession._equipment_strength_value(item, definition))
         steps = [after - before for before, after in zip(values, values[1:])]
-        self.assertTrue(all(step > definition.base_attr_value * 0.04 for step in steps), steps)      # 3 to 5 per cent of the base per star
+        self.assertTrue(all(step > definition.base_attr_value * 0.004 for step in steps), steps)      # 0.3 to 0.5 per cent of the base per star (a tenth of 3 to 5)
 
     def test_the_ten_extra_attributes_are_thousands_to_tens_of_thousands_for_attack_and_tens_to_hundreds_for_crit(self):
         for part in ('EquipA', 'EquipC', 'EquipL'):
@@ -163,7 +163,7 @@ class SixPathsStarsTests(unittest.TestCase):
         self.give(HAMMER, 5)
         before = item.strength_value
         self.refine(item)
-        self.assertGreater(item.strength_value - before, CATALOG.get_equipment_definition(WEAPON_SIX).base_attr_value * 0.04)
+        self.assertGreater(item.strength_value - before, CATALOG.get_equipment_definition(WEAPON_SIX).base_attr_value * 0.004)
 
     def test_a_failed_refine_keeps_the_star_and_takes_the_hammer(self):
         item = self.piece(WEAPON_SIX, 22)

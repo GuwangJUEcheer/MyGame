@@ -741,6 +741,7 @@ SIX_PATHS_EXTRA_ATTRIBUTE_COUNT = 10         # a 准六道 or 六道 piece carri
 # Stars 12-20 (strengthening) and 21 and up (refining with 精炼锤) are rows of EquipSystem.strength; each row names the lowest
 # equipment level that may use it (minEquipLevel: 160 in the game's data, 120 in the staged equipment-high-stars candidate).
 STRENGTH_STAR_LIMIT = 20
+SIX_PATHS_STRENGTH_SHARE = 0.1      # 准六道 and 六道 pieces have huge bases: their star bonus is a tenth of the star's share, tens of thousands at +20
 DEFAULT_HIGH_STAR_MIN_LEVEL = 120
 # 真一尾 .. 真十尾徽章 (1410012-1410021) follow the 十尾徽章; stage N costs N of each of the ten 尾兽徽章打造石.
 TEN_TAIL_BADGE_ID = 1_410_011
@@ -60037,10 +60038,11 @@ class FakeFlashSession:
 
     @staticmethod
     def _equipment_strength_value(item: InventoryItem, definition: EquipmentDefinition) -> int:
-        """What the star level adds: the star's share (addRatio, +20 is 70% and +25 is 100%) of the piece's base value, the same for every tier."""
+        """What the star level adds: the star's share (addRatio, +20 is 70% and +25 is 100%) of the piece's base value; a tenth of that on 准六道 and 六道."""
         config = GAME_DATA_CATALOG.get_equipment_system_config("strength").get(f"level{item.strength_level}")
         ratio = int(config.get("addRatio", 0)) if isinstance(config, dict) else 0
-        return round(item.base_attr_value * ratio / 100)
+        share = SIX_PATHS_STRENGTH_SHARE if definition.stage in FakeFlashSession.SIX_PATHS_PLUS_STAGES else 1
+        return round(item.base_attr_value * ratio / 100 * share)
 
     def _forge_stage_up(
         self,

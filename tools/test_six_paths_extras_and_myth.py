@@ -50,7 +50,7 @@ class SixPathsExtrasAndMythTests(unittest.TestCase):
         item = game.InventoryItem(slot=1, item_id=FINAL_PIECE, base_attr_value=definition.base_attr_value, strength_level=20, strength_value=definition.base_attr_value * 11)
         self.store.state.inventory[1] = item
         self.session._cap_six_paths_plus_attributes()
-        self.assertEqual(item.strength_value, round(definition.base_attr_value * 0.7))
+        self.assertEqual(item.strength_value, round(definition.base_attr_value * 0.07))
 
     def test_myth_forging_leftovers_and_stones_are_removed(self):
         piece = game.InventoryItem(slot=1, item_id=FINAL_PIECE, myth_attributes=[[ATTACK, 30]], myth_forge_count=3, myth_wuxing=2)
