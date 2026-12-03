@@ -43,16 +43,16 @@ class SixPathsStatsDataTests(unittest.TestCase):
         self.assertEqual((self.definition(WEAPON_SHADOW).base_attr_value, self.definition(WEAPON_SHADOW).max_endure),
                          (round(self.definition(WEAPON_GOD).base_attr_value * 1.5), 460))
 
-    def test_a_six_paths_weapon_has_about_a_hundred_thousand_base_attack(self):
+    def test_a_six_paths_weapon_has_about_a_thousand_base_attack(self):
         weapon = self.definition(WEAPON_SIX)
         self.assertEqual((weapon.stage, weapon.required_level, weapon.base_attr_type, weapon.base_attr_value),
-                         (11, 160, int(game.EquipmentAttribute.ATTACK), self.definition(WEAPON_GOD).base_attr_value * 54))
-        self.assertGreater(weapon.base_attr_value, 90_000)
+                         (11, 160, int(game.EquipmentAttribute.ATTACK), round(self.definition(WEAPON_GOD).base_attr_value * 0.54)))
+        self.assertEqual(weapon.base_attr_value, 996)      # a hundredth of the 99,630 it had
 
-    def test_a_final_six_paths_weapon_has_a_hundred_times_the_god_base_attack_and_its_25_stars_fit_a_32_bit_value(self):
+    def test_a_final_six_paths_weapon_has_the_god_base_attack_and_its_25_stars_fit_a_32_bit_value(self):
         final = self.definition(WEAPON_FINAL)
         self.assertEqual((final.stage, final.required_level, final.base_attr_value),
-                         (12, 180, self.definition(WEAPON_GOD).base_attr_value * 100))
+                         (12, 180, self.definition(WEAPON_GOD).base_attr_value))
         item = game.InventoryItem(item_id=WEAPON_FINAL, slot=1, strength_level=25, base_attr_value=final.base_attr_value)
         self.assertLess(game.FakeFlashSession._equipment_strength_value(item, final), 2 ** 31)
 

@@ -52,6 +52,13 @@ class SixPathsExtrasAndMythTests(unittest.TestCase):
         self.session._cap_six_paths_plus_attributes()
         self.assertEqual(item.strength_value, round(definition.base_attr_value * 0.07))
 
+    def test_a_base_and_born_value_from_before_the_hundredth_cut_come_down_at_login(self):
+        definition = game.GAME_DATA_CATALOG.get_equipment_definition(FINAL_PIECE)
+        item = game.InventoryItem(slot=1, item_id=FINAL_PIECE, base_attr_value=definition.base_attr_value * 100, born_attr_value=definition.base_attr_value * 50)
+        self.store.state.inventory[1] = item
+        self.session._cap_six_paths_plus_attributes()
+        self.assertEqual((item.base_attr_value, item.born_attr_value), (definition.base_attr_value, definition.base_attr_value))
+
     def test_myth_forging_leftovers_and_stones_are_removed(self):
         piece = game.InventoryItem(slot=1, item_id=FINAL_PIECE, myth_attributes=[[ATTACK, 30]], myth_forge_count=3, myth_wuxing=2)
         stone = game.InventoryItem(slot=2, item_id=16_000_184, quantity=5)

@@ -60425,9 +60425,22 @@ class FakeFlashSession:
             for container in (self.store.state.inventory, self.store.state.storage):
                 for item in container.values():
                     changed = self._cap_plus_attribute_values(item) or changed
+                    changed = self._cap_base_values(item) or changed
                     changed = self._renew_strength_value(item) or changed
             if changed:
                 self.store.save()
+
+    def _cap_base_values(self, item: InventoryItem) -> bool:
+        """A 准六道 or 六道 piece made when the base value was a hundred times larger takes the table's base, and its born attribute stays within it."""
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+        if definition is None or definition.stage not in self.SIX_PATHS_PLUS_STAGES:
+            return False
+        base = min(item.base_attr_value, definition.base_attr_value)
+        born = min(item.born_attr_value, base)
+        if (base, born) == (item.base_attr_value, item.born_attr_value):
+            return False
+        item.base_attr_value, item.born_attr_value = base, born
+        return True
 
     def _renew_strength_value(self, item: InventoryItem) -> bool:
         """A piece strengthened under the old high-star rule carries a bonus many times the star's share: work it out again."""
