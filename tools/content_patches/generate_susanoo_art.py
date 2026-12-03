@@ -82,9 +82,10 @@ def paint(api_key: str, form: str, pose: str) -> None:
         stand = ART / f'originals/{form}-stand.png'
         if not stand.exists():
             raise SystemExit(f'Paint {form}-stand first')
-        images = [image_data(stand), image_data(ART / 'refs' / references[0])]
+        reference = ART / 'refs' / references[0]
+        images = [image_data(stand)] + ([image_data(reference)] if reference.exists() else [])
         prompt = (f'The FIRST reference is the finished picture: keep its look, face, armour, colouring and transparency exactly, and draw {POSES[pose]}. '
-                  'Keep the same framing, and if the first reference is cut off at the waist keep exactly that cut-off with NO legs. The second reference only shows the original anime design. Plain pure BLACK background, nothing else.')
+                  'Keep the same framing and the same margins: the whole figure, including raised arms and hands, stays completely inside the picture without touching an edge. If the first reference is cut off at the waist keep exactly that cut-off with NO legs. The second reference only shows the original anime design. Plain pure BLACK background, nothing else.')
     target.write_bytes(request(api_key, images, prompt, size))
     print('Generated', target.name, flush=True)
 
@@ -102,9 +103,26 @@ def touch_up(form: str, instruction: str) -> None:
     print('Touched up', target.name, flush=True)
 
 
+def zoom_out(form: str, share: int) -> None:
+    """Redraw the finished standing picture smaller, whole, with black margins on every side (the first painting was cut off by the edges of the frame); the old one is kept in rejected/."""
+    target = ART / f'originals/{form}-stand.png'
+    prompt = (f'The FIRST reference is a finished picture whose figure is cut off by the edges of the frame. Draw the SAME figure with the identical look, colours, transparency, face and lines, '
+              f'but ZOOMED OUT: the whole figure about {share}% of the frame height, centred, with generous plain pure BLACK margin on all four sides. Complete everything that was cut off: '
+              'the tips of the flames above the head, both shoulders, both hands and fingers, and the bottom, which ends with chakra flames fading out into the black. '
+              'No part of the figure may touch or cross an edge of the picture. Plain pure BLACK background, nothing else.')
+    picture = request(os.environ['ARK_API_KEY'], [image_data(target)], prompt, FORMS[form][2])
+    (ART / 'rejected').mkdir(parents=True, exist_ok=True)
+    backup = ART / f'rejected/{form}-stand-before-zoom-out-{len(list((ART / "rejected").glob(form + "-stand-before-zoom*")))}.png'
+    target.replace(backup)
+    target.write_bytes(picture)
+    print('Zoomed out', target.name, flush=True)
+
+
 def main(form: str, names: list[str]) -> None:
     if form == 'touch-up':
         return touch_up(names[0], names[1])
+    if form == 'zoom-out':
+        return zoom_out(names[0], int(names[1]))
     if form not in FORMS:
         raise SystemExit(f'form must be one of {list(FORMS)}')
     unknown = [name for name in names if name not in POSES]
