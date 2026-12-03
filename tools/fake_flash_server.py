@@ -974,6 +974,7 @@ def load_movie_dungeons() -> dict[int, dict]:
 MOVIE_DUNGEONS = load_movie_dungeons()
 MOVIE_COPY_OF_MAP = {map_id: copy_id for copy_id, row in MOVIE_DUNGEONS.items() for map_id in row["portalMaps"]}
 MOVIE_PORTAL_OBJECT_BASE = 930_000_000
+BOSS_TURN_DEAD_ZONE_PX = 40               # a Boss turns to its target only once the target is this far to one side of it
 MOVIE_HIDDEN_BOSS_OBJECT_ID = 7_100
 HIDDEN_PORTAL_COPY_IDS = frozenset({MICE_BOSS_COPY_ID, SNOW_MOVIE_COPY_ID, *MOVIE_DUNGEONS})
 ENHANCE_BEAD_ID = 16_000_016               # 强化灵珠
@@ -37937,8 +37938,8 @@ class FakeFlashSession:
                        if player.character.character_id == monster.target_character_id), None)
         if target is None:
             target = min(players, key=lambda player: (player.x-monster.x)**2 + (player.y-monster.y)**2, default=None)
-        if target is None or target.x == monster.x:
-            return
+        if target is None or abs(target.x - monster.x) <= BOSS_TURN_DEAD_ZONE_PX:
+            return          # a Boss that stands over or under its target would otherwise turn back and forth on every step
         facing_right = target.x > monster.x
         if facing_right == monster.facing_right:
             return

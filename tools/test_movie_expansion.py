@@ -338,3 +338,20 @@ class TalismanTests(unittest.TestCase):
             boss_talismans = sorted(row[0] for row in DUNGEONS[copy_id]["themeItems"]["boss"] if 15_012_001 <= row[0] <= 15_012_010)
             mob_talisman = next(row[0] for row in DUNGEONS[copy_id]["themeItems"]["mob"] if 15_012_001 <= row[0] <= 15_012_010)
             self.assertEqual(boss_talismans, [mob_talisman, mob_talisman + 1], copy_id)
+
+
+class BossTurningTests(unittest.TestCase):
+    def boss_facing_right_after(self, player_x):
+        result = session_in(100_000_000)
+        result.entered_game = True
+        result._broadcast_server_monster_action = Mock()
+        boss = game.MonsterState(template_id=DUNGEONS[30_007]["finalBossId"], max_hp=1, hp=1, object_id=9, x=500, y=0, facing_right=True)
+        result.x = player_x
+        result._face_boss_toward_player(boss, 1.0)
+        return boss.facing_right
+
+    def test_a_boss_does_not_turn_while_its_target_is_right_over_or_under_it(self):
+        self.assertEqual([self.boss_facing_right_after(x) for x in (470, 500, 535)], [True, True, True])
+
+    def test_a_boss_turns_once_its_target_is_clearly_behind_it(self):
+        self.assertFalse(self.boss_facing_right_after(400))
