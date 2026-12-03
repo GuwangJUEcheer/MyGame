@@ -355,3 +355,14 @@ class BossTurningTests(unittest.TestCase):
 
     def test_a_boss_turns_once_its_target_is_clearly_behind_it(self):
         self.assertFalse(self.boss_facing_right_after(400))
+
+
+class IdleTests(unittest.TestCase):
+    def test_every_idle_animation_uses_at_most_two_of_its_frames(self):
+        from patch_tsuchikage_model import fields, unpack
+        import build_fire_temple_gameplay as story
+        mobs = fields(story.amf.Parser((story.LIVE / "dat/GameData.dat").read_bytes()).value())["Mob"]
+        for template in sorted({t for copy_id in COPY_IDS for ts in monsters_of(copy_id).values() for t in ts}):
+            stand = fields(fields(unpack(fields(mobs)[str(template)]))["stand"])
+            classes = {dict(dict(frame.dynamic)["value"].dynamic)["className"] for key, frame in stand.items() if key.isdigit()}
+            self.assertLessEqual(len(classes), 2, template)
