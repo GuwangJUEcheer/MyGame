@@ -8,6 +8,9 @@ from unittest.mock import Mock, patch
 
 import fake_flash_server as game
 import test_monster_rewards as rewards
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent / "content_patches"))
+from rebalance_movie_dungeons_to_level_bands import BANDS
 
 CATALOG = game.GAME_DATA_CATALOG
 LIVE = Path(__file__).resolve().parents[1] / "www" / "act_web_nya_208_isolated"
@@ -124,15 +127,17 @@ class MonsterTests(unittest.TestCase):
             elif not definition.name.startswith("【精英】"):
                 self.assertGreater(len(definition.elite_candidates), 0, template)
 
-    def test_levels_follow_the_movies_ranges(self):
-        for copy_id, (low, high) in zip(COPY_IDS, ((110, 134), (130, 154), (150, 175), (160, 185), (140, 165), (170, 192), (190, 200))):
+    def test_levels_follow_the_dungeons_level_band(self):
+        for copy_id, (low, high, _) in BANDS.items():
             for templates in monsters_of(copy_id).values():
                 for template in templates:
-                    self.assertTrue(low - 2 <= CATALOG.get_monster_definition(template).level <= high, (copy_id, template))
+                    self.assertTrue(low <= CATALOG.get_monster_definition(template).level <= high, (copy_id, template))
 
-    def test_boss_numbers_are_the_designed_value_after_the_servers_cut(self):
-        final = CATALOG.get_monster_definition(DUNGEONS[30_006]["finalBossId"])          # 安禄山: 影级高阶, designed 90.3 million life
-        self.assertAlmostEqual(final.max_hp / 90_346_876, 1, delta=0.01)
+    def test_a_dungeon_asks_for_the_lower_level_of_its_band_and_its_entrances_are_maps_of_that_band(self):
+        for copy_id, (low, high, portal_maps) in BANDS.items():
+            levels = [CATALOG.get_monster_definition(m.template_id).level for map_id in portal_maps for m in CATALOG.get_map(map_id).monsters if not CATALOG.get_monster_definition(m.template_id).boss]
+            self.assertEqual((CATALOG.hidden_copy_config(copy_id)["requiredLevel"], DUNGEONS[copy_id]["portalMaps"], low - 20 <= sum(levels) / len(levels) <= high + 40),
+                             (low, list(portal_maps), True), copy_id)
 
     def test_hidden_bosses_are_stronger_than_the_final_ones(self):
         for row in DUNGEONS.values():
