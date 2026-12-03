@@ -125,7 +125,7 @@ class HiddenMapTests(unittest.TestCase):
 
 
 class HiddenBossEquipmentTests(unittest.TestCase):
-    RULE = {"orangePercent": 30, "orangeStars": 5, "purpleStars": [9, 10]}
+    RULE = {"orangePercent": 30, "orangeStars": 5, "purpleStars": [7, 8, 9, 10]}
     CAVE_BOSS = 5_700_001
 
     def config(self, rule):
