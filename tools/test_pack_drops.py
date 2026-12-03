@@ -152,11 +152,12 @@ class HiddenBossEquipmentTests(unittest.TestCase):
         self.assertIsNone(PackDropRules(self.config(None)["packDrops"]).hidden_boss_equipment(10001, random.Random(1)))
         self.assertIsNone(PackDropRules(self.config(self.RULE)["packDrops"]).hidden_boss_equipment(None, random.Random(1)))
 
-    def test_the_boss_drops_one_graded_piece_of_equipment(self):
+    def test_the_boss_drops_a_graded_piece_for_the_character_and_one_for_the_pet(self):
         pieces = self.kill_in_the_cave(self.RULE)
-        item = pieces[0].inventory_item
-        self.assertEqual((len(pieces), game.GAME_DATA_CATALOG.is_equipment_item(item.item_id), (item.aptitude, item.strength_level) in {(5, 5), (4, 9), (4, 10)},
-                          len(item.strength_info) == item.strength_level, item.strength_value > 0), (1, True, True, True, True))
+        items = [piece.inventory_item for piece in pieces]
+        self.assertEqual((len(items), game.GAME_DATA_CATALOG.is_equipment_item(items[0].item_id), game.GAME_DATA_CATALOG.get_pet_equipment_definition(items[1].item_id) is not None,
+                          all((item.aptitude, item.strength_level) in {(5, 5), (4, 9), (4, 10)} for item in items),
+                          all(len(item.strength_info) == item.strength_level and item.strength_value > 0 for item in items)), (2, True, True, True, True))
 
     def test_the_piece_is_of_the_boss_level_and_keeps_its_secondary_lines(self):
         level = game.GAME_DATA_CATALOG.get_monster_definition(self.CAVE_BOSS).level
@@ -344,3 +345,16 @@ class KillFlowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HiddenMapLootTests(unittest.TestCase):
+    def test_pet_equipment_candidates_are_one_tier_of_pet_gear(self):
+        candidates = game.GAME_DATA_CATALOG.pet_equipment_candidates(100)
+        stages = {game.GAME_DATA_CATALOG.get_pet_equipment_definition(item_id).stage for item_id in candidates}
+        self.assertEqual((len(stages), len(candidates)), (1, 4))
+
+    def test_graded_equipment_can_be_pet_gear(self):
+        session = game.FakeFlashSession.__new__(game.FakeFlashSession)
+        session.random = __import__("random").Random(1)
+        item = session._new_graded_equipment(2_010_060, 5, 5)
+        self.assertEqual((item.aptitude, item.strength_level), (5, 5))

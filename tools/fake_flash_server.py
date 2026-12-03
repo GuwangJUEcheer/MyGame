@@ -569,6 +569,13 @@ SECOND_PHASE_CARD_COUNT = 10
 SECOND_PHASE_SPIRIT_COUNT = 100
 ITACHI_SPIRIT_EACH_COUNT = 50        # 宇智波鼬's second phase drops this many of EVERY kind of 写轮眼 spirit
 LUNHUI_SPIRIT_BOX_ID = 15_036_001  # 轮回精魄盒, the 轮回精魄 item
+REFINING_HAMMER_ID = 15_028_002
+SHURIKEN_TALISMAN_ID = 15_020_001  # 手里剑修炼符
+# What an ordinary monster of a hidden map drops besides its pack, per 10,000 kills
+HIDDEN_SMALL_HAMMER_PER_10K = 150
+HIDDEN_SMALL_TALISMAN_PER_10K = 400
+HIDDEN_MUTANT_SPIRIT_PER_10K = 2_500
+HIDDEN_SMALL_GEAR_PER_10K = 300
 
 
 # These four rows are Nya-project additions. Values are deliberately kept in a
@@ -9192,6 +9199,17 @@ class GameDataCatalog:
         decoded = self._decode_section(raw_equipment) if raw_equipment is not None else {}
         info = decoded.get("info") if isinstance(decoded, dict) else None
         return max(0, self._as_int(info.get("mlsource"))) if isinstance(info, dict) else 0
+
+    def pet_equipment_candidates(self, level: int) -> tuple[int, ...]:
+        """The pet armour, claws, talismans and helmets of the highest tier a monster of this level can drop."""
+        found = []
+        for raw_item_id in self.raw_item_sections.get("ZhuangBei", {}):
+            item_id = self._as_int(raw_item_id)
+            definition = self.get_pet_equipment_definition(item_id) if 2_010_000 <= item_id < 2_050_000 else None
+            if definition is not None and definition.required_level <= level + 5:
+                found.append((definition.required_level, item_id))
+        top = max((required for required, _ in found), default=-1)
+        return tuple(item_id for required, item_id in found if required == top)
 
     def get_pet_equipment_definition(self, item_id: int) -> EquipmentDefinition | None:
         """Resolve original PetA-PetE equipment without exposing it as character gear."""
@@ -48964,6 +48982,8 @@ class FakeFlashSession:
 
         if definition.boss and not monster.summoned_by_boss_reel and not monster.world_boss_mutant:
             self._spawn_hidden_boss_equipment(monster, drop_level, drop_batch_positions)
+        elif not definition.boss and PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops")).is_hidden_map(self.active_copy_id):
+            self._spawn_hidden_small_monster_loot(monster, drop_level, drop_batch_positions)
         self._try_open_mice_boss_portal(monster)
         self._try_open_snow_movie_portal(monster)
         self._try_open_movie_portal(monster)
@@ -49385,14 +49405,34 @@ class FakeFlashSession:
         return rolls
 
     def _spawn_hidden_boss_equipment(self, monster: MonsterState, level: int, drop_batch_positions: list[tuple[int, int]]) -> None:
-        """A hidden map's Boss drops a ready-made piece of its own level: orange +5 or purple +9/+10 (the map's ``bossEquipment`` rule)."""
+        """A hidden map's Boss drops two ready-made pieces of its own level, one for the character and one for the pet: orange +5 or purple +9/+10 (the map's ``bossEquipment`` rule)."""
+        rules = PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops"))
+        if rules.hidden_boss_equipment(self.active_copy_id, random.Random(0)) is None:
+            return
+        for candidates in (GAME_DATA_CATALOG.drop_candidates_by_kind(level, True)["equipment"], GAME_DATA_CATALOG.pet_equipment_candidates(level)):
+            profile = rules.hidden_boss_equipment(self.active_copy_id, self.random)
+            if candidates and profile:
+                self._drop_graded_equipment(monster, self.random.choice(candidates), *profile, drop_batch_positions)
+
+    def _spawn_hidden_small_monster_loot(self, monster: MonsterState, level: int, drop_batch_positions: list[tuple[int, int]]) -> None:
+        """What an ordinary monster of a hidden map adds to its gift pack: refining hammers and shuriken talismans, 轮回精魄 from a mutated one, now and then a graded piece."""
+        rows = [
+            {"kind": "item", "itemId": REFINING_HAMMER_ID, "count": 1, "prob10000": HIDDEN_SMALL_HAMMER_PER_10K, "bind": False},
+            {"kind": "item", "itemId": SHURIKEN_TALISMAN_ID, "count": self.random.randint(1, 3), "prob10000": HIDDEN_SMALL_TALISMAN_PER_10K, "bind": False},
+        ]
+        if monster.elite_affixes:
+            rows.append({"kind": "item", "itemId": LUNHUI_SPIRIT_BOX_ID, "count": 1, "prob10000": HIDDEN_MUTANT_SPIRIT_PER_10K, "bind": False})
+        self._spawn_monster_drop_overrides(monster, tuple(rows), drop_batch_positions)
+        if self.random.randrange(10_000) >= HIDDEN_SMALL_GEAR_PER_10K:
+            return
         rules = PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops"))
         profile = rules.hidden_boss_equipment(self.active_copy_id, self.random)
-        candidates = GAME_DATA_CATALOG.drop_candidates_by_kind(level, True)["equipment"] if profile else ()
-        if not candidates:
-            return
-        aptitude, stars = profile
-        item = self._new_graded_equipment(self.random.choice(candidates), aptitude, stars)
+        pool = self.random.choice((GAME_DATA_CATALOG.drop_candidates_by_kind(level, False)["equipment"], GAME_DATA_CATALOG.pet_equipment_candidates(level)))
+        if pool and profile:
+            self._drop_graded_equipment(monster, self.random.choice(pool), *profile, drop_batch_positions)
+
+    def _drop_graded_equipment(self, monster: MonsterState, item_id: int, aptitude: int, stars: int, drop_batch_positions: list[tuple[int, int]]) -> None:
+        item = self._new_graded_equipment(item_id, aptitude, stars)
         if item is None:
             return
         drop_x, drop_y, drop_foothold = self._next_drop_position(monster.x, monster.y, monster.foothold, batch_positions=drop_batch_positions)
@@ -49407,7 +49447,7 @@ class FakeFlashSession:
 
     def _new_graded_equipment(self, item_id: int, aptitude: int, stars: int) -> InventoryItem | None:
         """A fresh piece of equipment, not yet in any bag, of the given quality (4 purple, 5 orange) and star level, with its secondary lines rolled."""
-        definition = GAME_DATA_CATALOG.get_equipment_definition(item_id)
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item_id) or GAME_DATA_CATALOG.get_pet_equipment_definition(item_id)
         if definition is None or definition.position == EquipmentPosition.TRANSFORM:
             return None
         item = InventoryItem(
