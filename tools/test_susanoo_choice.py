@@ -14,6 +14,7 @@ def session_at(stage):
     result.store.state.progression.stages["写轮眼"] = stage
     result.character.ling_face = 0
     result.store.state.progression.effect_xielunyan_stage = FOLLOW_ACTUAL
+    result.store.state.progression.susanoo_slanted = False
     result._send_effect_switch_state = Mock()
     result._broadcast_xielunyan_status = Mock()
     result._send_character_look = Mock()
@@ -34,6 +35,24 @@ class FaceForStageTests(unittest.TestCase):
 
     def test_each_stage_shows_its_form_and_later_stages_keep_the_newest(self):
         self.assertEqual([game.susanoo_face_for_stage(stage) for stage in (6, 7, 8, 11)], [BONES, BODY, COMPLETE, COMPLETE])
+
+
+class SlantedCompleteTests(unittest.TestCase):
+    def test_picking_the_slanted_option_shows_the_slanting_complete_form(self):
+        result = session_at(8)
+        pick_effect_stage(result, game.SLANT_OPTION)
+        self.assertEqual(shown_face(result), game.SUSANOO_SLANT_FACE)
+
+    def test_picking_the_level_stage_afterwards_brings_the_level_form_back(self):
+        result = session_at(8)
+        pick_effect_stage(result, game.SLANT_OPTION)
+        pick_effect_stage(result, 8)
+        self.assertEqual(shown_face(result), COMPLETE)
+
+    def test_the_slanted_option_is_refused_before_the_complete_stage(self):
+        result = session_at(7)
+        pick_effect_stage(result, game.SLANT_OPTION)
+        self.assertEqual(shown_face(result), BODY)
 
 
 class OptionLabelTests(unittest.TestCase):

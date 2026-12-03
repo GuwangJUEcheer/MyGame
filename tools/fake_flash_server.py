@@ -157,6 +157,9 @@ KUSANAGI_SHARINGAN_REQUIRED_STAGE = 9
 # 二阶, the armoured 完全体). It follows the 写轮眼 panel's own effect switch (跟随实际 or any stage), so a player picks a form, or none by picking a stage below 6.
 SUSANOO_FACES = (10_000_091, 10_000_092, 10_000_090)
 SUSANOO_FIRST_STAGE = 6
+SUSANOO_COMPLETE_STAGE = SUSANOO_FIRST_STAGE + len(SUSANOO_FACES) - 1
+SUSANOO_SLANT_FACE = 10_000_093          # the complete 须佐 seen slanting from above; the default one stands level
+SLANT_OPTION = 1_000 + SUSANOO_COMPLETE_STAGE     # its value in the effect switch (not a stage: the client never sees it as one)
 
 
 SUSANOO_FORM_NAMES = ("骷髅", "三阶", "完全体")
@@ -167,9 +170,10 @@ def susanoo_form_for_stage(shown_stage: int) -> int:
     return max(0, min(len(SUSANOO_FACES), shown_stage - SUSANOO_FIRST_STAGE + 1))
 
 
-def susanoo_face_for_stage(shown_stage: int) -> int:
+def susanoo_face_for_stage(shown_stage: int, slanted: bool = False) -> int:
     form = susanoo_form_for_stage(shown_stage)
-    return SUSANOO_FACES[form - 1] if form > 0 else 0
+    face = SUSANOO_FACES[form - 1] if form > 0 else 0
+    return SUSANOO_SLANT_FACE if slanted and face == SUSANOO_FACES[-1] else face
 
 
 def susanoo_option_label(stage_name: str, stage: int) -> str:
@@ -184,8 +188,9 @@ def resolve_ling_face(
     kusanagi_item_id: int | None,
     sharingan_stage: int,
     shown_stage: int | None = None,
+    slanted: bool = False,
 ) -> int:
-    """The avatar's effect face: Kusanagi's, an equipped 十拳剑's, else the stage's 须佐."""
+    """The avatar's effect face: Kusanagi's, an equipped 十拳剑's, else the stage's 须佐 (the complete one level, or slanting when the player picked that)."""
     selected_face = max(0, selected_face)
     if selected_face == KUSANAGI_SHARINGAN_FACE_ID:
         owns_kusanagi = (
@@ -195,7 +200,7 @@ def resolve_ling_face(
         return selected_face if owns_kusanagi else 0
     if ling_item_id in TOTSUKA_BLADE_FORMS:
         return selected_face or GAME_DATA_CATALOG.ling_qi_advance_face(ling_item_id)
-    return susanoo_face_for_stage(sharingan_stage if shown_stage is None else shown_stage)
+    return susanoo_face_for_stage(sharingan_stage if shown_stage is None else shown_stage, slanted)
 
 
 @dataclass(frozen=True)
@@ -3399,6 +3404,7 @@ class OfflineProgressionState:
     arena_rank_reward_day_key: str = ""
     # Display-only effect selections; they never alter authored attributes.
     effect_xielunyan_stage: int = 0
+    susanoo_slanted: bool = False
     effect_skill_jingjie: int = -1
     arena_return_map_id: int = 0
     arena_return_x: int = 0
@@ -4243,6 +4249,7 @@ class SinglePlayerState:
             effect_xielunyan_stage=max(
                 0, int(raw_progression.get("effect_xielunyan_stage") or 0)
             ),
+            susanoo_slanted=bool(raw_progression.get("susanoo_slanted")),
             effect_skill_jingjie=int(
                 raw_progression.get("effect_skill_jingjie")
                 if raw_progression.get("effect_skill_jingjie") is not None
@@ -18883,6 +18890,7 @@ class FakeFlashSession:
             kusanagi.item_id if kusanagi is not None else None,
             int(self.store.state.progression.stages.get("写轮眼", 0)),
             self._shown_xielunyan_stage(),
+            self.store.state.progression.susanoo_slanted,
         )
 
     def _shown_xielunyan_stage(self) -> int:
@@ -28946,13 +28954,17 @@ class FakeFlashSession:
         progression = self.store.state.progression
         if effect_type == 1:
             actual = max(1, progression.stages.get("写轮眼", 1))
-            value = progression.effect_xielunyan_stage or actual
+            value = SLANT_OPTION if progression.susanoo_slanted else progression.effect_xielunyan_stage or actual
             follow = progression.effect_xielunyan_stage == 0
             names = {0: "跟随实际"}
             for stage in range(1, actual + 1):
                 row = GAME_DATA_CATALOG.get_cultivation_stage("XieLunYan", stage)
                 names[stage] = susanoo_option_label(str(row.get("name") or f"写轮眼{stage}阶"), stage)
             options = [0, *range(1, actual + 1)]
+            if actual >= SUSANOO_COMPLETE_STAGE:
+                names[SLANT_OPTION] = f"{names[SUSANOO_COMPLETE_STAGE]}·斜视"
+                names[SUSANOO_COMPLETE_STAGE] += "·平视"
+                options.append(SLANT_OPTION)
         elif effect_type == 2:
             actual = self._skill_jingjie_realm()
             value = progression.effect_skill_jingjie if progression.effect_skill_jingjie >= 0 else actual
@@ -28992,7 +29004,10 @@ class FakeFlashSession:
         with self.store.lock:
             if effect_type == 1:
                 actual = max(1, progression.stages.get("写轮眼", 1))
+                slanted = value == SLANT_OPTION and actual >= SUSANOO_COMPLETE_STAGE
+                value = SUSANOO_COMPLETE_STAGE if slanted else value
                 progression.effect_xielunyan_stage = 0 if value == 0 else max(1, min(actual, value))
+                progression.susanoo_slanted = slanted
             elif effect_type == 2:
                 actual = self._skill_jingjie_realm()
                 progression.effect_skill_jingjie = -1 if value < 0 else max(0, min(actual, value))
@@ -31018,6 +31033,7 @@ class FakeFlashSession:
             kusanagi.item_id if kusanagi is not None else None,
             int(state.progression.stages.get("写轮眼", 0)),
             state.progression.effect_xielunyan_stage or int(state.progression.stages.get("写轮眼", 0)),
+            state.progression.susanoo_slanted,
         )
         equipped_look = tuple(
             (item.slot, item.item_id)

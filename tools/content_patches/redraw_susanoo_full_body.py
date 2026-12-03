@@ -26,10 +26,11 @@ from patch_tsuchikage_model import fields, obj, put, unpack
 LIVE = story.LIVE
 MARKER = 'susanoo-deeper-and-bigger-v3'
 PAINTED = Path(__file__).resolve().parents[2] / 'output/imagegen/susanoo/originals'
-FORMS = {'bones': 10_000_091, 'body': 10_000_092, 'complete': 10_000_090}
+FORMS = {'bones': 10_000_091, 'body': 10_000_092, 'complete': 10_000_090, 'slant': 10_000_093}   # slant: the complete figure seen slanting from above, an alternative the player picks
 SOURCE_FACE = 10_000_091                       # the new face is a copy of this one
-FIGURE_HEIGHT = {'bones': 320, 'body': 320, 'complete': 680}   # a standing figure is this tall in pixels (the old one was 865); the full body is twice its first size
-ANCHOR_DEPTH = 0.82                            # the avatar's origin sits this far down the standing figure
+FIGURE_HEIGHT = {'bones': 320, 'body': 320, 'complete': 680, 'slant': 680}   # a standing figure is this tall in pixels (the old one was 865); the full body is twice its first size
+ANCHOR_DEPTH = {'bones': 0.82, 'body': 0.82, 'complete': 0.6, 'slant': 0.6}   # the avatar's origin sits this far down the standing figure: the full bodies hold the player in the belly, not at the groin
+FULL_BODY_FORMS = ('complete', 'slant')
 PORTRAIT_SIZE = (185, 182)
 PORTRAIT_ORIGIN = (92, 90)
 PAD = 6
@@ -39,7 +40,7 @@ TINT_DARK, TINT_LIGHT = np.array([62, 48, 175]), np.array([200, 190, 255])
 BRIGHTEST_OPACITY = 0.95
 OPACITY_CURVE = 0.9       # below 1 the dim lines and shading stay solid enough to see against any ground
 # a figure cut off by the edge of its painting fades out there instead: the share of the picture's width at the sides and of its height at the bottom
-EDGE_FADE = {'bones': (0.03, 0.2), 'body': (0.0, 0.0), 'complete': (0.0, 0.0)}
+EDGE_FADE = {'bones': (0.03, 0.2), 'body': (0.0, 0.0), 'complete': (0.0, 0.45), 'slant': (0.0, 0.45)}   # the legs of a full body fade out below the player's feet
 
 TORSO_CLIPS = {
     'stand': ('stand', 'stand', 'stand_b', 'stand_b', 'stand_b', 'stand'),
@@ -74,8 +75,8 @@ DERIVED = {
 
 
 def clips_of(form: str) -> dict[str, tuple[str, ...]]:
-    sit = ('sit',) if form == 'complete' else ('stand',)
-    return {**(FULL_BODY_CLIPS if form == 'complete' else TORSO_CLIPS), **SHARED_CLIPS, 'sit0': sit, 'sit1': sit}
+    sit = ('sit',) if form in FULL_BODY_FORMS else ('stand',)
+    return {**(FULL_BODY_CLIPS if form in FULL_BODY_FORMS else TORSO_CLIPS), **SHARED_CLIPS, 'sit0': sit, 'sit1': sit}
 
 
 def edge_ramp(length: int, share: float, *, both_ends: bool) -> np.ndarray:
@@ -131,7 +132,7 @@ def painted_poses(form: str) -> dict[str, tuple[Image.Image, tuple[int, int]]]:
     scale = FIGURE_HEIGHT[form] / (bottom - top)
     full = {pose: picture.resize((round(picture.width * scale), round(picture.height * scale)), Image.Resampling.LANCZOS) for pose, picture in full.items()}
     left, top, right, bottom = bounds(full['stand'])
-    anchor = ((left + right) / 2, top + (bottom - top) * ANCHOR_DEPTH)
+    anchor = ((left + right) / 2, top + (bottom - top) * ANCHOR_DEPTH[form])
     for pose, options in DERIVED.items():
         if pose not in full:
             full[pose] = moved(full[options['base']], anchor, **{key: value for key, value in options.items() if key != 'base'})

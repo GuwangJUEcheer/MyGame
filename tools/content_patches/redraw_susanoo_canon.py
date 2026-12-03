@@ -28,7 +28,7 @@ import swf_writer  # noqa: E402
 
 PAINTED = GAME / "movie_expansion" / "susanoo"
 MARKER = "susanoo-canon-v2"
-FIGURE_HEIGHT = {"bones": 560, "body": 560, "complete": 680}     # standing height in pixels: the first two were 320, the full body was already 680
+FIGURE_HEIGHT = {"bones": 560, "body": 560, "complete": 680, "slant": 680}     # standing height in pixels: the first two were 320, the full body was already 680
 BACKGROUND_BELOW = 0.22        # a pixel this dark and connected to the picture's border is background; dark lines inside the figure are not
 GLOW_FROM, GLOW_RANGE = 0.07, 0.2
 LUMA = np.array([0.299, 0.587, 0.114], dtype=np.float32)
@@ -90,12 +90,17 @@ def use_canon_art() -> None:
     redraw.bundles.compile_swf = lambda bundle, pictures: swf_writer.build_swf(pictures)
 
 
+PLAYER_HEIGHT = 110            # a player's body above its origin, drawn as a red bar in the preview to see what the figure hides
+
+
 def preview(target: Path) -> None:
-    sheet = Image.new("RGB", (4200, 2000), (60, 120, 60))
+    sheet = Image.new("RGB", (4200, 700 * len(redraw.FORMS)), (60, 120, 60))
+    draw = ImageDraw.Draw(sheet)
     for row, form in enumerate(redraw.FORMS):
-        x = 10
+        x, ground = 10, 650 + row * 700
         for picture, (origin_x, origin_y) in redraw.painted_poses(form).values():
-            sheet.paste(picture, (x, 650 + row * 650 - origin_y), picture)
+            sheet.paste(picture, (x, ground - origin_y), picture)
+            draw.rectangle((x + origin_x - 18, ground - PLAYER_HEIGHT, x + origin_x + 18, ground), outline=(255, 0, 0), width=3)
             x += picture.width + 10
     sheet.save(target)
 
