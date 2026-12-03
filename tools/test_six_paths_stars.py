@@ -77,8 +77,8 @@ class SixPathsStatsDataTests(unittest.TestCase):
             self.assertEqual(len(rows), 10, part)
             attack = [row for row in rows if row['type'] == 'atk']
             crit = [row for row in rows if row['type'] == 'bsk']
-            self.assertTrue(all(600 <= row['valueFrom'] and row['valueTo'] <= 6_000 for row in attack), part)      # x0.2 on the 800万 budget
-            self.assertTrue(all(30 <= row['valueFrom'] and row['valueTo'] <= 300 for row in crit), part)
+            self.assertTrue(all(60 <= row['valueFrom'] and row['valueTo'] <= 600 for row in attack), part)      # a tenth of the 800万 budget table
+            self.assertTrue(all(3 <= row['valueFrom'] and row['valueTo'] <= 30 for row in crit), part)
 
     def test_the_star_rows_run_to_25_with_beads_for_the_strengthening_and_a_hammer_for_the_refining(self):
         rows = CATALOG.get_equipment_system_config('strength')

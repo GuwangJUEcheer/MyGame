@@ -31,13 +31,13 @@ class SixPathsExtrasAndMythTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_the_two_stages_top_out_at_the_budget_values(self):
-        self.assertEqual((top_of_stage(11), top_of_stage(12)), (24_000, 48_000))      # the two stages on the 800万 budget (their attack, defence, life and chakra lines x0.2)
+        self.assertEqual((top_of_stage(11), top_of_stage(12)), (2_400, 4_800))      # a tenth of the 800万 budget table
 
     def test_a_line_above_its_own_rows_top_is_pulled_down_and_a_smaller_one_stays(self):
-        item = game.InventoryItem(slot=1, item_id=FINAL_PIECE, plus_attributes=[[ATTACK, 600_000], [ATTACK, 600_000], [ATTACK, 5_000]])
+        item = game.InventoryItem(slot=1, item_id=FINAL_PIECE, plus_attributes=[[ATTACK, 600_000], [ATTACK, 600_000], [ATTACK, 500]])
         self.store.state.inventory[1] = item
         self.session._cap_six_paths_plus_attributes()
-        self.assertEqual(item.plus_attributes, [[ATTACK, 4_800], [ATTACK, 12_000], [ATTACK, 5_000]])
+        self.assertEqual(item.plus_attributes, [[ATTACK, 480], [ATTACK, 1_200], [ATTACK, 500]])
 
     def test_a_super_shadow_line_above_its_own_rows_top_is_pulled_down_too(self):
         item = game.InventoryItem(slot=1, item_id=SHADOW_PIECE, plus_attributes=[[ATTACK, 90_000]])
