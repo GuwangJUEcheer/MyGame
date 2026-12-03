@@ -5,9 +5,9 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 8.445,
-  "calls": 208,
-  "images": 199,
+  "total_usd": 8.805,
+  "calls": 216,
+  "images": 207,
   "failures": 9,
   "cache_hits": 22,
   "entries": [
@@ -2506,6 +2506,102 @@
       "error": "",
       "seconds": 22.5,
       "path": "cache\\susanoo-complete-hit-v4-4dd385bb60c2d412.png"
+    },
+    {
+      "name": "susanoo-complete-level-1",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1728x2304",
+      "references": 2,
+      "estimated_usd": 0.051,
+      "charged_usd": 0.051,
+      "status": "ok",
+      "error": "",
+      "seconds": 21.2,
+      "path": "cache\\susanoo-complete-level-1-6357bee8d747e119.png"
+    },
+    {
+      "name": "susanoo-complete-level-2",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1728x2304",
+      "references": 2,
+      "estimated_usd": 0.051,
+      "charged_usd": 0.051,
+      "status": "ok",
+      "error": "",
+      "seconds": 23.5,
+      "path": "cache\\susanoo-complete-level-2-6aa66d8b48566fc2.png"
+    },
+    {
+      "name": "susanoo-complete-attack_cut-v4",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1728x2304",
+      "references": 1,
+      "estimated_usd": 0.043,
+      "charged_usd": 0.043,
+      "status": "ok",
+      "error": "",
+      "seconds": 20.7,
+      "path": "cache\\susanoo-complete-attack_cut-v4-4c1299bfa0b2fad3.png"
+    },
+    {
+      "name": "susanoo-complete-walk_b-v4",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1728x2304",
+      "references": 1,
+      "estimated_usd": 0.043,
+      "charged_usd": 0.043,
+      "status": "ok",
+      "error": "",
+      "seconds": 23.0,
+      "path": "cache\\susanoo-complete-walk_b-v4-6f3cda4a00ca1f74.png"
+    },
+    {
+      "name": "susanoo-complete-attack_wind-v4",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1728x2304",
+      "references": 1,
+      "estimated_usd": 0.043,
+      "charged_usd": 0.043,
+      "status": "ok",
+      "error": "",
+      "seconds": 24.5,
+      "path": "cache\\susanoo-complete-attack_wind-v4-6bf91ac9aea36582.png"
+    },
+    {
+      "name": "susanoo-complete-walk_a-v4",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1728x2304",
+      "references": 1,
+      "estimated_usd": 0.043,
+      "charged_usd": 0.043,
+      "status": "ok",
+      "error": "",
+      "seconds": 26.9,
+      "path": "cache\\susanoo-complete-walk_a-v4-70a168f44d559dea.png"
+    },
+    {
+      "name": "susanoo-complete-sit-v4",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1728x2304",
+      "references": 1,
+      "estimated_usd": 0.043,
+      "charged_usd": 0.043,
+      "status": "ok",
+      "error": "",
+      "seconds": 19.4,
+      "path": "cache\\susanoo-complete-sit-v4-edde761b36a2166a.png"
+    },
+    {
+      "name": "susanoo-complete-hit-v4",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1728x2304",
+      "references": 1,
+      "estimated_usd": 0.043,
+      "charged_usd": 0.043,
+      "status": "ok",
+      "error": "",
+      "seconds": 23.0,
+      "path": "cache\\susanoo-complete-hit-v4-03d79f948c97e2db.png"
     }
   ]
 }
