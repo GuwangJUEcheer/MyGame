@@ -29,7 +29,7 @@ BACKGROUND_TICK_SECONDS = (9.0, 12.0)
 ACTOR_BUDGET_SECONDS = 0.008          # the most one world tick spends on simulated players; the actors still due wait for the next tick
 START_SPREAD_SECONDS = 1.0            # the first decisions of the actors are spread over this time
 MEDITATION_REPLAY_SECONDS = 1.5
-MAX_TEST_PLAYERS = 16
+MAX_TEST_PLAYERS = 20
 COMPANY_PER_PLAYER = 3                # how many simulated players come to a real player whose map has none
 SIMULATED_CHARACTER_ID_BASE = 700_000_000      # their own id range: nothing a real account can ever be given
 SEED_BASE = 20_261_202                         # slot n is always the same person: seed = SEED_BASE + n
