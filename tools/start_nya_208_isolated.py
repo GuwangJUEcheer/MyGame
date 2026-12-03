@@ -66,6 +66,7 @@ NYA208_CASH_ROW_STRUCT = struct.Struct("<iii bb ii b ii bbb ii b")
 NYA208_CASH_CATALOG_ADDITIONS = {
     0: (
         (16000190, 50000, 50000, 15027001),  # 能量灵符
+        (16000191, 10000, 10000, 16000027),  # 八门神符
     ),
     3: (
         (4019, 3888, 1888, 16000184),
