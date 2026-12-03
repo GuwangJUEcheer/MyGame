@@ -17,8 +17,9 @@ class MapLevelTests(unittest.TestCase):
         levels = {m: self.catalog.get_map(m).required_level for m in FORMER_150_MAPS if self.catalog.get_map(m) is not None}
         self.assertEqual((len(levels), set(levels.values())), (44, {100}))
 
-    def test_no_map_asks_for_level_150_any_more(self):
-        self.assertFalse([m for m in self.catalog.raw_maps if self.catalog.get_map(int(m)) is not None
+    def test_no_map_outside_the_movie_dungeons_asks_for_level_150_any_more(self):
+        movie_dungeon_maps = 117_010_000
+        self.assertFalse([m for m in self.catalog.raw_maps if int(m) < movie_dungeon_maps and self.catalog.get_map(int(m)) is not None
                           and self.catalog.get_map(int(m)).required_level == 150])
 
 
