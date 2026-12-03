@@ -285,3 +285,15 @@ def replace_temperament(person, **changes):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CompanyTests(SimulatedWorldCase):
+    def test_a_real_player_on_a_map_with_no_simulated_player_gets_company(self):
+        self.profiles = [dict(profile, behavior='auto', mapId=0) for profile in self.profiles]
+        self.config_path.write_text(json.dumps({'players': self.profiles}), encoding='utf-8')
+        self.start()
+        self.real_player.line_id = 1
+        self.real_player.character.map_id = 100_030_000
+        self.assertEqual(self.manager.wake_for_observer(self.real_player), simulated.COMPANY_PER_PLAYER)
+        company = [runtime.actor for runtime in self.manager.runtimes.values() if runtime.actor.session.character.map_id == 100_030_000]
+        self.assertEqual(len(company), simulated.COMPANY_PER_PLAYER)

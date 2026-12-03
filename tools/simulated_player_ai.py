@@ -30,6 +30,7 @@ ACTOR_BUDGET_SECONDS = 0.008          # the most one world tick spends on simula
 START_SPREAD_SECONDS = 1.0            # the first decisions of the actors are spread over this time
 MEDITATION_REPLAY_SECONDS = 1.5
 MAX_TEST_PLAYERS = 16
+COMPANY_PER_PLAYER = 3                # how many simulated players come to a real player whose map has none
 SIMULATED_CHARACTER_ID_BASE = 700_000_000      # their own id range: nothing a real account can ever be given
 SEED_BASE = 20_261_202                         # slot n is always the same person: seed = SEED_BASE + n
 TOWN_MAP_ID = 100_000_000
@@ -791,7 +792,22 @@ class SimulatedPlayerManager:
                 ):
                     runtime.next_due_at = min(runtime.next_due_at, now)
                     woken += 1
-        return woken
+        return woken or self._bring_company_to(session)
+
+    def _bring_company_to(self, session: Any) -> int:
+        """A real player on an ordinary map nobody simulated is on gets a few of its line's players to keep it company (they stay and play there)."""
+        if getattr(session, "active_copy_id", None) is not None:
+            return 0
+        with self.lock:
+            company = [
+                runtime.actor for runtime in self.runtimes.values()
+                if runtime.actor.session.line_id == session.line_id and runtime.actor.profile.behavior == AUTO_BEHAVIOR
+            ][:COMPANY_PER_PLAYER]
+        for actor in company:
+            actor.session._warp_to_map(session.character.map_id)
+            actor._ground_session_position()
+            actor._broadcast_action(1, force=True)
+        return len(company)
 
     def status(self) -> dict[str, Any]:
         configured_count = 0
