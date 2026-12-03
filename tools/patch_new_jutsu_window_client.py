@@ -1,12 +1,11 @@
 """The 忍术 window lists the ninjutsu this server added (shield, status and elemental jutsu), with the 学习 and 升级 buttons, and the client draws their effects.
 
 The client's skill window lists only the skills its own code names, page by page (DataCenter.getSkillIdsForJob), so a jutsu the server added had no cell and no
-button. This patch recompiles four client classes with FFDec's ActionScript importer, from the decompiled sources:
+button. This patch recompiles three client classes with FFDec's ActionScript importer, from the decompiled sources:
 
   DataCenter.getSkillIdsForJob   the 特别忍术 page (case 4) also asks for SkillPane5.EXTRA_IDS
   SkillEffectFactory             a skill the client does not know (the added jutsu) got no effect class at all, so its effect was never drawn: the shields
                                  get the buff effect, the rest the close attack effect (the picture at the caster, the damage on the targets)
-  AbstractCloseAttackEffect      draws the elemental jutsu (9503 up) at half size
   SkillPane5                     holds as many cells as it is given: eight at a time, with 上一页 / 下一页 and "page/pages" underneath
 
 EXTRA_IDS are the skills of GameData that have a skill book, an id from 9000 up, and no cell in the client (the five 特别忍术 of the original page keep their cells).
@@ -31,9 +30,6 @@ ASSET_DIR = ROOT / 'www/act_web_nya_208_isolated/asset'
 SKILL_PANE = 'com/mxw/uifl/controls/skill/SkillPane5.as'
 DATA_CENTER = 'com/mxw/game/client/DataCenter.as'
 EFFECT_FACTORY = 'com/mxw/skills/effects/SkillEffectFactory.as'
-CLOSE_ATTACK = 'com/mxw/skills/effects/AbstractCloseAttackEffect.as'
-FIRST_ELEMENTAL = 9_503
-ELEMENTAL_EFFECT_SCALE = 0.5               # the elemental jutsu art is up to 1300 pixels across, twenty times a character
 LAST_SHIELD = 9_305                         # the shields (9301-9305) are buffs on the caster
 ALREADY_LISTED = range(9029, 9034)         # the five 特别忍术 the page always had
 AUTOMATIC = (9034,)                         # 解除分身之术 is learned by itself
@@ -227,26 +223,10 @@ def modified_effect_factory() -> str:
     return replace_once(text, last_case, last_case + EFFECT_DEFAULT % LAST_SHIELD)
 
 
-SHRINK_ELEMENTAL = """            if(skillId >= %d && SkillPane5.EXTRA_IDS.indexOf(skillId) != -1)
-            {
-               effect.scaleX *= %s;
-               effect.scaleY = %s;
-            }
-"""
-
-
-def modified_close_attack() -> str:
-    text = (SOURCES / CLOSE_ATTACK).read_text(encoding='utf-8')
-    text = replace_once(text, '   import com.mxw.common.data.skills.Job0;\n', '   import com.mxw.common.data.skills.Job0;\n   import com.mxw.uifl.controls.skill.SkillPane5;\n')
-    show = '            if(!isHideEffect)\n            {\n               _movie.addChild(effect);\n'
-    shrink = SHRINK_ELEMENTAL % (FIRST_ELEMENTAL, ELEMENTAL_EFFECT_SCALE, ELEMENTAL_EFFECT_SCALE)
-    return replace_once(text, show, shrink + show)
-
-
 def import_scripts(original: bytes) -> bytes:
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        for relative, text in ((SKILL_PANE, modified_skill_pane()), (DATA_CENTER, modified_data_center()), (EFFECT_FACTORY, modified_effect_factory()), (CLOSE_ATTACK, modified_close_attack())):
+        for relative, text in ((SKILL_PANE, modified_skill_pane()), (DATA_CENTER, modified_data_center()), (EFFECT_FACTORY, modified_effect_factory())):
             target = work / 'scripts' / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding='utf-8')
