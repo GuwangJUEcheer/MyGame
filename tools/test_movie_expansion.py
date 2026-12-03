@@ -323,3 +323,18 @@ class ChatCommandTests(unittest.TestCase):
         result._enter_copy_instance = Mock()
         result._handle_map_chat_command("@剧场 3")
         result._enter_copy_instance.assert_not_called()
+
+
+class TalismanTests(unittest.TestCase):
+    def test_each_band_drops_a_higher_training_talisman_than_the_one_below(self):
+        tiers = []
+        for copy_id in sorted(BANDS, key=lambda copy: BANDS[copy][0]):
+            mob_talismans = [row[0] for row in DUNGEONS[copy_id]["themeItems"]["mob"] if 15_012_001 <= row[0] <= 15_012_010]
+            tiers.append(mob_talismans)
+        self.assertEqual(tiers, [[15_012_001 + rank] for rank in range(7)])
+
+    def test_a_boss_drops_its_bands_talisman_and_the_next_one(self):
+        for copy_id in BANDS:
+            boss_talismans = sorted(row[0] for row in DUNGEONS[copy_id]["themeItems"]["boss"] if 15_012_001 <= row[0] <= 15_012_010)
+            mob_talisman = next(row[0] for row in DUNGEONS[copy_id]["themeItems"]["mob"] if 15_012_001 <= row[0] <= 15_012_010)
+            self.assertEqual(boss_talismans, [mob_talisman, mob_talisman + 1], copy_id)
