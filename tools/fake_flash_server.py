@@ -60037,18 +60037,8 @@ class FakeFlashSession:
 
     @staticmethod
     def _equipment_strength_value(item: InventoryItem, definition: EquipmentDefinition) -> int:
-        """Keep each high-star step equal to the same item's rounded 11-star base."""
-        strength = GAME_DATA_CATALOG.get_equipment_system_config("strength")
-        row = strength.get(f"level{item.strength_level}")
-        if (
-            item.strength_level >= 11
-            and isinstance(row, dict)
-            and definition.required_level >= FakeFlashSession._high_star_min_level(row)
-        ):
-            ratio = int(strength["level11"]["addRatio"])
-            baseline = item.base_attr_value + round(item.base_attr_value * ratio / 100)
-            return baseline * (item.strength_level - 10) - item.base_attr_value
-        config = strength.get(f"level{item.strength_level}")
+        """What the star level adds: the star's share (addRatio, +20 is 70% and +25 is 100%) of the piece's base value, the same for every tier."""
+        config = GAME_DATA_CATALOG.get_equipment_system_config("strength").get(f"level{item.strength_level}")
         ratio = int(config.get("addRatio", 0)) if isinstance(config, dict) else 0
         return round(item.base_attr_value * ratio / 100)
 
@@ -60427,18 +60417,27 @@ class FakeFlashSession:
                 self.store.save()
 
     def _cap_six_paths_plus_attributes(self) -> None:
-        """Pull the extra attributes of 准六道 and 六道 pieces rolled under the old, ten times larger table down to its top."""
+        """Pull the extra attributes of every piece down to the top of their own row of the table, and the star bonus of every piece to its star's share."""
         changed = False
         with self.store.lock:
             for container in (self.store.state.inventory, self.store.state.storage):
                 for item in container.values():
                     changed = self._cap_plus_attribute_values(item) or changed
+                    changed = self._renew_strength_value(item) or changed
             if changed:
                 self.store.save()
 
+    def _renew_strength_value(self, item: InventoryItem) -> bool:
+        """A piece strengthened under the old high-star rule carries a bonus many times the star's share: work it out again."""
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+        if definition is None or not item.strength_level or item.strength_value == self._equipment_strength_value(item, definition):
+            return False
+        item.strength_value = self._equipment_strength_value(item, definition)
+        return True
+
     def _cap_plus_attribute_values(self, item: InventoryItem) -> bool:
         definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
-        if definition is None or definition.stage not in self.SIX_PATHS_PLUS_STAGES:
+        if definition is None:
             return False
         changed = False
         for index, line in enumerate(item.plus_attributes):

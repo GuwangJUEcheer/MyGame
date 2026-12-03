@@ -56,10 +56,11 @@ class SixPathsStatsDataTests(unittest.TestCase):
         item = game.InventoryItem(item_id=WEAPON_FINAL, slot=1, strength_level=25, base_attr_value=final.base_attr_value)
         self.assertLess(game.FakeFlashSession._equipment_strength_value(item, final), 2 ** 31)
 
-    def test_twenty_stars_add_about_a_million_attack_to_a_weapon(self):
-        item = game.InventoryItem(item_id=WEAPON_SIX, slot=1, strength_level=20,
-                                  base_attr_value=self.definition(WEAPON_SIX).base_attr_value)
-        self.assertGreater(game.FakeFlashSession._equipment_strength_value(item, self.definition(WEAPON_SIX)), 1_000_000)      # +20 is 70% of the base on the 800万 budget (it was x46.5)
+    def test_twenty_stars_add_seventy_percent_of_the_base_on_every_tier(self):
+        for item_id in (WEAPON_SHADOW, WEAPON_SIX, WEAPON_FINAL):
+            definition = self.definition(item_id)
+            item = game.InventoryItem(item_id=item_id, slot=1, strength_level=20, base_attr_value=definition.base_attr_value)
+            self.assertEqual(game.FakeFlashSession._equipment_strength_value(item, definition), round(definition.base_attr_value * 0.7), item_id)
 
     def test_every_refined_star_adds_a_lot_more(self):
         definition = self.definition(WEAPON_SIX)

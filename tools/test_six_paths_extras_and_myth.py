@@ -7,6 +7,7 @@ import unittest
 import fake_flash_server as game
 
 CATALOG = game.GAME_DATA_CATALOG
+SHADOW_PIECE = 1_020_100
 QUASI_PIECE, FINAL_PIECE = 1_020_110, 1_020_120    # a 准六道 (stage 11) and a 六道 (stage 12) EquipA piece
 ATTACK = int(game.EquipmentAttribute.ATTACK)
 
@@ -37,6 +38,19 @@ class SixPathsExtrasAndMythTests(unittest.TestCase):
         self.store.state.inventory[1] = item
         self.session._cap_six_paths_plus_attributes()
         self.assertEqual(item.plus_attributes, [[ATTACK, 4_800], [ATTACK, 12_000], [ATTACK, 5_000]])
+
+    def test_a_super_shadow_line_above_its_own_rows_top_is_pulled_down_too(self):
+        item = game.InventoryItem(slot=1, item_id=SHADOW_PIECE, plus_attributes=[[ATTACK, 90_000]])
+        self.store.state.inventory[1] = item
+        self.session._cap_six_paths_plus_attributes()
+        self.assertEqual(item.plus_attributes, [[ATTACK, 364]])
+
+    def test_a_star_bonus_made_under_the_old_high_star_rule_is_worked_out_again_at_login(self):
+        definition = game.GAME_DATA_CATALOG.get_equipment_definition(FINAL_PIECE)
+        item = game.InventoryItem(slot=1, item_id=FINAL_PIECE, base_attr_value=definition.base_attr_value, strength_level=20, strength_value=definition.base_attr_value * 11)
+        self.store.state.inventory[1] = item
+        self.session._cap_six_paths_plus_attributes()
+        self.assertEqual(item.strength_value, round(definition.base_attr_value * 0.7))
 
     def test_myth_forging_leftovers_and_stones_are_removed(self):
         piece = game.InventoryItem(slot=1, item_id=FINAL_PIECE, myth_attributes=[[ATTACK, 30]], myth_forge_count=3, myth_wuxing=2)
