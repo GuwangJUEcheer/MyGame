@@ -401,6 +401,7 @@ class BossBehavior:
     attack_seconds: float | None = None   # seconds between its attacks; None keeps the common boss rate (BOSS_ATTACK_INTERVAL_SECONDS)
     chases_across_floors: bool = False    # follows its target to another platform, and jumps to it when no path leads there (even a plain monster)
     teleport_cooldown_seconds: float = 12.0   # how seldom it may jump to a target it cannot walk to
+    passive_until_hit: bool = False       # never goes for a player who only comes near, even as a public world boss: it fights back only against one who hit it
 
 
 ON_SIGHT = BossBehavior(engages_on_sight=True)
@@ -414,6 +415,7 @@ BOSS_BEHAVIORS: dict[int, BossBehavior] = {
     SAGE_NARUTO_CLONE_ID: BossBehavior(attack_seconds=0.7),                           # he hunts the players who carry crime: CRIMINAL_HUNTER_TEMPLATES
     SHADOW_CLONE_BODY_ID: BossBehavior(attack_seconds=0.7),
     WOOD_GOLEM_ID: CHASER,                                                            # a summoned body: it must reach the players wherever they stand
+    **dict.fromkeys(range(2_100_090, 2_100_093), BossBehavior(passive_until_hit=True)),   # the three 【四战】 Obito world bosses
     **dict.fromkeys((2_100_080, 2_100_081, 2_100_083), BossBehavior(attack_seconds=0.6)),   # the fast world Kage 纲手, 我爱罗, 雷影
     **dict.fromkeys((*range(2_100_210, 2_100_214), *range(2_100_230, 2_100_245)), BossBehavior(engages_on_sight=True, chases_across_floors=True, attack_seconds=1.2)),   # the 雪姬忍法帖 bosses and the Bosses of the seven movie dungeons run after the players
 }
@@ -40347,6 +40349,7 @@ class FakeFlashSession:
             if (
                 target is None
                 and can_attack
+                and not boss_behavior(monster.template_id).passive_until_hit
                 and (
                     copy1_trainer
                     or pursuing_boss

@@ -208,3 +208,9 @@ class BossRulesTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FourWarZoneBossTests(unittest.TestCase):
+    def test_the_obito_world_bosses_never_start_a_fight_with_a_player_who_only_comes_near(self):
+        self.assertTrue(all(game.boss_behavior(boss).passive_until_hit for boss in (2_100_090, 2_100_091, 2_100_092)))
+        self.assertFalse(game.boss_behavior(2_100_138).passive_until_hit)
