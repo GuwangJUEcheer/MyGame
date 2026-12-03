@@ -1,20 +1,20 @@
-"""Open the 须佐 form picker (the effect switch menu) when a player clicks 须佐之男一阶段, 须佐之男二阶段 or 完全体须佐能乎 in the 写轮眼 window.
+"""Add a "写轮眼设置" button to the 写轮眼 window (TongshuWindow) that opens the effect switch menu, where a player picks which 须佐 form shows.
 
-The client can already show the menu (CharactorInfoPane.showEffectPickerWithOptions) once the server answers a state request while
-UIConfig.effectSwitchPendingPopup is set, but nothing ever sets it, so players had no way to reach it. TongshuWindow.onClickBtn is
+The client already has the menu (CharactorInfoPane.showEffectPickerWithOptions, opened when the server answers a state request while
+UIConfig.effectSwitchPendingPopup is set) but nothing ever asked for it. This patch
 
-    setTab(target); updateData(_index); setExaltBtnEnbled(); if (TongshuSource.getInstance()._isStartMove) startMove();
+  * appends to TongshuWindow.createChildren a button "写轮眼设置" at the right edge just above the stage attributes, named "susanooPicker",
+    whose click goes to the window's own onClickBtn;
+  * prefixes TongshuWindow.onClickBtn with: if (event.target.name == "susanooPicker") { UIConfig.effectSwitchPendingPopup = 1;
+    API.client.requestEffectSwitch(1, -100); return; }      // a negative value only asks for the state; the menu opens when it arrives
+  * shortens the labels of the three 须佐 stage buttons (须佐之男一阶段 ...) so they fit the 70 px buttons instead of being cut off.
 
-and this appends, before its final returnvoid (the branch over startMove lands on the first appended instruction):
-
-    if (curBtn == btn6 || curBtn == btn7 || curBtn == btn8) {
-        UIConfig.effectSwitchPendingPopup = 1;
-        API.client.requestEffectSwitch(1, -100);          // a negative value only asks for the state; the menu opens when it arrives
-    }
-
-No existing instruction moves, so no jump offset changes. Fails closed unless the method is exactly what is expected.
-Run with --apply to update asset/MainLib*.swf (the original is kept once beside each as .before-susanoo-picker.swf.bak).
+Two strings are added at the end of the ABC string pool; every other string, multiname and instruction keeps its index, and the only
+code that changes size is the end of createChildren and the start of onClickBtn (neither is jumped over by a branch).
+Fails closed unless each method is what is expected. Run with --apply to update asset/MainLib*.swf (the original is kept once beside
+each as .before-susanoo-picker.swf.bak, and --apply always starts from that original).
 """
+from collections import Counter
 from pathlib import Path
 import argparse
 import struct
@@ -22,12 +22,18 @@ import sys
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import abc_method_bodies as abc_tools
 import patch_bag_pages_client as bag
 
 ASSET_DIR = Path(__file__).resolve().parents[1] / "www/act_web_nya_208_isolated/asset"
-EFFECT_SLOT_QUERY = -100
-GETLOCAL0, RETURNVOID, GETLEX, GETPROPERTY, SETPROPERTY, CALLPROPVOID, PUSHBYTE, IFEQ, IFNE = 0xD0, 0x47, 0x60, 0x66, 0x61, 0x4F, 0x24, 0x13, 0x14
-SUSANOO_BUTTONS = ("btn6", "btn7", "btn8")          # 须佐之男一阶段, 须佐之男二阶段, 完全体须佐能乎
+QUERY_VALUE = -100
+PICKER_NAME = "susanooPicker"
+PICKER_LABEL = "写轮眼设置"
+PICKER_BOX = {"x": 303, "y": 176, "width": 110}
+SHORT_LABELS = {"须佐之男一阶段": "须佐一阶段", "须佐之男二阶段": "须佐二阶段", "完全体须佐能乎": "完全体须佐"}   # five characters fit a button
+GETLOCAL0, GETLOCAL1, DUP, SWAP, RETURNVOID = 0xD0, 0xD1, 0x2A, 0x2B, 0x47
+PUSHBYTE, PUSHSHORT, PUSHSTRING, PUSHTRUE, PUSHFALSE = 0x24, 0x25, 0x2C, 0x26, 0x27
+GETLEX, GETPROPERTY, SETPROPERTY, CALLPROPVOID, FINDPROPSTRICT, CONSTRUCTPROP, IFNE = 0x60, 0x66, 0x61, 0x4F, 0x5D, 0x4A, 0x14
 
 
 def u30(value: int) -> bytes:
@@ -38,58 +44,135 @@ def s24(value: int) -> bytes:
     return (value & 0xFFFFFF).to_bytes(3, "little")
 
 
-def used_name_indexes(abc: bag.Abc, class_name: str, wanted: set[str]) -> dict[str, int]:
-    """For each wanted property name, the multiname index the class's own methods use for it."""
-    found: dict[str, set[int]] = {}
-    for _, _, method in abc.instance_traits[class_name]:
-        if method < 0 or method not in abc.bodies:
+def add_strings(data: bytes, new_strings: list[str]) -> tuple[bytes, list[int]]:
+    """The ABC with strings appended to its string pool, and their indexes."""
+    reader = abc_tools.Reader(data, 4)
+    reader.many_u30(max(0, reader.u30() - 1))
+    reader.many_u30(max(0, reader.u30() - 1))
+    reader.skip(8 * max(0, reader.u30() - 1))
+    count_position = reader.offset
+    count = reader.u30()
+    count_end = reader.offset
+    for _ in range(max(0, count - 1)):
+        reader.string()
+    encoded = b"".join(u30(len(text.encode("utf-8"))) + text.encode("utf-8") for text in new_strings)
+    patched = data[:count_position] + u30(count + len(new_strings)) + data[count_end:reader.offset] + encoded + data[reader.offset:]
+    return patched, [count + offset for offset in range(len(new_strings))]
+
+
+def index_in(abc: bag.Abc, methods, name: str, opcodes: tuple[int, ...]) -> int:
+    """The multiname index code uses for a name: the one used most often by the given methods."""
+    used = Counter()
+    for method in methods:
+        try:
+            instructions = bag.decode(abc.code(method))
+        except (ValueError, IndexError):          # the decoder only knows the instructions the earlier patches needed; other methods are skipped
             continue
-        for instruction in bag.decode(abc.code(method)):
-            if instruction.opcode in (GETPROPERTY, SETPROPERTY, GETLEX, CALLPROPVOID, 0x46) and abc.name(instruction.operands[0]) in wanted:
-                found.setdefault(abc.name(instruction.operands[0]), set()).add(instruction.operands[0])
-    ambiguous = {name: indexes for name, indexes in found.items() if len(indexes) != 1}
-    if ambiguous or set(found) != wanted:
-        raise ValueError(f"{class_name}: expected one multiname each for {sorted(wanted)}, found {found}")
-    return {name: next(iter(indexes)) for name, indexes in found.items()}
+        for instruction in instructions:
+            if instruction.opcode in opcodes and instruction.operands and abc.name(instruction.operands[0]) == name:
+                used[instruction.operands[0]] += 1
+    if not used:
+        raise ValueError(f"no {name} in the given methods")
+    return used.most_common(1)[0][0]
 
 
-def picker_code(abc: bag.Abc) -> bytes:
-    window = used_name_indexes(abc, "TongshuWindow", {"curBtn", *SUSANOO_BUTTONS, "UIConfig", "API"})
-    pane = used_name_indexes(abc, "CharactorInfoPane", {"client", "requestEffectSwitch"})
-    processor = used_name_indexes(abc, "AllInOneProcessor", {"effectSwitchPendingPopup"})
-
-    def compare(button: str, branch_opcode: int, offset: int) -> bytes:
-        return (bytes([GETLOCAL0, GETPROPERTY]) + u30(window["curBtn"]) + bytes([GETLOCAL0, GETPROPERTY]) + u30(window[button])
-                + bytes([branch_opcode]) + s24(offset))
-
-    open_menu = (bytes([GETLEX]) + u30(window["UIConfig"]) + bytes([PUSHBYTE, 1, SETPROPERTY]) + u30(processor["effectSwitchPendingPopup"])
-                 + bytes([GETLEX]) + u30(window["API"]) + bytes([GETPROPERTY]) + u30(pane["client"])
-                 + bytes([PUSHBYTE, 1, PUSHBYTE, EFFECT_SLOT_QUERY & 0xFF, CALLPROPVOID]) + u30(pane["requestEffectSwitch"]) + u30(2))
-    checks = len(compare("btn6", IFEQ, 0))                    # every comparison has the same length
-    to_menu_from_first = 2 * checks                           # skips the second and third comparisons
-    to_menu_from_second = checks
-    to_end_from_third = len(open_menu)
-    return (compare("btn6", IFEQ, to_menu_from_first) + compare("btn7", IFEQ, to_menu_from_second)
-            + compare("btn8", IFNE, to_end_from_third) + open_menu + bytes([RETURNVOID]))
+def window_methods(abc: bag.Abc, class_name: str) -> list[int]:
+    return [method for _, _, method in abc.instance_traits[class_name] if method in abc.bodies]
 
 
-def add_picker(abc: bag.Abc) -> None:
-    method = abc.method_index("TongshuWindow", "onClickBtn")
+def no_exception_table(abc: bag.Abc, method: int) -> None:
+    _, start, length = abc.bodies[method]
+    if abc.data[start + length] != 0:
+        raise ValueError("The method has an exception table, whose offsets would move")
+
+
+def shorten_stage_labels(abc: bag.Abc, strings: list[str], short_index: dict[str, int], method: int) -> None:
     code = abc.code(method)
-    instructions = bag.decode(code)
-    names = [abc.name(i.operands[0]) for i in instructions if i.opcode == 0x4F]
-    if names != ["setTab", "updateData", "setExaltBtnEnbled", "startMove"] or code[-1] != RETURNVOID or len(code) != 63:
-        raise ValueError("TongshuWindow.onClickBtn is not the expected method")
-    length_position, start, _ = abc.bodies[method]
-    max_stack = abc.data[length_position - 4]
-    if max_stack < 3:
-        raise ValueError("The method's stack is too small for the added code")
-    abc.set_code(method, code[:-1] + picker_code(abc))
+    patched = bytearray(code)
+    wanted = {strings.index(old): short_index[new] for old, new in SHORT_LABELS.items()}
+    replaced = 0
+    for instruction in bag.decode(code):
+        if instruction.opcode == PUSHSTRING and instruction.operands[0] in wanted:
+            replacement = wanted[instruction.operands[0]]
+            if len(u30(replacement)) != len(u30(instruction.operands[0])):
+                raise ValueError("A shortened label needs an index of another size")
+            patched[instruction.start + 1:instruction.end] = u30(replacement)
+            replaced += 1
+    if replaced != len(SHORT_LABELS):
+        raise ValueError(f"Expected {len(SHORT_LABELS)} stage labels, found {replaced}")
+    abc.set_code(method, bytes(patched))
+
+
+def name_property_index(abc: bag.Abc) -> int:
+    """The multiname of DisplayObject.name: the one the whole client uses most for the name `name`."""
+    if not hasattr(abc, "name_property"):
+        abc.name_property = index_in(abc, list(abc.bodies), "name", (SETPROPERTY, GETPROPERTY))
+    return abc.name_property
+
+
+def picker_button_code(abc: bag.Abc, label: int, name: int) -> bytes:
+    methods = window_methods(abc, "TongshuWindow")
+    button = index_in(abc, methods, "MButtonF", (FINDPROPSTRICT,))
+    constructor = index_in(abc, methods, "MButtonF", (CONSTRUCTPROP,))
+    text, width = (index_in(abc, methods, property_name, (SETPROPERTY,)) for property_name in ("text", "width"))
+    x, y = (index_in(abc, methods, property_name, (SETPROPERTY,)) for property_name in ("x", "y"))
+    mouse_event, click = index_in(abc, methods, "MouseEvent", (GETLEX,)), index_in(abc, methods, "CLICK", (GETPROPERTY,))
+    on_click, add_listener = index_in(abc, methods, "onClickBtn", (GETPROPERTY,)), index_in(abc, methods, "addEventListener", (CALLPROPVOID,))
+    add_child = index_in(abc, methods, "addChild", (CALLPROPVOID,))
+    name_property = name_property_index(abc)
+
+    def set_property(property_index: int, push: bytes) -> bytes:
+        return bytes([DUP]) + push + bytes([SETPROPERTY]) + u30(property_index)
+
+    return (bytes([FINDPROPSTRICT]) + u30(button) + bytes([CONSTRUCTPROP]) + u30(constructor) + u30(0)
+            + set_property(text, bytes([PUSHSTRING]) + u30(label))
+            + set_property(width, bytes([PUSHSHORT]) + u30(PICKER_BOX["width"]))
+            + set_property(x, bytes([PUSHSHORT]) + u30(PICKER_BOX["x"]))
+            + set_property(y, bytes([PUSHSHORT]) + u30(PICKER_BOX["y"]))
+            + set_property(name_property, bytes([PUSHSTRING]) + u30(name))
+            + bytes([DUP, GETLEX]) + u30(mouse_event) + bytes([GETPROPERTY]) + u30(click)
+            + bytes([GETLOCAL0, GETPROPERTY]) + u30(on_click) + bytes([PUSHFALSE, PUSHBYTE, 0, PUSHTRUE, CALLPROPVOID]) + u30(add_listener) + u30(5)
+            + bytes([GETLOCAL0, SWAP, CALLPROPVOID]) + u30(add_child) + u30(1))
+
+
+def picker_click_code(abc: bag.Abc, name: int) -> bytes:
+    methods = window_methods(abc, "TongshuWindow")
+    target = index_in(abc, [abc.method_index("TongshuWindow", "onClickBtn")], "target", (GETPROPERTY,))
+    name_property = name_property_index(abc)
+    ui_config, api = index_in(abc, methods, "UIConfig", (GETLEX,)), index_in(abc, methods, "API", (GETLEX,))
+    client, request = (index_in(abc, window_methods(abc, "CharactorInfoPane"), property_name, opcodes)
+                       for property_name, opcodes in (("client", (GETPROPERTY,)), ("requestEffectSwitch", (CALLPROPVOID,))))
+    pending = index_in(abc, window_methods(abc, "AllInOneProcessor"), "effectSwitchPendingPopup", (SETPROPERTY,))
+    open_menu = (bytes([GETLEX]) + u30(ui_config) + bytes([PUSHBYTE, 1, SETPROPERTY]) + u30(pending)
+                 + bytes([GETLEX]) + u30(api) + bytes([GETPROPERTY]) + u30(client)
+                 + bytes([PUSHBYTE, 1, PUSHBYTE, QUERY_VALUE & 0xFF, CALLPROPVOID]) + u30(request) + u30(2) + bytes([RETURNVOID]))
+    return (bytes([GETLOCAL1, GETPROPERTY]) + u30(target) + bytes([GETPROPERTY]) + u30(name_property)
+            + bytes([PUSHSTRING]) + u30(name) + bytes([IFNE]) + s24(len(open_menu)) + open_menu)
 
 
 def patch_abc(data: bytes) -> bytes:
+    added = [PICKER_LABEL, PICKER_NAME, *SHORT_LABELS.values()]
+    data, indexes = add_strings(data, added)
+    short_index = dict(zip(added, indexes))
+    label, name = short_index[PICKER_LABEL], short_index[PICKER_NAME]
     abc = bag.Abc(data)
-    add_picker(abc)
+    strings, _ = abc_tools.read_constant_pool(abc_tools.Reader(bytes(abc.data), 4))
+
+    create = abc.method_index("TongshuWindow", "createChildren")
+    code = abc.code(create)
+    if len(code) != 3367 or code[-1] != RETURNVOID or code.count(bytes([PUSHSTRING])) < 3:
+        raise ValueError("TongshuWindow.createChildren is not the expected method")
+    no_exception_table(abc, create)
+    abc.set_code(create, code[:-1] + picker_button_code(abc, label, name) + bytes([RETURNVOID]))
+    shorten_stage_labels(abc, strings, short_index, create)
+
+    click = abc.method_index("TongshuWindow", "onClickBtn")
+    code = abc.code(click)
+    names = [abc.name(i.operands[0]) for i in bag.decode(code) if i.opcode == CALLPROPVOID]
+    if names != ["setTab", "updateData", "setExaltBtnEnbled", "startMove"] or len(code) != 63 or code[9] != GETLOCAL0:
+        raise ValueError("TongshuWindow.onClickBtn is not the expected method")
+    no_exception_table(abc, click)
+    abc.set_code(click, code[:9] + picker_click_code(abc, name) + code[9:])
     return bytes(abc.data)
 
 
@@ -127,14 +210,14 @@ def main() -> None:
     parser.add_argument("--apply", action="store_true")
     apply = parser.parse_args().apply
     for path in sorted(ASSET_DIR.glob("MainLib*.swf")):
-        original = path.read_bytes()
+        backup = path.with_name(path.stem + ".before-susanoo-picker.swf.bak")
+        original = backup.read_bytes() if backup.exists() else path.read_bytes()
         try:
             result = patch_swf(original)
         except (ValueError, KeyError, IndexError) as error:
             print(f"{path.name}: skipped ({error})")
             continue
         if apply:
-            backup = path.with_name(path.stem + ".before-susanoo-picker.swf.bak")
             if not backup.exists():
                 backup.write_bytes(original)
             temporary = path.with_suffix(".swf.tmp")

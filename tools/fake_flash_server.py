@@ -28963,8 +28963,8 @@ class FakeFlashSession:
                 names[stage] = susanoo_option_label(str(row.get("name") or f"写轮眼{stage}阶"), stage)
             options = [0, *range(1, actual + 1)]
             if actual >= SUSANOO_COMPLETE_STAGE:
-                names[SLANT_OPTION] = f"{names[SUSANOO_COMPLETE_STAGE]}(斜视)"
-                names[SUSANOO_COMPLETE_STAGE] += "(平视)"
+                names[SLANT_OPTION] = "完全体·斜视"           # the menu is 120 px wide: six characters and the ▶ fit
+                names[SUSANOO_COMPLETE_STAGE] = "完全体·平视"
                 options.append(SLANT_OPTION)
             current = SLANT_OPTION if progression.susanoo_slanted else 0 if follow else value
             names[current] = f"▶{names[current]}"
