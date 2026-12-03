@@ -15,7 +15,7 @@ import build_fire_temple_gameplay as story
 from patch_tsuchikage_model import fields, put, unpack
 
 LIVE = story.LIVE
-MARKER = "new-jutsu-cooldown-half-second-v1"
+MARKER = "new-jutsu-cooldown-half-second-v2"
 COOLDOWN_SECONDS = 0.5
 NEW_JUTSU_IDS = (*range(9_301, 9_306), *range(9_451, 9_459), *range(9_503, 9_529))
 

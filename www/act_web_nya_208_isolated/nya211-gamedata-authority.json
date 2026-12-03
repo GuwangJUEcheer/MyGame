@@ -193,7 +193,9 @@
     "minimap-shown-on-new-maps-v1",
     "jutsu-cast-effect-v1",
     "susanoo-bones-whole-v1",
-    "new-jutsu-cooldown-half-second-v1"
+    "new-jutsu-cooldown-half-second-v1",
+    "new-jutsu-no-cooldown-v1",
+    "new-jutsu-cooldown-half-second-v2"
   ],
   "missingFromSuppliedNya211ArtPackage": [
     "swf/ZhuangBei/ZhuangBei_01210316_info.swf",
