@@ -297,3 +297,13 @@ class CompanyTests(SimulatedWorldCase):
         self.assertEqual(self.manager.wake_for_observer(self.real_player), simulated.COMPANY_PER_PLAYER)
         company = [runtime.actor for runtime in self.manager.runtimes.values() if runtime.actor.session.character.map_id == 100_030_000]
         self.assertEqual(len(company), simulated.COMPANY_PER_PLAYER)
+
+
+class FloorTests(SimulatedWorldCase):
+    def test_a_farming_player_picks_a_monster_on_its_own_floor_before_one_it_cannot_walk_to(self):
+        self.start()
+        actor = self.manager.actors[1]
+        floor = int(actor.session.character.foothold)
+        near = type('Monster', (), {'object_id': 2, 'foothold': floor, 'x': 0, 'y': 0})()
+        far = type('Monster', (), {'object_id': 1, 'foothold': floor + 99, 'x': 0, 'y': 0})()
+        self.assertIs(actor._pick_target([far, near]), near)

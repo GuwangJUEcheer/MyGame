@@ -30,6 +30,7 @@ ACTOR_BUDGET_SECONDS = 0.008          # the most one world tick spends on simula
 START_SPREAD_SECONDS = 1.0            # the first decisions of the actors are spread over this time
 MEDITATION_REPLAY_SECONDS = 1.5
 MAX_TEST_PLAYERS = 20
+HOP_SECONDS = 2.5                     # the least time between two jumps to another floor
 COMPANY_PER_PLAYER = 3                # how many simulated players come to a real player whose map has none
 SIMULATED_CHARACTER_ID_BASE = 700_000_000      # their own id range: nothing a real account can ever be given
 SEED_BASE = 20_261_202                         # slot n is always the same person: seed = SEED_BASE + n
@@ -133,6 +134,7 @@ class SimulatedPlayerActor:
         self.next_attack_at = 0.0
         self.next_decision_at = 0.0
         self.next_map_change_at = time.monotonic() + self.random.uniform(50.0, 110.0)
+        self.next_hop_at = 0.0
         self.next_meditation_replay_at = 0.0
         self.meditation_target_x = self.session.x
         self.meditation_target_y = self.session.y
@@ -413,17 +415,36 @@ class SimulatedPlayerActor:
             monster.skill_statuses.clear()
             self.session._send_visible(self.session._monster_spawn_payload(monster))
 
+    def _is_on_my_floor(self, monster: Any) -> bool:
+        return int(monster.foothold) == int(self.session.character.foothold)
+
+    def _monsters_on_my_floor(self, monsters: list[Any]) -> list[Any]:
+        return [monster for monster in monsters if self._is_on_my_floor(monster)]
+
+    def _pick_target(self, monsters: list[Any]) -> Any | None:
+        """A monster on the floor the player stands on, else (it walks nowhere else) the nearest one, which it will hop to."""
+        pool = self._monsters_on_my_floor(monsters) or sorted(
+            monsters, key=lambda monster: abs(monster.x - self.session.x) + abs(monster.y - self.session.y))[:3]
+        pool = sorted(pool, key=lambda monster: monster.object_id)
+        return pool[self.profile.character_id % len(pool)] if pool else None
+
+    def _hop_to_floor_of(self, target: Any, x: int, now: float) -> None:
+        """The simulated player cannot climb, so it jumps to the target's floor now and then (a visible snap to the new spot)."""
+        if now < self.next_hop_at:
+            return
+        self.next_hop_at = now + HOP_SECONDS
+        session = self.session
+        session.x, session.y = int(x), int(target.y)
+        session.character.foothold = int(target.foothold)
+        self._ground_session_position()
+        self._broadcast_action(1, force=True)
+
     def _tick_farm(self, now: float) -> None:
         self._refresh_due_monsters_without_player_controller(now)
         monsters = self._normal_monsters()
         target = self.session.monsters.get(self.target_object_id)
-        if target not in monsters:
-            ordered_monsters = sorted(monsters, key=lambda value: value.object_id)
-            target = (
-                ordered_monsters[self.profile.character_id % len(ordered_monsters)]
-                if ordered_monsters
-                else None
-            )
+        if target not in monsters or not self._is_on_my_floor(target) and self._monsters_on_my_floor(monsters):
+            target = self._pick_target(monsters)
             self.target_object_id = target.object_id if target is not None else 0
         if target is None:
             if now >= self.next_decision_at:
@@ -432,6 +453,9 @@ class SimulatedPlayerActor:
             self._walk_toward(self.target_x, self.target_y, 95.0)
             return
         approach_x = target.x + (self.profile.character_id % 5 - 2) * 24
+        if not self._is_on_my_floor(target):
+            self._hop_to_floor_of(target, approach_x, now)
+            return
         if not self._walk_toward(approach_x, target.y, 130.0):
             return
         if now < self.next_attack_at:
