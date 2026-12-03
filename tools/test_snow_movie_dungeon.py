@@ -68,6 +68,14 @@ class MovieBossBehaviourTests(unittest.TestCase):
         self.assertTrue(all(game.boss_behavior(boss).engages_on_sight and game.boss_behavior(boss).chases_across_floors for boss in bosses))
 
 
+class JutsuCastEffectTests(unittest.TestCase):
+    def test_every_elemental_jutsu_a_monster_uses_has_a_cast_effect_for_the_client_to_draw(self):
+        table = CATALOG._decode_section(CATALOG.raw_skill_sections["000"])["skill"]
+        used = {attack.skill_id for monster_id in (*MOB_IDS, *BOSS_IDS, 1_000_123, 2_100_232) for attack in CATALOG.get_monster_definition(monster_id).attacks if 9_483 <= attack.skill_id < 9_541}
+        self.assertTrue(used)
+        self.assertEqual([skill for skill in sorted(used) if "effect" not in table[f"{skill:07d}"]], [])
+
+
 class EntranceTests(unittest.TestCase):
     def test_an_ordinary_wave_country_kill_opens_a_shared_entrance_to_the_first_map(self):
         result = in_the_wave_country()
