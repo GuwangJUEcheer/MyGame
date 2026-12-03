@@ -1,9 +1,11 @@
-"""The 忍术 window lists the ninjutsu this server added (shield, status and elemental jutsu), with the 学习 and 升级 buttons.
+"""The 忍术 window lists the ninjutsu this server added (shield, status and elemental jutsu), with the 学习 and 升级 buttons, and the client draws their effects.
 
 The client's skill window lists only the skills its own code names, page by page (DataCenter.getSkillIdsForJob), so a jutsu the server added had no cell and no
-button. This patch recompiles two client classes with FFDec's ActionScript importer, from the decompiled sources:
+button. This patch recompiles three client classes with FFDec's ActionScript importer, from the decompiled sources:
 
   DataCenter.getSkillIdsForJob   the 特别忍术 page (case 4) also asks for SkillPane5.EXTRA_IDS
+  SkillEffectFactory             a skill the client does not know (the added jutsu) got no effect class at all, so its effect was never drawn: the shields
+                                 get the buff effect, the rest the close attack effect (the picture at the caster, the damage on the targets)
   SkillPane5                     holds as many cells as it is given: eight at a time, with 上一页 / 下一页 and "page/pages" underneath
 
 EXTRA_IDS are the skills of GameData that have a skill book, an id from 9000 up, and no cell in the client (the five 特别忍术 of the original page keep their cells).
@@ -27,6 +29,8 @@ SOURCES = ROOT / 'client_decompiled/MainLib_scripts/scripts'
 ASSET_DIR = ROOT / 'www/act_web_nya_208_isolated/asset'
 SKILL_PANE = 'com/mxw/uifl/controls/skill/SkillPane5.as'
 DATA_CENTER = 'com/mxw/game/client/DataCenter.as'
+EFFECT_FACTORY = 'com/mxw/skills/effects/SkillEffectFactory.as'
+LAST_SHIELD = 9_305                         # the shields (9301-9305) are buffs on the caster
 ALREADY_LISTED = range(9029, 9034)         # the five 特别忍术 the page always had
 AUTOMATIC = (9034,)                         # 解除分身之术 is learned by itself
 
@@ -201,10 +205,28 @@ def modified_data_center() -> str:
     return replace_once(text, '               _loc3_.push(Job0.SpecialSkill5);\n', '               _loc3_.push(Job0.SpecialSkill5);\n               _loc3_ = _loc3_.concat(SkillPane5.EXTRA_IDS);\n')
 
 
+EFFECT_DEFAULT = '''               break;
+            default:
+               if(SkillPane5.EXTRA_IDS.indexOf(_loc2_) != -1)
+               {
+                  _loc3_ = InstanceManager.createInstance(_loc2_ <= %d ? BuffSkillEffect : AbstractCloseAttackEffect,[param1]);
+               }
+'''
+
+
+def modified_effect_factory() -> str:
+    text = (SOURCES / EFFECT_FACTORY).read_text(encoding='utf-8')
+    text = replace_once(text, '   import com.mxw.common.data.skills.Job0;\n', '   import com.mxw.common.data.skills.Job0;\n   import com.mxw.uifl.controls.skill.SkillPane5;\n')
+    last_case = '''            case Job0.feint13:
+               _loc3_ = InstanceManager.createInstance(BuffSkillEffect,[param1]);
+'''
+    return replace_once(text, last_case, last_case + EFFECT_DEFAULT % LAST_SHIELD)
+
+
 def import_scripts(original: bytes) -> bytes:
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        for relative, text in ((SKILL_PANE, modified_skill_pane()), (DATA_CENTER, modified_data_center())):
+        for relative, text in ((SKILL_PANE, modified_skill_pane()), (DATA_CENTER, modified_data_center()), (EFFECT_FACTORY, modified_effect_factory())):
             target = work / 'scripts' / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding='utf-8')
