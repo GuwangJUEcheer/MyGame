@@ -73,7 +73,7 @@ HIDDEN_TIERS = {
     "极品": {"bPerMillion": 10000, "aPerMillion": 5000, "sPerMillion": 1000, "bPool": "b_late", "aPool": "a_160", "sPool": "s_boss"},
     "珍藏": {"bPerMillion": 15000, "aPerMillion": 8000, "sPerMillion": 2000, "bPool": "b_late", "aPool": "a_160", "sPool": "s_boss"},
 }
-HIDDEN_BOSS_EQUIPMENT = {"orangePercent": 30, "orangeStars": 5, "purpleStars": [9, 10]}   # every hidden-map Boss: one piece of its own level, orange +5 (30%) or purple +9/+10 (70%)
+HIDDEN_BOSS_EQUIPMENT = {"orangePercent": 30, "orangeStars": 5, "purpleStars": [7, 8, 9, 10]}   # every hidden-map Boss: one piece of its own level, orange +5 (30%) or purple +9/+10 (70%)
 HIDDEN_MAP_TIERS = {**{10_000 + n: "普通" for n in (1, 2, 3)}, **{10_000 + n: "优秀" for n in (4, 5, 6)}, **{10_000 + n: "稀有" for n in (7, 8, 9)},
                     30_001: "稀有", game.MICE_BOSS_COPY_ID: "优秀",
                     30_002: "优秀", 30_003: "优秀", 30_004: "稀有", 30_005: "稀有", 30_006: "稀有", 30_007: "极品", 30_008: "珍藏"}      # the seven movie dungeons      # 洞窟寻宝 x9, 雪姬忍法帖, 大蛇丸秘密基地

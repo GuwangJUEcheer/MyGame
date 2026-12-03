@@ -143,7 +143,7 @@ class DropConfigTests(unittest.TestCase):
     def test_every_movie_copy_has_its_pack_table_and_boss_equipment_rule(self):
         hidden = json.loads((Path(__file__).resolve().parents[1] / "www" / "editor_workspace" / "project.json").read_text(encoding="utf-8"))["overrides"]["balance_rules"]["monster_drops"]["packDrops"]["hidden"]
         for copy_id in COPY_IDS:
-            self.assertEqual(hidden[str(copy_id)]["bossEquipment"], {"orangePercent": 30, "orangeStars": 5, "purpleStars": [9, 10]}, copy_id)
+            self.assertEqual(hidden[str(copy_id)]["bossEquipment"], {"orangePercent": 30, "orangeStars": 5, "purpleStars": [7, 8, 9, 10]}, copy_id)
 
     def test_theme_items_are_real_items(self):
         for copy_id, row in DUNGEONS.items():
