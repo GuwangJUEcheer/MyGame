@@ -5335,14 +5335,14 @@ class MonsterState:
     movement_distance_remainder: float = 0.0
     patrol_moving: bool = False
     patrol_phase_until: float = 0.0
-    flee_run_until: float = 0.0
+    routine_walk_until: float = 0.0
     summoned_by_boss_reel: bool = False
     world_boss_mutant: bool = False
     copy_attack_multiplier: float = 1.0
     second_phase: bool = False
     summon_rolled: bool = False
     summon_waves_called: int = 0
-    flee_pause_until: float = 0.0
+    routine_pause_until: float = 0.0
     attack_animation_until: float = 0.0
     motion_origin_x: int = 0
     motion_origin_y: int = 0
@@ -39765,57 +39765,40 @@ class FakeFlashSession:
             self._broadcast_server_monster_stop(monster, now)
         return True
 
-    OROCHIMARU_FLEE_DISTANCE = 450
-    OROCHIMARU_RUN_SECONDS = (1.5, 3.0)
-    OROCHIMARU_PAUSE_SECONDS = (1.4, 1.9)
-    OROCHIMARU_REFUGE_MIN_DISTANCE = 600
-    OROCHIMARU_REFUGE_COOLDOWN_SECONDS = 1.2
+    OROCHIMARU_WALK_SECONDS = 10
+    OROCHIMARU_PAUSE_SECONDS = 3
+    OROCHIMARU_HOP_CHANCE = 0.5
+    OROCHIMARU_HOP_MIN_HEIGHT = 60
+    OROCHIMARU_HOP_MAX_HEIGHT = 600
 
-    def _tick_orochimaru_clone_flee(
+    def _tick_orochimaru_clone_routine(
         self,
         monster: MonsterState,
         floor: FootholdState,
         monster_x: int,
         monster_y: int,
-        players: list[FakeFlashSession],
         now: float,
     ) -> bool:
-        """The 大蛇丸分身 never fights: it runs from players and hops to a far platform when cornered."""
-        threats = [
-            player for player in players
-            if abs(player.x - monster_x) <= self.OROCHIMARU_FLEE_DISTANCE
-            and abs(player.y - monster_y) <= 400
-        ]
-        if not threats:
-            return False
-        if now < monster.flee_pause_until:
+        """The 大蛇丸分身 ignores players: it walks its platform for 10 seconds, stands for 3, and may hop straight up or down to another platform."""
+        if now < monster.routine_pause_until:
             self._broadcast_server_monster_stop(monster, now)
             return True
-        if monster.flee_run_until <= 0:
-            monster.flee_run_until = now + self.random.uniform(*self.OROCHIMARU_RUN_SECONDS)
-        elif now >= monster.flee_run_until:
-            monster.flee_run_until = 0.0
-            monster.flee_pause_until = now + self.random.uniform(*self.OROCHIMARU_PAUSE_SECONDS)
+        if monster.routine_walk_until <= 0:
+            monster.routine_walk_until = now + self.OROCHIMARU_WALK_SECONDS
+            if self.random.random() < self.OROCHIMARU_HOP_CHANCE and self._hop_orochimaru_clone(monster, monster_x, monster_y, now):
+                return True
+        elif now >= monster.routine_walk_until:
+            monster.routine_walk_until = 0.0
+            monster.routine_pause_until = now + self.OROCHIMARU_PAUSE_SECONDS
             self._broadcast_server_monster_stop(monster, now)
             return True
         if now < monster.next_move_at:
             return True
-        nearest = min(threats, key=lambda player: abs(player.x - monster_x))
-        direction = 1 if monster_x >= nearest.x else -1
         left, right = self._monster_safe_walk_bounds(floor)
-        step = self._consume_monster_move_step(monster)
-        destination_x = monster_x + direction * step
-        if destination_x < left or destination_x > right:
-            refuge = self._orochimaru_refuge(nearest)
-            if refuge is not None:
-                refuge_x, refuge_floor = refuge
-                self._broadcast_server_monster_teleport(
-                    monster, refuge_x, refuge_floor.y_at(refuge_x), refuge_floor.foothold_id, now,
-                )
-                monster.next_move_at = now + self.OROCHIMARU_REFUGE_COOLDOWN_SECONDS
-                return True
+        destination_x = monster_x + (1 if monster.facing_right else -1) * self._consume_monster_move_step(monster)
+        if not left <= destination_x <= right:
+            monster.facing_right = not monster.facing_right
             destination_x = max(left, min(right, destination_x))
-        monster.facing_right = direction > 0
         monster.next_move_at = now + self.MONSTER_MOVE_INTERVAL_SECONDS
         if destination_x == monster_x:
             self._broadcast_server_monster_stop(monster, now)
@@ -39829,18 +39812,22 @@ class FakeFlashSession:
         )
         return True
 
-    def _orochimaru_refuge(self, player: FakeFlashSession) -> tuple[int, FootholdState] | None:
+    def _hop_orochimaru_clone(self, monster: MonsterState, x: int, y: int, now: float) -> bool:
+        """Teleport to another platform directly above or below, keeping x; False when there is none."""
         if self.current_map is None:
-            return None
-        candidates = [
+            return False
+        platforms = [
             floor for floor in self.current_map.footholds.values()
-            if floor.right - floor.left >= 150
-            and abs((floor.left + floor.right) // 2 - player.x) >= self.OROCHIMARU_REFUGE_MIN_DISTANCE
+            if floor.foothold_id != monster.foothold
+            and floor.left <= x <= floor.right
+            and self.OROCHIMARU_HOP_MIN_HEIGHT <= abs(floor.y_at(x) - y) <= self.OROCHIMARU_HOP_MAX_HEIGHT
         ]
-        if not candidates:
-            return None
-        floor = self.random.choice(candidates)
-        return (floor.left + floor.right) // 2, floor
+        if not platforms:
+            return False
+        target = self.random.choice(platforms)
+        self._broadcast_server_monster_teleport(monster, x, target.y_at(x), target.foothold_id, now)
+        monster.next_move_at = now + self.MONSTER_MOVE_INTERVAL_SECONDS
+        return True
 
     def _spared_by_monster(self, monster: MonsterState) -> bool:
         """Whether this player is left alone by the monster: under level 70 and attacking for under a tenth of its attack."""
@@ -40183,9 +40170,7 @@ class FakeFlashSession:
             if (
                 monster.template_id == OROCHIMARU_CLONE_TEMPLATE_ID
                 and floor is not None
-                and self._tick_orochimaru_clone_flee(
-                    monster, floor, monster_x, monster_y, players, current,
-                )
+                and self._tick_orochimaru_clone_routine(monster, floor, monster_x, monster_y, current)
             ):
                 continue
             clone_target = clone_targets.get(monster.target_character_id)

@@ -440,18 +440,6 @@ class InstanceExitTests(unittest.TestCase):
         self.session._advance_six_paths_on_boss_kill()
         self.assertEqual(progression.stage_progress['轮眼'], 375)
 
-    def test_orochimaru_clone_runs_away_from_a_nearby_player(self):
-        moves = []
-        monster = game.MonsterState(object_id=1, template_id=game.OROCHIMARU_CLONE_TEMPLATE_ID, x=1000, y=100, foothold=1)
-        floor = type('Floor', (), {'left': 0, 'right': 2000, 'foothold_id': 1, 'y_at': lambda self, x: 100})()
-        self.session._broadcast_server_monster_move = lambda m, x, y, ms, now: moves.append(x)
-        player = type('Player', (), {'x': 900, 'y': 100})()
-        handled = self.session._tick_orochimaru_clone_flee(monster, floor, 1000, 100, [player], 10.0)
-        self.assertTrue(handled)
-        self.assertGreater(moves[0], 1000)
-        far_player = type('Player', (), {'x': 100, 'y': 100})()
-        self.assertFalse(self.session._tick_orochimaru_clone_flee(monster, floor, 1000, 100, [far_player], 20.0))
-
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
