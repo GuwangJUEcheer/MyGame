@@ -182,6 +182,32 @@ class HiddenBossEquipmentTests(unittest.TestCase):
         self.assertTrue(all(table["bossEquipment"] == self.RULE for copy_id, table in hidden.items() if copy_id != str(game.MICE_BOSS_COPY_ID)))
 
 
+class WorldBossPetEquipmentTests(unittest.TestCase):
+    RULE = {"orangePercent": 15, "orangeStars": 5, "purpleStars": [5, 6, 7]}
+    WORLD_BOSS = 2_100_001
+
+    def kill(self, rule, template=WORLD_BOSS, copy_id=None):
+        boss = {"aPer10000": 0, "sPer10000": 0, "ssPer10000": 0, "aPool": "", "sPool": "", "ssPool": "", **({"petEquipment": rule} if rule else {})}
+        config = dict(game.GAME_DATA_CATALOG._balance_monster_drops(), packDrops=rules_config(boss={"world": boss}, bossClassByTemplate={str(self.WORLD_BOSS): "world"}))
+        session = rewards.session(3)
+        session.active_copy_id = copy_id
+        session.treasure_reward_multiplier = 1
+        with patch.object(game.GAME_DATA_CATALOG, "_balance_monster_drops", return_value=config):
+            drops = rewards.kill(session, template)
+        return [drop.inventory_item for drop in drops if drop.inventory_item is not None and game.GAME_DATA_CATALOG.get_pet_equipment_definition(drop.inventory_item.item_id)]
+
+    def test_a_world_boss_drops_one_graded_piece_of_pet_equipment(self):
+        pieces = self.kill(self.RULE)
+        self.assertEqual((len(pieces), (pieces[0].aptitude, pieces[0].strength_level) in {(5, 5), (4, 5), (4, 6), (4, 7)}), (1, True))
+
+    def test_no_rule_or_an_unclassed_boss_drops_none(self):
+        self.assertEqual((self.kill(None), self.kill(self.RULE, template=ORDINARY_MONSTER)), ([], []))
+
+    def test_every_boss_class_of_the_live_config_carries_the_rule(self):
+        classes = live_rules()["packDrops"]["boss"]
+        self.assertTrue(all(table["petEquipment"] == self.RULE for table in classes.values()))
+
+
 class EliteMaterialTests(unittest.TestCase):
     def kills_with_drops(self, elite, multiplier, count=6000):
         session = rewards.session(8)

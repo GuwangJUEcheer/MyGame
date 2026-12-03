@@ -73,6 +73,7 @@ HIDDEN_TIERS = {
     "极品": {"bPerMillion": 10000, "aPerMillion": 5000, "sPerMillion": 1000, "bPool": "b_late", "aPool": "a_160", "sPool": "s_boss"},
     "珍藏": {"bPerMillion": 15000, "aPerMillion": 8000, "sPerMillion": 2000, "bPool": "b_late", "aPool": "a_160", "sPool": "s_boss"},
 }
+BOSS_PET_EQUIPMENT = {"orangePercent": 15, "orangeStars": 5, "purpleStars": [5, 6, 7]}   # every Boss of the open world: one piece of pet equipment of its level with each kill
 HIDDEN_BOSS_EQUIPMENT = {"orangePercent": 30, "orangeStars": 5, "purpleStars": [7, 8, 9, 10]}   # every hidden-map Boss: one piece of its own level, orange +5 (30%) or purple +9/+10 (70%)
 HIDDEN_MAP_TIERS = {**{10_000 + n: "普通" for n in (1, 2, 3)}, **{10_000 + n: "优秀" for n in (4, 5, 6)}, **{10_000 + n: "稀有" for n in (7, 8, 9)},
                     30_001: "稀有", game.MICE_BOSS_COPY_ID: "优秀",
@@ -142,7 +143,7 @@ def build_pack_drops(bands: list[dict], boss: dict[str, dict]) -> dict:
         "pools": {name: list(ids) for name, ids in POOLS.items()} | {"ss_audited": []},
         "normal": [{k: v for k, v in band.items() if not k.startswith("_") and v != ""} for band in bands],
         "elite": {"multiplier": ELITE_MULTIPLIER, "sMinLevel": ELITE_S_MIN_LEVEL, "sPerMillion": ELITE_S_PER_MILLION, "sPool": "s_boss"},
-        "boss": {name: {k: v for k, v in row.items() if not k.startswith("_")} for name, row in boss.items()},
+        "boss": {name: {**{k: v for k, v in row.items() if not k.startswith("_")}, "petEquipment": BOSS_PET_EQUIPMENT} for name, row in boss.items()},
         "bossClassByTemplate": {str(t): c for t, c in sorted(by_template.items())},
         "hidden": {str(copy_id): {"tier": tier, **HIDDEN_TIERS[tier], **({"bossEquipment": HIDDEN_BOSS_EQUIPMENT} if copy_id != game.MICE_BOSS_COPY_ID else {})}
                    for copy_id, tier in HIDDEN_MAP_TIERS.items()},      # the 大蛇丸秘密基地 Boss already pays exactly one purple piece of its level

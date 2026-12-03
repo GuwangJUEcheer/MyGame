@@ -85,6 +85,17 @@ class PackDropRules:
                 return rng.choice(pool)
         return None
 
+    def boss_pet_equipment(self, template_id: int, rng: random.Random) -> tuple[int, int] | None:
+        """(aptitude, star level) of the pet equipment a Boss of the open world drops with every kill, or None when its class has no such rule."""
+        boss_class = self.boss_class(template_id)
+        table = (self.config.get("boss") or {}).get(boss_class) if boss_class else None
+        rule = table.get("petEquipment") if isinstance(table, Mapping) else None
+        if not isinstance(rule, Mapping):
+            return None
+        if rng.randrange(100) < int(rule.get("orangePercent", 0)):
+            return 5, int(rule.get("orangeStars", 5))
+        return 4, int(rng.choice(rule.get("purpleStars") or [5]))
+
     def hidden_pack(self, copy_id: int, rng: random.Random, *, rate_multiplier: float = 1.0) -> int | None:
         """The pack one kill inside a hidden map drops, if any (S, then A, then B as one exclusive draw)."""
         hidden = self.config.get("hidden")

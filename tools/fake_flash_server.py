@@ -48983,6 +48983,7 @@ class FakeFlashSession:
 
         if definition.boss and not monster.summoned_by_boss_reel and not monster.world_boss_mutant:
             self._spawn_hidden_boss_equipment(monster, drop_level, drop_batch_positions)
+            self._spawn_world_boss_pet_equipment(monster, drop_level, drop_batch_positions)
         elif not definition.boss and PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops")).is_hidden_map(self.active_copy_id):
             self._spawn_hidden_small_monster_loot(monster, drop_level, drop_batch_positions)
         self._try_open_mice_boss_portal(monster)
@@ -49414,6 +49415,14 @@ class FakeFlashSession:
             profile = rules.hidden_boss_equipment(self.active_copy_id, self.random)
             if candidates and profile:
                 self._drop_graded_equipment(monster, self.random.choice(candidates), *profile, drop_batch_positions)
+
+    def _spawn_world_boss_pet_equipment(self, monster: MonsterState, level: int, drop_batch_positions: list[tuple[int, int]]) -> None:
+        """A Boss of the open world drops a graded piece of pet equipment of its level besides its other drops (a hidden map's Boss already drops one with its rule)."""
+        rules = PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops"))
+        profile = None if rules.is_hidden_map(self.active_copy_id) else rules.boss_pet_equipment(monster.template_id, self.random)
+        candidates = GAME_DATA_CATALOG.pet_equipment_candidates(level)
+        if profile and candidates:
+            self._drop_graded_equipment(monster, self.random.choice(candidates), *profile, drop_batch_positions)
 
     def _spawn_hidden_small_monster_loot(self, monster: MonsterState, level: int, drop_batch_positions: list[tuple[int, int]]) -> None:
         """What an ordinary monster of a hidden map adds to its gift pack: refining hammers and shuriken talismans, 轮回精魄 from a mutated one, now and then a graded piece."""

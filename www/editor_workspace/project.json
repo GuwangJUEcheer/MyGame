@@ -4567,7 +4567,16 @@
               "ssPer10000": 0,
               "aPool": "a_40",
               "sPool": "s_boss",
-              "ssPool": "ss_audited"
+              "ssPool": "ss_audited",
+              "petEquipment": {
+                "orangePercent": 15,
+                "orangeStars": 5,
+                "purpleStars": [
+                  5,
+                  6,
+                  7
+                ]
+              }
             },
             "late": {
               "aPer10000": 258,
@@ -4575,7 +4584,16 @@
               "ssPer10000": 0,
               "aPool": "a_80",
               "sPool": "s_boss",
-              "ssPool": "ss_audited"
+              "ssPool": "ss_audited",
+              "petEquipment": {
+                "orangePercent": 15,
+                "orangeStars": 5,
+                "purpleStars": [
+                  5,
+                  6,
+                  7
+                ]
+              }
             },
             "high": {
               "aPer10000": 410,
@@ -4583,7 +4601,16 @@
               "ssPer10000": 0,
               "aPool": "a_160",
               "sPool": "s_boss",
-              "ssPool": "ss_audited"
+              "ssPool": "ss_audited",
+              "petEquipment": {
+                "orangePercent": 15,
+                "orangeStars": 5,
+                "purpleStars": [
+                  5,
+                  6,
+                  7
+                ]
+              }
             },
             "world": {
               "aPer10000": 709,
@@ -4591,7 +4618,16 @@
               "ssPer10000": 0,
               "aPool": "a_160",
               "sPool": "s_boss",
-              "ssPool": "ss_audited"
+              "ssPool": "ss_audited",
+              "petEquipment": {
+                "orangePercent": 15,
+                "orangeStars": 5,
+                "purpleStars": [
+                  5,
+                  6,
+                  7
+                ]
+              }
             }
           },
           "bossClassByTemplate": {
