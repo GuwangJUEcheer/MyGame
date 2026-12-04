@@ -2732,16 +2732,18 @@ FULL_STAR_LEVEL = 10  # client ItemFactory.getStrengthState: strength level 10 a
 PET_RARE_APTITUDE = 4  # client PetAptitude.PREEMINENCE, displayed as 稀有; 品级 only goes 1..4
 PET_FULL_SAVVY = 100  # the pet 悟性 cap: _increase_pet_savvy refuses to go past it
 STARTER_PET_UNIQUE_ID = 90_001  # the companion every character starts with, already 稀有 and never raised by 提升品级
-INSECT_ITEM_TYPE_PREFIX = 131  # item_id // 10_000 of every 昆虫; its strength level is the 阶 the achievements ask for
 # GameData labels these ChengJiu nodes with a condition type that contradicts their description. The description is
 # authoritative, so each is evaluated by the metric it describes; drop an entry once GameData carries the right type.
+STRICTLY_ABOVE_CONDITIONS = {"WU_GONG"}  # 描述是"高于N层",恰好N层不算
 ACHIEVEMENT_METRIC_OVERRIDES = {
     (4, 21): "CHONG_WU_PING_JI",      # 获得稀有品级的通灵兽      (GameData: CHONG_WU_JINT_JIE, sourceid 9)
     (4, 22): "CHONG_WU_MAN_WU_XING",  # 悟性提升至最高              (GameData: CHONG_WU_JINT_JIE, sourceid 10)
     (4, 23): "CHONG_WU_MAN_QIAN_LI",  # 四项潜力提升至最大          (GameData: CHONG_WU_PING_JI)
     (4, 24): "CHONG_WU_MAN_JI_NENG",  # 学习获得八个技能            (GameData: CHONG_WU_MAN_WU_XING)
-    (4, 25): "KUNCHONG_QIANG_HUA",    # 获得十一阶昆虫              (GameData: CHONG_WU_JINT_JIE)
-    (4, 26): "KUNCHONG_QIANG_HUA",    # 获得十二阶昆虫              (GameData: CHONG_WU_JINT_JIE)
+    # 获得十一/十二阶昆虫: the client only ever calls insect levels "N星" (强化到N星), never 阶, so what 阶 measures is unconfirmed.
+    # These stay unfinishable (no branch) instead of being scored by a guessed metric (GameData: CHONG_WU_JINT_JIE, a pet metric).
+    (4, 25): "KUNCHONG_JIE_UNCONFIRMED",
+    (4, 26): "KUNCHONG_JIE_UNCONFIRMED",
 }
 
 
@@ -29261,7 +29263,11 @@ class FakeFlashSession:
         if self._achievement_was_completed(definition):
             return True
         value = self._achievement_value(definition)
-        return value is not None and value >= definition.target_value
+        if value is None:
+            return False
+        if definition.condition_type in STRICTLY_ABOVE_CONDITIONS:
+            return value > definition.target_value
+        return value >= definition.target_value
 
     def _achievement_was_completed(self, definition: AchievementDefinition) -> bool:
         """Return whether this irreversible completion edge is already persisted."""
@@ -29326,14 +29332,12 @@ class FakeFlashSession:
         if condition == "CHONG_WU_MAN_JI_NENG":
             return max((len(pet.skills) for pet in self.store.state.pets.values()), default=0)
         if condition in {"WU_QI_QIANG_HUA", "YI_FU_QIANG_HUA"}:
-            slot = EquipmentPosition.WEAPON if condition.startswith("WU_QI") else EquipmentPosition.CLOTHES
-            item = self.store.state.inventory.get(op(slot))
-            return item.strength_level if item is not None else 0
+            return max((item.strength_level for item in self._owned_gear_of_kind(condition)), default=0)
         if condition in {"WU_QI_HE_CHENG", "YI_FU_HE_CHENG"}:
-            slot = EquipmentPosition.WEAPON if condition.startswith("WU_QI") else EquipmentPosition.CLOTHES
-            item = self.store.state.inventory.get(op(slot))
-            item_definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id) if item else None
-            return item_definition.stage if item_definition is not None else 0
+            return max(
+                (GAME_DATA_CATALOG.get_equipment_definition(item.item_id).stage for item in self._owned_gear_of_kind(condition)),
+                default=0,
+            )
         if condition == "QUAN_SHENG_QIANG_HUA":
             body_slots = {op(position) for position in BODY_EQUIPMENT_POSITIONS}
             return sum(
@@ -29342,16 +29346,18 @@ class FakeFlashSession:
             )
         if condition == "BAO_SHI_XIANG_QIAN":
             return max((len(item.inlays) for item in self.store.state.inventory.values()), default=0)
-        if condition == "KUNCHONG_QIANG_HUA":
-            return max(
-                (
-                    item.strength_level
-                    for item in self.store.state.inventory.values()
-                    if item.item_id // 10_000 == INSECT_ITEM_TYPE_PREFIX
-                ),
-                default=0,
-            )
         return None
+
+    def _owned_gear_of_kind(self, condition: str) -> list[InventoryItem]:
+        """Weapons (WU_QI_*) or 忍服 (YI_FU_*) the character holds: worn, in the bag or in the warehouse."""
+        kind = EquipmentPosition.WEAPON if condition.startswith("WU_QI") else EquipmentPosition.CLOTHES
+        state = self.store.state
+        return [
+            item
+            for item in (*state.inventory.values(), *state.storage.values())
+            if (definition := GAME_DATA_CATALOG.get_equipment_definition(item.item_id)) is not None
+            and definition.position == kind
+        ]
 
     @staticmethod
     def _pet_maxed_potential_count(pet: PetState) -> int:

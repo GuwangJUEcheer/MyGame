@@ -1,5 +1,5 @@
 """Achievements whose GameData condition used to be computed from the wrong metric: pet stage / rarity / savvy / potential / skills,
-insect stage, 结印 completion and 全身满星 now follow what the node description asks for."""
+insect stage (left unfinishable), spare weapons / 忍服, 结印 completion and 全身满星 now follow what the node description asks for."""
 from pathlib import Path
 import socket
 import tempfile
@@ -14,6 +14,8 @@ PET_STAGE_NODES = {4: 14, 5: 15, 6: 16, 7: 17, 8: 18, 9: 19, 10: 20}      # stag
 RARE_PET, FULL_SAVVY, FULL_POTENTIAL, EIGHT_SKILLS, INSECT_11, INSECT_12, FULL_STAR_SET = 21, 22, 23, 24, 25, 26, 5
 SEAL_NODES = {1: 26, 5: 27, 9: 28, 12: 29}                                  # seals finished -> node
 INSECT_ID = 1_310_001
+SIXTH_STAGE_WEAPON, SIXTH_STAGE_CLOTHES = 1_010_061, 1_030_061
+WEAPON_5_STAR, WEAPON_10_STAR, CLOTHES_5_STAR, WEAPON_STAGE_6, CLOTHES_STAGE_6, WU_GONG_100 = 1, 2, 3, 9, 10, 11
 
 
 class AchievementMetricTests(unittest.TestCase):
@@ -79,11 +81,23 @@ class AchievementMetricTests(unittest.TestCase):
         self.state.pets[90_002].skills[108] = game.SkillState(108)
         self.assertEqual(self.earned(PET_TABLE, [EIGHT_SKILLS]), [EIGHT_SKILLS])
 
-    def test_insect_stage_is_the_strength_level_of_an_insect_anywhere_in_the_bag_or_equipped(self):
-        self.state.inventory[7] = game.InventoryItem(INSECT_ID, 7, strength_level=11)
-        self.assertEqual(self.earned(PET_TABLE, [INSECT_11, INSECT_12]), [INSECT_11])
-        self.state.inventory[-200] = game.InventoryItem(INSECT_ID, -200, strength_level=12)
-        self.assertEqual(self.earned(PET_TABLE, [INSECT_11, INSECT_12]), [INSECT_11, INSECT_12])
+    def test_insect_stage_achievements_stay_unfinishable_until_the_meaning_of_stage_is_confirmed(self):
+        self.state.inventory[7] = game.InventoryItem(INSECT_ID, 7, strength_level=19)
+        self.assertEqual(self.earned(PET_TABLE, [INSECT_11, INSECT_12]), [])
+
+    def test_a_spare_ten_star_weapon_in_the_bag_or_warehouse_counts_for_the_weapon_node(self):
+        self.state.inventory[7] = game.InventoryItem(SIXTH_STAGE_WEAPON, 7, strength_level=10)
+        self.assertEqual(self.earned(EQUIPMENT_TABLE, [WEAPON_5_STAR, WEAPON_10_STAR, CLOTHES_5_STAR]), [WEAPON_5_STAR, WEAPON_10_STAR])
+
+    def test_stage_six_gear_is_matched_to_its_kind_wherever_it_is_held(self):
+        self.state.storage[3] = game.InventoryItem(SIXTH_STAGE_CLOTHES, 3)
+        self.assertEqual(self.earned(EQUIPMENT_TABLE, [WEAPON_STAGE_6, CLOTHES_STAGE_6]), [CLOTHES_STAGE_6])
+
+    def test_wu_gong_needs_strictly_more_levels_than_the_threshold(self):
+        self.state.skills[1] = game.SkillState(1, 100)
+        self.assertEqual(self.earned(SEAL_TABLE, [WU_GONG_100]), [])
+        self.state.skills[1].level = 101
+        self.assertEqual(self.earned(SEAL_TABLE, [WU_GONG_100]), [WU_GONG_100])
 
     def test_a_seal_counts_only_when_its_training_is_finished(self):
         progression = self.state.progression
