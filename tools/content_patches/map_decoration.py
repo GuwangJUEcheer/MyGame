@@ -22,15 +22,37 @@ PORTAL_HEIGHT = 140
 BOSS_CLEAR = 130
 
 
-def decorate(result: GeneratedMap, assets: list[DecorAsset], missing: list[str]) -> None:
-    """Fill result.decor from the theme's pictures, then lay the monster spots around them. A theme with no pictures stays bare and its gaps are reported."""
+def decorate(result: GeneratedMap, assets: list[DecorAsset], missing: list[str], count: int | None = None) -> None:
+    """Fill result.decor from the theme's pictures, then lay the monster spots around them. A theme with no pictures stays bare and its gaps are reported.
+
+    By default every platform carries a share of its length (COVERAGE); with `count` the map gets only that many pieces, on platforms chosen by their length (a little scenery)."""
     result.missing_decor = list(missing)
     result.decor = []
     if assets:
         rng = random.Random(f'{result.spec.seed}:decor:{result.spec.theme}')
-        for platform in result.layout.platforms:
-            result.decor.extend(decorate_platform(rng, result, platform.index, assets))
+        if count is None:
+            for platform in result.layout.platforms:
+                result.decor.extend(decorate_platform(rng, result, platform.index, assets))
+        else:
+            result.decor = sprinkle(rng, result, assets, count)
     place_spots(result.layout, result.decor)
+
+
+def sprinkle(rng: random.Random, result: GeneratedMap, assets: list[DecorAsset], count: int) -> list[Placement]:
+    platforms = result.layout.platforms
+    lengths = [platform.right - platform.left for platform in platforms]
+    placed: list[Placement] = []
+    for _ in range(count * TRIES_PER_PLATFORM):
+        if len(placed) >= count:
+            break
+        platform, asset = rng.choices(platforms, lengths)[0], rng.choice(assets)
+        low, high = platform.left + EDGE_MARGIN, platform.right - EDGE_MARGIN - asset.width
+        if high < low:
+            continue
+        candidate = Placement(asset, platform.index, rng.randrange(low, high + 1), platform.y + SINK - asset.height)
+        if not conflicts(result, candidate, [piece for piece in placed if piece.platform == platform.index]):
+            placed.append(candidate)
+    return placed
 
 
 def decorate_platform(rng: random.Random, result: GeneratedMap, index: int, assets: list[DecorAsset]) -> list[Placement]:

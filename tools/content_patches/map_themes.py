@@ -42,6 +42,10 @@ THEMES = {
                   (Pool('rmsnow', 'decor', 'plant'), Pool('rmsnow', 'decor', 'ice'))),
 }
 
+MOVIE_NAMES = ('幻之地底遗迹', '魍魉篇', '羁绊', '火之意志的继承者', '失落之塔', '血狱', '忍者之路')
+for _index, _name in enumerate(MOVIE_NAMES, start=1):
+    THEMES[f'mv{_index}'] = Theme(f'mv{_index}', _name, 'a few small props that dress a movie dungeon map', (Pool(f'rmmv{_index}', 'decor', 'prop'),))
+
 
 def staged_pictures(theme: Theme, pool: Pool) -> list[Path]:
     """The painted pictures of a pool that is not in GameData yet, in the order install_theme_decor.py numbers them."""

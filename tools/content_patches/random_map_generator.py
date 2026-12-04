@@ -92,6 +92,7 @@ class RandomMapSpec:
     parts: int | None = None    # 3 or 4; None lets the seed choose
     layers: int | None = None   # 3 or 4, ground included; None lets the seed choose
     theme: str | None = None    # a key of map_themes.THEMES; None puts no decoration on the map
+    arenas: int = 1             # open arenas (where a Boss may stand): one per Boss the map holds
 
 
 @dataclass(frozen=True)
@@ -169,15 +170,14 @@ class GeneratedMap:
 
 # --- drawing a map -------------------------------------------------------------------------------------------------------------------
 
-def choose_templates(rng: random.Random, parts: int, layers: int) -> list[PartTemplate]:
-    """Parts whose tiers reach exactly layers - 1, with one arena and no neighbours alike."""
+def choose_templates(rng: random.Random, parts: int, layers: int, arenas: int) -> list[PartTemplate]:
+    """Parts whose tiers reach exactly layers - 1, with the wanted number of arenas and no neighbours alike."""
     usable = [template for template in TEMPLATES if template.top_tier <= layers - 1]
     for _ in range(MAX_ATTEMPTS):
         picks = [rng.choice(usable) for _ in range(parts)]
-        arenas = sum(template.arena for template in picks)
         reaches_top = max(template.top_tier for template in picks) == layers - 1
         no_twins = all(first is not second for first, second in zip(picks, picks[1:]))
-        if arenas == 1 and reaches_top and no_twins:
+        if sum(template.arena for template in picks) == arenas and reaches_top and no_twins:
             return picks
     raise ValueError(f'no {parts} parts reach {layers} layers')
 
@@ -210,7 +210,7 @@ def draw_map(rng: random.Random, spec: RandomMapSpec) -> GeneratedMap:
     layout = Layout(width=ground_width)
     layout.platforms.append(Platform(0, 0, ground_width, GROUND_Y, ground_pieces))
     result = GeneratedMap(spec, layers, layout, tiers={0: 0})
-    for number, template in enumerate(choose_templates(rng, parts, layers), start=1):
+    for number, template in enumerate(choose_templates(rng, parts, layers, spec.arenas), start=1):
         placed, ladders = place_part(rng, number, template, layout.platforms, result.tiers)
         result.parts.append(placed)
         for ladder, upper, lower in ladders:
