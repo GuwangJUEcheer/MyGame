@@ -20,7 +20,9 @@ import seedream
 
 KEY_MODEL = "dola-seedream-5-5-261028"
 INBETWEEN_MODEL = "dola-seedream-5-0-flash-260915"
-SAMPLE_BUDGET, TOTAL_BUDGET = 1.10, 10.20
+LEDGER_AT_START_OF_BATCH = 9.521          # generation_cost.json total when the user authorised 10 USD more for the real gaps
+BATCH_BUDGET = 10.0
+TOTAL_BUDGET = LEDGER_AT_START_OF_BATCH + BATCH_BUDGET
 OUT = seedream.ROOT / "anim_samples"
 
 
@@ -80,24 +82,33 @@ STYLE = ("Keep exactly the same character design, proportions, colours, line wor
          "Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.")
 
 
-def spent(prefix: str = "anim_") -> tuple[float, float]:
-    ledger = seedream.load_ledger()
-    sample = sum(e["charged_usd"] for e in ledger["entries"] if e["name"].startswith(prefix))
-    return round(sample, 4), ledger["total_usd"]
+class Refused(RuntimeError):
+    """The model refused this picture (moderation). Not billed; the group is skipped, the prompt is not reworded to get round it."""
+
+
+def spent() -> tuple[float, float]:
+    """(estimated spend since the batch was authorised, ledger total). The ledger prices Flash like 5.5, so this is an estimate, not the bill."""
+    total = seedream.load_ledger()["total_usd"]
+    return round(total - LEDGER_AT_START_OF_BATCH, 4), total
 
 
 def call(sample: Sample, step: str, model: str, prompt: str, references: list[Path]) -> Path:
     size = sample.canvas * anim_frames.SCALE
     cost = seedream.estimate(size, size, len(references))
     done, total = spent()
-    if done + cost > SAMPLE_BUDGET or total + cost > TOTAL_BUDGET:
-        raise SystemExit(f"STOP: this call ({cost:.3f}) would pass a limit (samples {done:.3f}/{SAMPLE_BUDGET}, total {total:.3f}/{TOTAL_BUDGET})")
-    path = seedream.generate(f"anim_{sample.mob_id}_{step}", prompt, (size, size), references, model=model)
+    if done + cost > BATCH_BUDGET or total + cost > TOTAL_BUDGET:
+        raise SystemExit(f"STOP: this call ({cost:.3f}) would pass a limit (since authorised {done:.3f}/{BATCH_BUDGET}, ledger {total:.3f}/{TOTAL_BUDGET})")
+    try:
+        path = seedream.generate(f"anim_{sample.mob_id}_{step}", prompt, (size, size), references, model=model)
+    except RuntimeError as error:
+        if "SensitiveContent" in str(error) or "PolicyViolation" in str(error):
+            raise Refused(f"{step}: {str(error)[:200]}") from error
+        raise
     record = sample.folder / "record.json"
     records = json.loads(record.read_text(encoding="utf-8")) if record.exists() else []
     records.append({"step": step, "model": model, "prompt": prompt, "references": [str(p.relative_to(seedream.ROOT)) for p in references], "estimated_usd": cost, "output": str(path.relative_to(seedream.ROOT))})
     record.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"{step}: {model} {cost:.3f} USD -> {path.name}   (samples {spent()[0]:.3f}/{SAMPLE_BUDGET}, total {spent()[1]:.3f}/{TOTAL_BUDGET})", flush=True)
+    print(f"{step}: {model} {cost:.3f} USD -> {path.name}   (since authorised {spent()[0]:.3f}/{BATCH_BUDGET}, ledger {spent()[1]:.3f}/{TOTAL_BUDGET})", flush=True)
     return path
 
 

@@ -1,0 +1,251 @@
+[
+ {
+  "time": "2026-12-04T11:26:42",
+  "group": "1000098/attack2",
+  "records": [
+   "1000098",
+   "1000100"
+  ],
+  "status": "skipped: refused by the model",
+  "reason": "key0 (before the batch): OutputImageSensitiveContentDetected.PolicyViolation (copyright), not billed",
+  "estimated_usd": 0.0
+ },
+ {
+  "time": "2026-12-04T11:28:04",
+  "group": "1000063/attack2",
+  "records": [
+   "1000063",
+   "1000071"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.196
+ },
+ {
+  "time": "2026-12-04T11:28:23",
+  "group": "1000064/attack2",
+  "records": [
+   "1000064",
+   "1000072"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "skipped: refused by the model",
+  "reason": "key0: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963512",
+  "estimated_usd": 0.0
+ },
+ {
+  "time": "2026-12-04T11:28:42",
+  "group": "1000065/attack2",
+  "records": [
+   "1000065",
+   "1000073"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "skipped: refused by the model",
+  "reason": "key0: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963513",
+  "estimated_usd": 0.0
+ },
+ {
+  "time": "2026-12-04T11:30:05",
+  "group": "1000066/attack2",
+  "records": [
+   "1000066",
+   "1000074"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.196
+ },
+ {
+  "time": "2026-12-04T11:31:46",
+  "group": "1000067/attack2",
+  "records": [
+   "1000067",
+   "1000075"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.232
+ },
+ {
+  "time": "2026-12-04T11:32:21",
+  "group": "1000068/attack2",
+  "records": [
+   "1000068",
+   "1000076"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "skipped: refused by the model",
+  "reason": "key2: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963515",
+  "estimated_usd": 0.036
+ },
+ {
+  "time": "2026-12-04T11:34:00",
+  "group": "1000078/attack2",
+  "records": [
+   "1000078",
+   "1000082"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.232
+ },
+ {
+  "time": "2026-12-04T11:35:31",
+  "group": "1000079/attack2",
+  "records": [
+   "1000079",
+   "1000083"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.196
+ },
+ {
+  "time": "2026-12-04T11:37:15",
+  "group": "1000080/attack2",
+  "records": [
+   "1000080",
+   "1000084"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.232
+ },
+ {
+  "time": "2026-12-04T11:37:32",
+  "group": "1000081/attack2",
+  "records": [
+   "1000081",
+   "1000085"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "skipped: refused by the model",
+  "reason": "key0: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963518",
+  "estimated_usd": 0.0
+ },
+ {
+  "time": "2026-12-04T11:39:06",
+  "group": "1000086/attack2",
+  "records": [
+   "1000086",
+   "1000092"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.232
+ },
+ {
+  "time": "2026-12-04T11:40:35",
+  "group": "1000087/attack2",
+  "records": [
+   "1000087",
+   "1000093"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.196
+ },
+ {
+  "time": "2026-12-04T11:42:18",
+  "group": "1000088/attack2",
+  "records": [
+   "1000088",
+   "1000094"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.232
+ },
+ {
+  "time": "2026-12-04T11:42:38",
+  "group": "1000089/attack2",
+  "records": [
+   "1000089",
+   "1000095"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "skipped: refused by the model",
+  "reason": "key0: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963521",
+  "estimated_usd": 0.0
+ },
+ {
+  "time": "2026-12-04T11:44:20",
+  "group": "1000090/attack2",
+  "records": [
+   "1000090",
+   "1000096"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.232
+ },
+ {
+  "time": "2026-12-04T11:45:39",
+  "group": "1000091/attack2",
+  "records": [
+   "1000091",
+   "1000097"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.196
+ },
+ {
+  "time": "2026-12-04T11:47:02",
+  "group": "1000099/attack2",
+  "records": [
+   "1000099",
+   "1000101"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.196
+ }
+]

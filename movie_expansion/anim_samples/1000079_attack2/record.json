@@ -1,0 +1,59 @@
+[
+  {
+    "step": "key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a large grey-blue shark with a white belly, sharp teeth and fins, riding on a swirl of water. Draw ONE new key pose of a new attack animation of this same monster. Pose: the body curved backward and lowered, mouth closed, tail down. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000079_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000079_attack2\\refs\\stand_0.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000079_key0-3d07b5f741f043e1.png"
+  },
+  {
+    "step": "key2",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a large grey-blue shark with a white belly, sharp teeth and fins, riding on a swirl of water. The last picture is the previous key pose of the new attack animation. Draw ONE new key pose of a new attack animation of this same monster. Pose: leaping upward and forward, mouth wide open. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000079_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000079_attack2\\refs\\stand_0.png",
+      "anim_samples\\1000079_attack2\\keys\\key_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "output": "cache\\anim_1000079_key2-e7c7fd48315632a5.png"
+  },
+  {
+    "step": "key4",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a large grey-blue shark with a white belly, sharp teeth and fins, riding on a swirl of water. The last picture is the previous key pose of the new attack animation. Draw ONE new key pose of a new attack animation of this same monster. Pose: diving forward and down, mouth open snapping, body stretched. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000079_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000079_attack2\\refs\\stand_0.png",
+      "anim_samples\\1000079_attack2\\keys\\key_2.png"
+    ],
+    "estimated_usd": 0.044,
+    "output": "cache\\anim_1000079_key4-a3e82169e96069b6.png"
+  },
+  {
+    "step": "inbetween1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a large grey-blue shark with a white belly, sharp teeth and fins, riding on a swirl of water: the first picture is the starting pose (the body curved backward and lowered, mouth closed, tail down), the second picture is the ending pose (leaping upward and forward, mouth wide open). Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000079_attack2\\keys\\key_0.png",
+      "anim_samples\\1000079_attack2\\keys\\key_2.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000079_inbetween1-d28c70c9305c10aa.png"
+  },
+  {
+    "step": "inbetween3",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a large grey-blue shark with a white belly, sharp teeth and fins, riding on a swirl of water: the first picture is the starting pose (leaping upward and forward, mouth wide open), the second picture is the ending pose (diving forward and down, mouth open snapping, body stretched). Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000079_attack2\\keys\\key_2.png",
+      "anim_samples\\1000079_attack2\\keys\\key_4.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000079_inbetween3-4a5f1a59538e4782.png"
+  }
+]

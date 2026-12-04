@@ -1,0 +1,140 @@
+{
+  "0": {
+    "value": {
+      "swfName": "Mob_1000090_attack2",
+      "className": "Mob_1000090_attack2_0"
+    },
+    "origin": {
+      "x": 60,
+      "y": 108
+    },
+    "delay": "80",
+    "lt": {
+      "x": -51,
+      "y": -66
+    },
+    "rb": {
+      "x": 55,
+      "y": 5
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  },
+  "1": {
+    "value": {
+      "swfName": "Mob_1000090_attack2",
+      "className": "Mob_1000090_attack2_1"
+    },
+    "origin": {
+      "x": 60,
+      "y": 108
+    },
+    "delay": "80",
+    "lt": {
+      "x": -39,
+      "y": -65
+    },
+    "rb": {
+      "x": 49,
+      "y": 5
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  },
+  "2": {
+    "value": {
+      "swfName": "Mob_1000090_attack2",
+      "className": "Mob_1000090_attack2_2"
+    },
+    "origin": {
+      "x": 60,
+      "y": 108
+    },
+    "delay": "80",
+    "lt": {
+      "x": -47,
+      "y": -70
+    },
+    "rb": {
+      "x": 52,
+      "y": 5
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  },
+  "3": {
+    "value": {
+      "swfName": "Mob_1000090_attack2",
+      "className": "Mob_1000090_attack2_3"
+    },
+    "origin": {
+      "x": 60,
+      "y": 108
+    },
+    "delay": "80",
+    "lt": {
+      "x": -37,
+      "y": -61
+    },
+    "rb": {
+      "x": 48,
+      "y": 5
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  },
+  "4": {
+    "value": {
+      "swfName": "Mob_1000090_attack2",
+      "className": "Mob_1000090_attack2_4"
+    },
+    "origin": {
+      "x": 60,
+      "y": 108
+    },
+    "delay": "80",
+    "lt": {
+      "x": -36,
+      "y": -59
+    },
+    "rb": {
+      "x": 47,
+      "y": 5
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  },
+  "5": {
+    "value": {
+      "swfName": "Mob_1000090_attack2",
+      "className": "Mob_1000090_attack2_5"
+    },
+    "origin": {
+      "x": 60,
+      "y": 108
+    },
+    "delay": "80",
+    "lt": {
+      "x": -35,
+      "y": -49
+    },
+    "rb": {
+      "x": 48,
+      "y": 5
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  }
+}

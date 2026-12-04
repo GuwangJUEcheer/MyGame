@@ -1,0 +1,70 @@
+[
+  {
+    "step": "key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a swordsman with a forehead protector, torn dark clothes and bandaged arms, holding a huge single-edged cleaver sword. Draw ONE new key pose of a new attack animation of this same monster. Pose: the sword pulled back at the hip with the point toward the front, knees bent. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000067_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000067_attack2\\refs\\stand_0.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000067_key0-1dc76c2dfe7af126.png"
+  },
+  {
+    "step": "key3",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a swordsman with a forehead protector, torn dark clothes and bandaged arms, holding a huge single-edged cleaver sword. The last picture is the previous key pose of the new attack animation. Draw ONE new key pose of a new attack animation of this same monster. Pose: stepping hard forward, the sword beginning to thrust. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000067_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000067_attack2\\refs\\stand_0.png",
+      "anim_samples\\1000067_attack2\\keys\\key_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "output": "cache\\anim_1000067_key3-560125974488cda4.png"
+  },
+  {
+    "step": "key5",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a swordsman with a forehead protector, torn dark clothes and bandaged arms, holding a huge single-edged cleaver sword. The last picture is the previous key pose of the new attack animation. Draw ONE new key pose of a new attack animation of this same monster. Pose: the arms fully extended, thrusting the sword straight forward, body low and long. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000067_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000067_attack2\\refs\\stand_0.png",
+      "anim_samples\\1000067_attack2\\keys\\key_3.png"
+    ],
+    "estimated_usd": 0.044,
+    "output": "cache\\anim_1000067_key5-4c0c07a6addbd62a.png"
+  },
+  {
+    "step": "inbetween1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a swordsman with a forehead protector, torn dark clothes and bandaged arms, holding a huge single-edged cleaver sword: the first picture is the starting pose (the sword pulled back at the hip with the point toward the front, knees bent), the second picture is the ending pose (stepping hard forward, the sword beginning to thrust). Draw ONE in-between pose that is 33 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000067_attack2\\keys\\key_0.png",
+      "anim_samples\\1000067_attack2\\keys\\key_3.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000067_inbetween1-bbf2229603371efd.png"
+  },
+  {
+    "step": "inbetween2",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a swordsman with a forehead protector, torn dark clothes and bandaged arms, holding a huge single-edged cleaver sword: the first picture is the starting pose (the sword pulled back at the hip with the point toward the front, knees bent), the second picture is the ending pose (stepping hard forward, the sword beginning to thrust). Draw ONE in-between pose that is 67 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000067_attack2\\keys\\key_0.png",
+      "anim_samples\\1000067_attack2\\keys\\key_3.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000067_inbetween2-e3ddad4765565999.png"
+  },
+  {
+    "step": "inbetween4",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a swordsman with a forehead protector, torn dark clothes and bandaged arms, holding a huge single-edged cleaver sword: the first picture is the starting pose (stepping hard forward, the sword beginning to thrust), the second picture is the ending pose (the arms fully extended, thrusting the sword straight forward, body low and long). Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000067_attack2\\keys\\key_3.png",
+      "anim_samples\\1000067_attack2\\keys\\key_5.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000067_inbetween4-c7c5dd4c2b0648f5.png"
+  }
+]

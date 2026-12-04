@@ -1,0 +1,70 @@
+[
+  {
+    "step": "key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a dark-skinned man with white hair, a forehead protector, a black sleeveless vest, dark trousers and bandaged legs. Draw ONE new key pose of a new attack animation of this same monster. Pose: crouched, the right fist drawn far back, the left arm forward. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000078_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000078_attack2\\refs\\stand_0.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000078_key0-99e80c6983b97770.png"
+  },
+  {
+    "step": "key3",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a dark-skinned man with white hair, a forehead protector, a black sleeveless vest, dark trousers and bandaged legs. The last picture is the previous key pose of the new attack animation. Draw ONE new key pose of a new attack animation of this same monster. Pose: stepping forward with a wide hooking punch swung from the side. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000078_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000078_attack2\\refs\\stand_0.png",
+      "anim_samples\\1000078_attack2\\keys\\key_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "output": "cache\\anim_1000078_key3-d04fc9e04e62a75a.png"
+  },
+  {
+    "step": "key5",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a dark-skinned man with white hair, a forehead protector, a black sleeveless vest, dark trousers and bandaged legs. The last picture is the previous key pose of the new attack animation. Draw ONE new key pose of a new attack animation of this same monster. Pose: the right arm swung fully across the body, weight far forward on the front leg. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000078_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000078_attack2\\refs\\stand_0.png",
+      "anim_samples\\1000078_attack2\\keys\\key_3.png"
+    ],
+    "estimated_usd": 0.044,
+    "output": "cache\\anim_1000078_key5-e37c25ba979569ba.png"
+  },
+  {
+    "step": "inbetween1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a dark-skinned man with white hair, a forehead protector, a black sleeveless vest, dark trousers and bandaged legs: the first picture is the starting pose (crouched, the right fist drawn far back, the left arm forward), the second picture is the ending pose (stepping forward with a wide hooking punch swung from the side). Draw ONE in-between pose that is 33 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000078_attack2\\keys\\key_0.png",
+      "anim_samples\\1000078_attack2\\keys\\key_3.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000078_inbetween1-9179d87ee6adae3d.png"
+  },
+  {
+    "step": "inbetween2",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a dark-skinned man with white hair, a forehead protector, a black sleeveless vest, dark trousers and bandaged legs: the first picture is the starting pose (crouched, the right fist drawn far back, the left arm forward), the second picture is the ending pose (stepping forward with a wide hooking punch swung from the side). Draw ONE in-between pose that is 67 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000078_attack2\\keys\\key_0.png",
+      "anim_samples\\1000078_attack2\\keys\\key_3.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000078_inbetween2-81307fedee5ff60f.png"
+  },
+  {
+    "step": "inbetween4",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a dark-skinned man with white hair, a forehead protector, a black sleeveless vest, dark trousers and bandaged legs: the first picture is the starting pose (stepping forward with a wide hooking punch swung from the side), the second picture is the ending pose (the right arm swung fully across the body, weight far forward on the front leg). Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000078_attack2\\keys\\key_3.png",
+      "anim_samples\\1000078_attack2\\keys\\key_5.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000078_inbetween4-19d67e2a97ceff78.png"
+  }
+]
