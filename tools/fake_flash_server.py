@@ -58248,7 +58248,9 @@ class FakeFlashSession:
         eaten = eye_mastery.eaten_bonus(stage_progress)
         free = eye_mastery.free_extras(stage_progress)
         values = [
-            extras.get("avd", 0) + free["avd"], extras.get("bsk", 0) + free["bsk"], stage_progress.get(eye_mastery.EATEN_KEY, 0),
+            eye_mastery.on_bar(extras.get("avd", 0) + free["avd"], eye_mastery.EVASION_MAX),
+            eye_mastery.on_bar(extras.get("bsk", 0) + free["bsk"], eye_mastery.CRITICAL_MAX),
+            stage_progress.get(eye_mastery.EATEN_KEY, 0),
             eye_mastery.limit_of(stage_progress), eaten["atk"], eaten["def"], eaten["maxhp"],
         ]
         self.send_text(f"{op(ServerOpcode.EYE_MASTERY_ACTION)}:{op(CultivationResponseAction.STATUS)}:" + ":".join(str(v) for v in values))

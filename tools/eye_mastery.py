@@ -33,7 +33,7 @@ LIFE_KEY = "写轮眼:自由生命"
 # --- the numbers -----------------------------------------------------------------------------------------------------
 FIRST_SPIRIT_ID = 15_022_001
 GRADE_COUNT = 14
-FULL_EVASION = 100                       # per mille: the game caps both at 500, so 100,000 meant nothing
+FULL_EVASION = 100                       # per mille: the game caps both at 500
 FULL_CRITICAL = 300
 FREE_LIMIT_STEP = 10_000
 LIFE_PER_GRADE = 5
@@ -41,6 +41,9 @@ POINTS_PER_EVASION = 700                 # grade points of 精魄 eaten past the
 POINTS_PER_CRITICAL = 1_400              # ... for +1 暴击
 FREE_EVASION_MAX = 300                   # with the bar's 100: 400 of the cap's 500
 FREE_CRITICAL_MAX = 150                  # with the bar's 300: 450
+EVASION_MAX = FULL_EVASION + FREE_EVASION_MAX      # the most this system can give
+CRITICAL_MAX = FULL_CRITICAL + FREE_CRITICAL_MAX
+BAR = 100_000                            # what the client's 闪避 and 暴击 bars run to
 
 
 def spirit_grade(item_id: int) -> int:
@@ -96,3 +99,8 @@ def free_extras(stage_progress: dict[str, int]) -> dict[str, int]:
     """The 闪避 and 暴击 the 精魄 eaten past the full bar have added: the grade points eaten are exactly the 自由防御 total (防御 +grade each)."""
     points = max(0, stage_progress.get(DEFENCE_KEY, 0))
     return {"avd": min(FREE_EVASION_MAX, points // POINTS_PER_EVASION), "bsk": min(FREE_CRITICAL_MAX, points // POINTS_PER_CRITICAL)}
+
+
+def on_bar(value: int, maximum: int) -> int:
+    """A 闪避 or 暴击 value as the client's bars show it: the most this system can give is BAR."""
+    return min(BAR, round(value * BAR / maximum))

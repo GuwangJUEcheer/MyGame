@@ -45,6 +45,10 @@ class RuleTests(unittest.TestCase):
     def test_the_filling_bar_gives_its_share_of_evasion_and_critical(self):
         self.assertEqual(eye_mastery.full_bar_extras(BAR // 2, BAR), {"avd": eye_mastery.FULL_EVASION // 2, "bsk": eye_mastery.FULL_CRITICAL // 2})
 
+    def test_the_bars_run_to_100000_where_this_system_can_give_no_more(self):
+        self.assertEqual([eye_mastery.on_bar(0, eye_mastery.EVASION_MAX), eye_mastery.on_bar(eye_mastery.EVASION_MAX // 2, eye_mastery.EVASION_MAX),
+                          eye_mastery.on_bar(eye_mastery.CRITICAL_MAX, eye_mastery.CRITICAL_MAX)], [0, 50_000, 100_000])
+
 
 class ServerTests(unittest.TestCase):
     def setUp(self):
@@ -100,6 +104,13 @@ class ServerTests(unittest.TestCase):
                      for key, name in (('2', 'atk'), ('3', 'def'), ('0', 'maxhp'))}
         self.assertEqual(({name: bonus[name] - ten_times[name] for name in bonus}, slot in self.session.store.state.inventory),
                          ({'atk': 12, 'def': 8, 'maxhp': 40}, False))
+
+    def test_the_state_the_window_gets_is_scaled_to_the_bars_of_100000(self):
+        self.progress['写轮眼'] = BAR
+        self.session._send_eye_mastery_state()
+        sent = self.session.send_text.call_args[0][0].split(':')
+        evasion, critical = int(sent[2]), int(sent[3])
+        self.assertEqual((evasion, critical), (eye_mastery.on_bar(eye_mastery.FULL_EVASION, eye_mastery.EVASION_MAX), eye_mastery.on_bar(eye_mastery.FULL_CRITICAL, eye_mastery.CRITICAL_MAX)))
 
     def test_eating_past_the_full_bar_raises_the_evasion_and_critical_of_the_eye(self):
         self.progress['写轮眼'] = BAR
