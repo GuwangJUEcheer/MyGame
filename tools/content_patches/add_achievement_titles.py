@@ -21,23 +21,23 @@ from add_achievements_to_200 import node_keys, plain, read_node  # noqa: E402
 from patch_tsuchikage_model import fields, put, unpack  # noqa: E402
 
 LIVE = story.LIVE
-MARKER = "achievement-titles-v2"
+MARKER = "achievement-titles-v3"
 TITLES = {
     (1, 8): "勤勉下忍", (1, 9): "夜战中忍", (1, 10): "不眠上忍", (1, 11): "木叶新芽", (1, 12): "木叶忍者", (1, 13): "木叶的火", (1, 14): "火之意志",
     (2, 36): "云游忍者", (2, 37): "自来也游记", (2, 38): "忍界行者", (2, 39): "忍界漫游者", (2, 40): "踏遍五大国",
-    (2, 41): "情报收集者", (2, 42): "情报班精英", (2, 43): "情报网之主", (2, 44): "万象图鉴", (2, 45): "忍界百科",
-    (2, 46): "忍界大财阀",
+    (2, 41): "情报收集者", (2, 42): "情报班精英", (2, 43): "情报大师", (2, 44): "万象图鉴", (2, 45): "忍界百科",
+    (2, 46): "大名级富豪",
     (2, 47): "学校毕业", (2, 48): "下忍选拔", (2, 49): "中忍合格", (2, 50): "上忍之资", (2, 51): "五影候选",
     (3, 30): "精英上忍", (3, 31): "暗部精锐", (3, 32): "暗部队长", (3, 33): "影级候选", (3, 34): "影之器", (3, 35): "忍界英雄", (3, 36): "忍界之神", (3, 37): "忍者之神",
-    (3, 38): "八门遁甲", (3, 39): "青春爆发", (3, 40): "昼虎", (3, 41): "夜凯",
+    (3, 38): "八门遁甲", (3, 39): "青春爆发", (3, 40): "苍蓝猛兽", (3, 41): "苍红猛兽",
     (3, 42): "须佐之男", (3, 43): "三大瞳术之主", (3, 44): "修罗道", (3, 45): "六道仙人",
     (3, 46): "模仿忍者", (3, 47): "千技忍者",
     (4, 27): "苦无达人", (4, 28): "手里剑名手", (4, 29): "忍刀七人众", (4, 30): "雷神之剑", (4, 31): "神器继承者", (4, 32): "六道神器",
     (4, 33): "忍具大师", (4, 34): "六道之铠",
     (4, 35): "忍具工匠", (4, 36): "忍具名匠", (4, 37): "忍具之神",
     (4, 38): "油女见习", (4, 39): "寄坏虫使", (4, 40): "油女宗家",
-    (4, 41): "口寄见习", (4, 42): "口寄之术", (4, 43): "仙人通灵", (4, 44): "妙木山之主",
-    (4, 45): "犬冢一族", (4, 46): "忍兽之里", (4, 47): "万兽之主",
+    (4, 41): "口寄见习", (4, 42): "口寄之术", (4, 43): "仙人通灵", (4, 44): "妙木山伙伴",
+    (4, 45): "犬冢一族", (4, 46): "忍兽之里", (4, 47): "通灵兽伙伴",
     (5, 32): "宿命对决", (5, 33): "中忍考试优胜", (5, 34): "忍界大战英雄",
     (5, 35): "尾兽猎手", (5, 36): "晓之克星", (5, 37): "十尾终结者",
     (5, 38): "森林生还者", (5, 39): "中忍试炼者", (5, 40): "月读之阶", (5, 41): "无限月读",
@@ -88,18 +88,18 @@ def read_back_problems(directory: Path, before: bytes) -> list[str]:
     for section in old_root:
         if section != "ChengJiu" and plain(old_root[section]) != plain(new_root[section]):
             problems.append(f"section {section} changed")
-    changed_nodes = 0
     for tab_number in range(1, 6):
         old_tab, new_tab = (unpack(fields(root["ChengJiu"])[f"Tab{tab_number}"]) for root in (old_root, new_root))
         for key in node_keys(old_tab):
             old_node, new_node = plain(read_node(fields(old_tab)[key])), plain(read_node(fields(new_tab)[key]))
             differing = {field for field in old_node if old_node[field] != new_node[field]}
             if differing:
-                changed_nodes += 1
                 if differing != {"title"} or (tab_number, int(key[4:])) not in TITLES:
                     problems.append(f"Tab{tab_number}.{key}: unexpected change {sorted(differing)}")
-    if changed_nodes != len(TITLES):
-        problems.append(f"{changed_nodes} nodes changed, expected {len(TITLES)}")
+    for (tab_number, index), title in TITLES.items():
+        new_tab = unpack(fields(new_root["ChengJiu"])[f"Tab{tab_number}"])
+        if fields(read_node(fields(new_tab)[f"node{index}"]))["title"] != title:
+            problems.append(f"{tab_number}:{index} does not carry {title!r}")
     return problems
 
 
