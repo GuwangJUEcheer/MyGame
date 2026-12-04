@@ -2726,6 +2726,23 @@ CHARACTER_EQUIPPED_POSITIONS = tuple(
     for position in EquipmentPosition
     if position != EquipmentPosition.KUN_CHONG_BAG
 )
+# The twelve body slots (client EquipmentPosition EquipA..EquipL) that 全身满星 and the other full-body checks count.
+BODY_EQUIPMENT_POSITIONS = tuple(EquipmentPosition(slot) for slot in range(-1, -13, -1))
+FULL_STAR_LEVEL = 10  # client ItemFactory.getStrengthState: strength level 10 and up is shown as 满星
+PET_RARE_APTITUDE = 4  # client PetAptitude.PREEMINENCE, displayed as 稀有; 品级 only goes 1..4
+PET_FULL_SAVVY = 100  # the pet 悟性 cap: _increase_pet_savvy refuses to go past it
+STARTER_PET_UNIQUE_ID = 90_001  # the companion every character starts with, already 稀有 and never raised by 提升品级
+INSECT_ITEM_TYPE_PREFIX = 131  # item_id // 10_000 of every 昆虫; its strength level is the 阶 the achievements ask for
+# GameData labels these ChengJiu nodes with a condition type that contradicts their description. The description is
+# authoritative, so each is evaluated by the metric it describes; drop an entry once GameData carries the right type.
+ACHIEVEMENT_METRIC_OVERRIDES = {
+    (4, 21): "CHONG_WU_PING_JI",      # 获得稀有品级的通灵兽      (GameData: CHONG_WU_JINT_JIE, sourceid 9)
+    (4, 22): "CHONG_WU_MAN_WU_XING",  # 悟性提升至最高              (GameData: CHONG_WU_JINT_JIE, sourceid 10)
+    (4, 23): "CHONG_WU_MAN_QIAN_LI",  # 四项潜力提升至最大          (GameData: CHONG_WU_PING_JI)
+    (4, 24): "CHONG_WU_MAN_JI_NENG",  # 学习获得八个技能            (GameData: CHONG_WU_MAN_WU_XING)
+    (4, 25): "KUNCHONG_QIANG_HUA",    # 获得十一阶昆虫              (GameData: CHONG_WU_JINT_JIE)
+    (4, 26): "KUNCHONG_QIANG_HUA",    # 获得十二阶昆虫              (GameData: CHONG_WU_JINT_JIE)
+}
 
 
 class QuestState(IntEnum):
@@ -29263,7 +29280,7 @@ class FakeFlashSession:
     def _achievement_value(self, definition: AchievementDefinition) -> int | None:
         """Map original ChengJiu condition names to authoritative single-player state."""
         progression = self.store.state.progression
-        condition = definition.condition_type
+        condition = ACHIEVEMENT_METRIC_OVERRIDES.get((definition.tab_id, definition.index), definition.condition_type)
         if condition == "JIN_RI_ZAI_XIAN":
             if progression.activity_day_key != self._activity_day_key():
                 return 0
@@ -29284,7 +29301,7 @@ class FakeFlashSession:
         if condition == "WU_GONG":
             return sum(max(0, skill.level) for skill in self.store.state.skills.values())
         if condition == "JIE_YIN":
-            return max(0, progression.stages.get("结印", 1))
+            return self._jie_yin_completed_seals()
         if condition == "JING_MAI":
             return self._mai_opened_gate_count(0)
         if condition == "ZHUA_CHONG_WU":
@@ -29295,18 +29312,17 @@ class FakeFlashSession:
                 )
             return len(self.store.state.pets)
         if condition == "CHONG_WU_JINT_JIE":
-            stages = [
-                pet.item_id % 100
-                for pet in self.store.state.pets.values()
-                if 100 <= pet.item_id < 200
-            ]
-            return int(bool(stages) and max(stages) >= definition.source_id)
+            return max((GAME_DATA_CATALOG.pet_stage(pet.item_id) for pet in self.store.state.pets.values()), default=0)
         if condition == "CHONG_WU_PING_JI":
-            return int(any(pet.aptitude >= 4 for pet in self.store.state.pets.values()))
+            return int(any(
+                pet.aptitude >= PET_RARE_APTITUDE
+                for pet in self.store.state.pets.values()
+                if pet.unique_id != STARTER_PET_UNIQUE_ID
+            ))
         if condition == "CHONG_WU_MAN_WU_XING":
-            return max((pet.savvy for pet in self.store.state.pets.values()), default=0)
+            return int(any(pet.savvy >= PET_FULL_SAVVY for pet in self.store.state.pets.values()))
         if condition == "CHONG_WU_MAN_QIAN_LI":
-            return max((self._pet_maxed_potential_count(pet) for pet in self.store.state.pets.values()), default=0)
+            return int(any(self._pet_maxed_potential_count(pet) == 4 for pet in self.store.state.pets.values()))
         if condition == "CHONG_WU_MAN_JI_NENG":
             return max((len(pet.skills) for pet in self.store.state.pets.values()), default=0)
         if condition in {"WU_QI_QIANG_HUA", "YI_FU_QIANG_HUA"}:
@@ -29319,9 +29335,9 @@ class FakeFlashSession:
             item_definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id) if item else None
             return item_definition.stage if item_definition is not None else 0
         if condition == "QUAN_SHENG_QIANG_HUA":
+            body_slots = {op(position) for position in BODY_EQUIPMENT_POSITIONS}
             return sum(
-                item.slot in {op(position) for position in CHARACTER_EQUIPPED_POSITIONS}
-                and item.strength_level > 0
+                item.slot in body_slots and item.strength_level >= FULL_STAR_LEVEL
                 for item in self.store.state.inventory.values()
             )
         if condition == "BAO_SHI_XIANG_QIAN":
@@ -29331,7 +29347,7 @@ class FakeFlashSession:
                 (
                     item.strength_level
                     for item in self.store.state.inventory.values()
-                    if item.slot in {op(position) for position in KUN_CHONG_EQUIPPED_POSITIONS}
+                    if item.item_id // 10_000 == INSECT_ITEM_TYPE_PREFIX
                 ),
                 default=0,
             )
@@ -58976,6 +58992,16 @@ class FakeFlashSession:
             )
             total += min(len(points), max(0, saved))
         return total
+
+    def _jie_yin_completed_seals(self) -> int:
+        """Seals fully trained: every stage already passed, plus the last stage once its bar is full."""
+        progression = self.store.state.progression
+        stage = self._cultivation_stage("结印", self.JIE_YIN_MAX_STAGE)
+        completed = stage - 1
+        if stage >= self.JIE_YIN_MAX_STAGE:
+            _, required = self._jie_yin_stage_requirements(stage)
+            completed += progression.stage_progress.get("结印", 0) >= required
+        return completed
 
     def _mai_opened_gate_count(self, list_id: int) -> int:
         """Count the gates of one list whose every point is open (the 表·八门 achievements count one per gate)."""
