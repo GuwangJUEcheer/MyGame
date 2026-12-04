@@ -60499,11 +60499,14 @@ class FakeFlashSession:
         definition: EquipmentDefinition,
         fields: list[str],
     ) -> None:
-        """Raise white through purple equipment aptitude using original reset-stone costs."""
+        """重生灵珠: reset the extra attributes (their number, kinds and sizes) of a piece of any quality; the quality itself stays.
+
+        The window's cost row is the item's quality (orange uses purple's), a success re-rolls every line, a failure keeps the lines and still costs;
+        each 幸运符 adds its three percent and one more draw per line, of which the best is kept (the window: "放入的越多，则出现的属性越好").
+        """
         root = GAME_DATA_CATALOG.get_equipment_system_config("changeAptitude")
-        tier = root.get(f"apt{min(4, max(1, item.aptitude))}")
-        if not isinstance(tier, dict) or item.aptitude >= 5:
-            self._send_system_chat("装备资质已达橙色上限。")
+        tier = root.get(f"apt{min(self.PURPLE_APTITUDE, max(1, item.aptitude))}")
+        if not isinstance(tier, dict):
             return
         config = {**tier, "needItemId": root.get("needItemId"), "helpItemId": root.get("helpItemId"), "maxHelpCnt": root.get("maxHelpCnt")}
         help_count = max(0, self._safe_int(fields[2], 0)) if len(fields) > 2 else 0
@@ -60514,12 +60517,27 @@ class FakeFlashSession:
             changes, effective_help = paid
             succeeded = self._roll_forge(self._safe_int(config.get("prob"), 0), effective_help)
             if succeeded:
-                item.aptitude = min(5, item.aptitude + 1)
-                if not item.plus_attributes:
-                    item.plus_attributes = self._generate_plus_attributes(item, definition, item.aptitude)
+                item.plus_attributes = self._reroll_plus_attributes(item, definition, effective_help)
             self._finish_forge(item, changes, succeeded)
         if not succeeded:
-            self._send_system_chat("资质提升失败，原资质保留。")
+            self._send_system_chat("附加属性重置失败，原有附加属性保留。")
+
+    def _reroll_plus_attributes(self, item: InventoryItem, definition: EquipmentDefinition, help_count: int) -> list[list[int]]:
+        """A fresh set of extra attributes for the item's quality: how many lines it gets, which kinds of the stage's rows, and a size for each
+        (the best of 1 + help_count draws)."""
+        stage_root = GAME_DATA_CATALOG.get_equipment_system_config("plus").get(f"stage{definition.stage}")
+        type_root = stage_root.get(definition.type_name) if isinstance(stage_root, dict) else None
+        rows = [row for _, row in sorted(type_root.items()) if isinstance(row, dict)] if isinstance(type_root, dict) else []
+        count = min(equipment_plus_attribute_count(item.aptitude, self.random), len(rows))
+        attributes: list[list[int]] = []
+        for row in self.random.sample(rows, count):
+            attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(row.get("type") or "").lower())
+            if attribute is None:
+                continue
+            value_from = self._safe_int(row.get("valueFrom"), 1)
+            value_to = max(value_from, self._safe_int(row.get("valueTo"), value_from))
+            attributes.append([int(attribute), max(self.random.randint(value_from, value_to) for _ in range(1 + help_count))])
+        return attributes
 
     def _forge_reset_strength(
         self,
