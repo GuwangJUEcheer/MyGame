@@ -26,7 +26,7 @@ import time
 import traceback
 import zlib
 from contextlib import nullcontext
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from dataclasses import asdict, dataclass, field, replace
 from enum import Enum, IntEnum
 from functools import wraps
@@ -2734,16 +2734,17 @@ PET_FULL_SAVVY = 100  # the pet 悟性 cap: _increase_pet_savvy refuses to go pa
 STARTER_PET_UNIQUE_ID = 90_001  # the companion every character starts with, already 稀有 and never raised by 提升品级
 # GameData labels these ChengJiu nodes with a condition type that contradicts their description. The description is
 # authoritative, so each is evaluated by the metric it describes; drop an entry once GameData carries the right type.
+INSECT_ITEM_TYPE_PREFIX = 131  # item_id // 10_000 of every 昆虫; its strength level (1-19) is the 阶 the achievements ask for
+ACHIEVEMENT_LOGIN_TIMEZONE = timezone(timedelta(hours=8))  # 累计登录天数 counts UTC+8 calendar days
+ACHIEVEMENT_NOTICE_BATCH_LIMIT = 3  # more completions than this in one pass are announced by a single summary line
 STRICTLY_ABOVE_CONDITIONS = {"WU_GONG"}  # 描述是"高于N层",恰好N层不算
 ACHIEVEMENT_METRIC_OVERRIDES = {
     (4, 21): "CHONG_WU_PING_JI",      # 获得稀有品级的通灵兽      (GameData: CHONG_WU_JINT_JIE, sourceid 9)
     (4, 22): "CHONG_WU_MAN_WU_XING",  # 悟性提升至最高              (GameData: CHONG_WU_JINT_JIE, sourceid 10)
     (4, 23): "CHONG_WU_MAN_QIAN_LI",  # 四项潜力提升至最大          (GameData: CHONG_WU_PING_JI)
     (4, 24): "CHONG_WU_MAN_JI_NENG",  # 学习获得八个技能            (GameData: CHONG_WU_MAN_WU_XING)
-    # 获得十一/十二阶昆虫: the client only ever calls insect levels "N星" (强化到N星), never 阶, so what 阶 measures is unconfirmed.
-    # These stay unfinishable (no branch) instead of being scored by a guessed metric (GameData: CHONG_WU_JINT_JIE, a pet metric).
-    (4, 25): "KUNCHONG_JIE_UNCONFIRMED",
-    (4, 26): "KUNCHONG_JIE_UNCONFIRMED",
+    (4, 25): "KUNCHONG_QIANG_HUA",    # 获得十一阶昆虫(阶 = 强化星级,最高 19)(GameData: CHONG_WU_JINT_JIE)
+    (4, 26): "KUNCHONG_QIANG_HUA",    # 获得十二阶昆虫              (GameData: CHONG_WU_JINT_JIE)
 }
 
 
@@ -3462,6 +3463,8 @@ class OfflineProgressionState:
     first_login_claimed_gifts: list[int] = field(default_factory=list)
     weekly_login_week_key: str = ""
     weekly_login_dates: list[str] = field(default_factory=list)
+    login_days_total: int = 0
+    login_days_last_date: str = ""
     weekly_login_claimed_days: list[int] = field(default_factory=list)
     level_gift_claimed_levels: list[int] = field(default_factory=list)
     claimed_activation_gift_codes: list[str] = field(default_factory=list)
@@ -4199,6 +4202,8 @@ class SinglePlayerState:
             stages=stages,
             stage_progress=stage_progress,
             visited_maps=[int(value) for value in (raw_progression.get("visited_maps") or [])],
+            login_days_total=max(0, int(raw_progression.get("login_days_total") or 0)),
+            login_days_last_date=str(raw_progression.get("login_days_last_date") or ""),
             total_monster_kills=max(0, int(raw_progression.get("total_monster_kills") or 0)),
             boss_weekly_kills=max(0, int(raw_progression.get("boss_weekly_kills") or 0)),
             lianzhan_best=max(0, int(raw_progression.get("lianzhan_best") or 0)),
@@ -15483,6 +15488,7 @@ class FakeFlashSession:
             return
         self._sync_bond_ring_equipment()
         self.entered_game = True
+        self._record_login_day()
         self._reset_client_skill_replay_guard()
         if self.hub is not None and self.account_id:
             self._send_server_list()
@@ -16440,6 +16446,7 @@ class FakeFlashSession:
             return
         self._sync_bond_ring_equipment()
         self.entered_game = True
+        self._record_login_day()
         self._reset_client_skill_replay_guard()
         if self.hub is not None and self.account_id:
             # Retain the login-style list for clients that keep LoginProcessor
@@ -28567,6 +28574,17 @@ class FakeFlashSession:
         iso_year, iso_week, _ = date.today().isocalendar()
         return f"{iso_year:04d}-W{iso_week:02d}"
 
+    def _record_login_day(self) -> None:
+        """Count one more login day per UTC+8 calendar day, however many times the character enters the game."""
+        progression = self.store.state.progression
+        today = datetime.now(ACHIEVEMENT_LOGIN_TIMEZONE).date().isoformat()
+        with self.store.lock:
+            if progression.login_days_last_date == today:
+                return
+            progression.login_days_total += 1
+            progression.login_days_last_date = today
+            self.store.save()
+
     def _weekly_login_longest_streak(self) -> int:
         """Longest run of consecutive calendar days logged in during the current ISO week."""
         progression = self.store.state.progression
@@ -29262,11 +29280,15 @@ class FakeFlashSession:
             else:
                 self._send_inventory_update(item, from_drop=0)
         if notify:
-            for definition, value in new_rows:
-                self.send_text(
-                    f"{op(ServerOpcode.CHENG_JIU)}:2:{definition.tab_id}:"
-                    f"{definition.index}:true:{value}"
-                )
+            if len(new_rows) > ACHIEVEMENT_NOTICE_BATCH_LIMIT:
+                points = sum(definition.point for definition, _ in new_rows)
+                self._send_native_server_message(f"成就系统更新:已补记 {len(new_rows)} 项成就,成就点 +{points}。", 8)
+            else:
+                for definition, value in new_rows:
+                    self.send_text(
+                        f"{op(ServerOpcode.CHENG_JIU)}:2:{definition.tab_id}:"
+                        f"{definition.index}:true:{value}"
+                    )
             if reward_rows:
                 self._send_native_server_message("成就奖励已自动发放到背包。", 8)
             elif reward_blocked:
@@ -29297,10 +29319,42 @@ class FakeFlashSession:
             return max(current, definition.target_value)
         return current
 
+    # One metric per condition type; nodes of the same type differ only by target_value (and sourceid for EQUIP_LEVEL_SET).
+    ACHIEVEMENT_METRICS: dict[str, Callable[["FakeFlashSession", AchievementDefinition], int]] = {
+        "WEEK_ONLINE_MINUTES": lambda self, _: self.store.state.progression.online_week_seconds // 60,
+        "LOGIN_DAYS_TOTAL": lambda self, _: self.store.state.progression.login_days_total,
+        "MAP_VISITED": lambda self, _: len(set(self.store.state.progression.visited_maps)),
+        "CARD_NODES_CLAIMED": lambda self, _: len(set(self.store.state.card_claimed_nodes)),
+        "PVE_LEVEL": lambda self, _: self.store.state.progression.pve_progress,
+        "MAI_STAGE": lambda self, _: self.store.state.progression.stages.get("八门", 0),
+        "XIE_LUN_YAN_STAGE": lambda self, _: self.store.state.progression.stages.get("写轮眼", 0),
+        "LUN_HUI_YAN_STAGE": lambda self, _: self.store.state.progression.stages.get("轮眼", 1),
+        "SKILLS_LEARNED": lambda self, _: sum(skill.level > 0 for skill in self.store.state.skills.values()),
+        "LOCAL_PK_WINS": lambda self, _: self.store.state.progression.local_pk_wins,
+        "LOCAL_PK_WIN_STREAK": lambda self, _: self.store.state.progression.local_pk_best_win_streak,
+        "ZHAN_CHANG_SHENG_WANG": lambda self, _: self.character.shengwang,  # only ever increased by winning 决斗, never spent
+        "WAR_BATTLE_WINS": lambda self, _: self.store.state.progression.war_battle_wins,
+        "WORLD_BOSS_KILLS": lambda self, _: self.store.state.progression.world_boss_kills,
+        "TOWER_MAX_LEVEL": lambda self, _: self.store.state.progression.tower_max_level,
+        "ARENA_RANK_SCORE": lambda self, _: 1001 - self.store.state.progression.arena_rank,  # rank 1 (best) -> 1000
+        "EQUIP_LEVEL_MAX": lambda self, _: max(self._worn_gear_levels(), default=0),
+        "EQUIP_LEVEL_SET": lambda self, definition: sum(level >= definition.source_id for level in self._worn_gear_levels()),
+        "STRENGTH_MAX": lambda self, _: max((item.strength_level for item in self._held_gear()), default=0),
+        "KUNCHONG_QIANG_HUA": lambda self, _: max((item.strength_level for item in self._held_insects()), default=0),
+        "PET_LEVEL": lambda self, _: max((pet.level for pet in self.store.state.pets.values()), default=0),
+        "WU_QI_PING_ZHI": lambda self, _: int(any(item.aptitude >= PURPLE_APTITUDE for item in self._owned_gear_of_kind("WU_QI"))),
+        "YI_FU_PING_ZHI": lambda self, _: int(any(item.aptitude >= PURPLE_APTITUDE for item in self._owned_gear_of_kind("YI_FU"))),
+        "QUAN_SHENG_PING_ZHI": lambda self, _: self._full_body_count(lambda item, _definition: item.aptitude >= PURPLE_APTITUDE),
+        "QUAN_SHENG_DENG_JIE": lambda self, _: self._full_body_same_stage_count(),
+    }
+
     def _achievement_value(self, definition: AchievementDefinition) -> int | None:
         """Map original ChengJiu condition names to authoritative single-player state."""
         progression = self.store.state.progression
         condition = ACHIEVEMENT_METRIC_OVERRIDES.get((definition.tab_id, definition.index), definition.condition_type)
+        metric = self.ACHIEVEMENT_METRICS.get(condition)
+        if metric is not None:
+            return metric(self, definition)
         if condition == "JIN_RI_ZAI_XIAN":
             if progression.activity_day_key != self._activity_day_key():
                 return 0
@@ -29364,30 +29418,61 @@ class FakeFlashSession:
                 item.slot in body_slots and item.strength_level >= FULL_STAR_LEVEL
                 for item in self.store.state.inventory.values()
             )
-        if condition == "QUAN_SHENG_DENG_JIE":
-            return self._full_body_same_stage_count()
         if condition == "BAO_SHI_XIANG_QIAN":
             return max((len(item.inlays) for item in self.store.state.inventory.values()), default=0)
         return None
 
-    def _full_body_same_stage_count(self) -> int:
-        """12 when all twelve body slots are worn and share one equipment stage, else 0 (the node asks for 全身 12 件)."""
-        stages = set()
+    def _worn_body_items(self) -> list[tuple[InventoryItem, EquipmentDefinition]] | None:
+        """The twelve worn body-slot items with their definitions, or None while any slot is empty."""
+        worn = []
         for position in BODY_EQUIPMENT_POSITIONS:
             item = self.store.state.inventory.get(op(position))
             definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id) if item is not None else None
             if definition is None:
-                return 0
-            stages.add(definition.stage)
-        return len(BODY_EQUIPMENT_POSITIONS) if len(stages) == 1 else 0
+                return None
+            worn.append((item, definition))
+        return worn
+
+    def _full_body_count(self, qualifies: Callable[[InventoryItem, EquipmentDefinition], bool]) -> int:
+        """12 when all twelve body slots are worn and every item qualifies, else 0 (the nodes ask for 全身 12 件)."""
+        worn = self._worn_body_items()
+        return len(BODY_EQUIPMENT_POSITIONS) if worn is not None and all(qualifies(item, definition) for item, definition in worn) else 0
+
+    def _full_body_same_stage_count(self) -> int:
+        worn = self._worn_body_items()
+        same_stage = worn is not None and len({definition.stage for _item, definition in worn}) == 1
+        return len(BODY_EQUIPMENT_POSITIONS) if same_stage else 0
+
+    def _worn_gear_levels(self) -> list[int]:
+        """required_level of every worn body-slot item (the 120/130/.../180 tiers the achievements name)."""
+        body_slots = {op(position) for position in BODY_EQUIPMENT_POSITIONS}
+        levels = []
+        for item in self.store.state.inventory.values():
+            definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id) if item.slot in body_slots else None
+            if definition is not None:
+                levels.append(definition.required_level)
+        return levels
+
+    def _held_items(self) -> list[InventoryItem]:
+        state = self.store.state
+        return [*state.inventory.values(), *state.storage.values()]
+
+    def _held_gear(self) -> list[InventoryItem]:
+        """Character equipment (not insects or pet gear) worn, in the bag or in the warehouse."""
+        return [
+            item for item in self._held_items()
+            if (definition := GAME_DATA_CATALOG.get_equipment_definition(item.item_id)) is not None
+            and definition.position in BODY_EQUIPMENT_POSITIONS
+        ]
+
+    def _held_insects(self) -> list[InventoryItem]:
+        return [item for item in self._held_items() if item.item_id // 10_000 == INSECT_ITEM_TYPE_PREFIX]
 
     def _owned_gear_of_kind(self, condition: str) -> list[InventoryItem]:
         """Weapons (WU_QI_*) or 忍服 (YI_FU_*) the character holds: worn, in the bag or in the warehouse."""
         kind = EquipmentPosition.WEAPON if condition.startswith("WU_QI") else EquipmentPosition.CLOTHES
-        state = self.store.state
         return [
-            item
-            for item in (*state.inventory.values(), *state.storage.values())
+            item for item in self._held_items()
             if (definition := GAME_DATA_CATALOG.get_equipment_definition(item.item_id)) is not None
             and definition.position == kind
         ]

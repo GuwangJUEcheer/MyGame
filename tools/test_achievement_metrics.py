@@ -1,5 +1,5 @@
 """Achievements whose GameData condition used to be computed from the wrong metric: pet stage / rarity / savvy / potential / skills,
-insect stage (left unfinishable), spare weapons / 忍服, 结印 completion and 全身满星 now follow what the node description asks for."""
+insect stage = strength level, spare weapons / 忍服, 结印 completion and 全身满星 now follow what the node description asks for."""
 from pathlib import Path
 import socket
 import tempfile
@@ -83,9 +83,11 @@ class AchievementMetricTests(unittest.TestCase):
         self.state.pets[90_002].skills[108] = game.SkillState(108)
         self.assertEqual(self.earned(PET_TABLE, [EIGHT_SKILLS]), [EIGHT_SKILLS])
 
-    def test_insect_stage_achievements_stay_unfinishable_until_the_meaning_of_stage_is_confirmed(self):
-        self.state.inventory[7] = game.InventoryItem(INSECT_ID, 7, strength_level=19)
-        self.assertEqual(self.earned(PET_TABLE, [INSECT_11, INSECT_12]), [])
+    def test_insect_stage_is_the_strength_level_of_an_insect_anywhere_in_the_bag_warehouse_or_equipped(self):
+        self.state.storage[7] = game.InventoryItem(INSECT_ID, 7, strength_level=11)
+        self.assertEqual(self.earned(PET_TABLE, [INSECT_11, INSECT_12]), [INSECT_11])
+        self.state.inventory[-200] = game.InventoryItem(INSECT_ID, -200, strength_level=12)
+        self.assertEqual(self.earned(PET_TABLE, [INSECT_11, INSECT_12]), [INSECT_11, INSECT_12])
 
     def test_a_spare_ten_star_weapon_in_the_bag_or_warehouse_counts_for_the_weapon_node(self):
         self.state.inventory[7] = game.InventoryItem(SIXTH_STAGE_WEAPON, 7, strength_level=10)
