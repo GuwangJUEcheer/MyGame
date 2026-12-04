@@ -58,7 +58,7 @@ def load_assets(root, theme: Theme) -> tuple[list[DecorAsset], list[str]]:
         pieces = _pool_pieces(objects, pool)
         if not pieces and staged_pictures(theme, pool):
             for l2, path in enumerate(staged_pictures(theme, pool)):
-                assets.append(DecorAsset(theme.key, pool.set_name, pool.l0, pool.l1, str(l2), *Image.open(path).size))
+                assets.append(DecorAsset(theme.key, pool.set_name, pool.l0, pool.l1, str(l2), *Image.open(path).size, label=path.stem))
             missing.append(f'pool {pool.set_name}.{pool.l0}.{pool.l1} is painted but not installed in GameData (install_theme_decor.py)')
             continue
         if not pieces:
@@ -66,12 +66,24 @@ def load_assets(root, theme: Theme) -> tuple[list[DecorAsset], list[str]]:
         for l2, frames in pieces.items():
             if l2 in pool.exclude:
                 continue
-            value = fields(fields(fields(frames)['0'])['value'])
-            width, height = art.live_art(value['swfName'])[value['className']].size
-            assets.append(DecorAsset(theme.key, pool.set_name, pool.l0, pool.l1, l2, width, height))
+            width, height = picture_size(theme, pool, l2, fields(fields(fields(frames)['0'])['value']))
+            assets.append(DecorAsset(theme.key, pool.set_name, pool.l0, pool.l1, l2, width, height, label=_label(theme, pool, l2)))
     if not theme.pools:
         missing.append(f'theme {theme.key} has no pools: {theme.climate}')
     return assets, missing
+
+
+def _label(theme: Theme, pool: Pool, l2: str) -> str:
+    staged = staged_pictures(theme, pool)
+    return staged[int(l2)].stem if pool.set_name != 'acc' and int(l2) < len(staged) else f'{pool.l0}:{l2}'
+
+
+def picture_size(theme: Theme, pool: Pool, l2: str, value) -> tuple[int, int]:
+    """A piece's size from its swf; an installed-in-this-run piece has no swf on disk yet, its painted picture is the same."""
+    try:
+        return art.live_art(value['swfName'])[value['className']].size
+    except FileNotFoundError:
+        return Image.open(staged_pictures(theme, pool)[int(l2)]).size
 
 
 def _pool_pieces(objects, pool: Pool) -> dict:

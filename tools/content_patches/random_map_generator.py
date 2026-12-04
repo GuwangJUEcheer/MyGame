@@ -104,6 +104,7 @@ class DecorAsset:
     l2: str
     width: int
     height: int
+    label: str = ''             # a readable name for the debug picture (a painted piece's file name)
 
     @property
     def name(self) -> str:
@@ -413,7 +414,7 @@ def draw_debug(result: GeneratedMap, target: Path) -> None:
     for piece in result.decor:
         box_left, box_top, box_right, box_bottom = piece.box
         pen.rectangle((*place(box_left, box_top), *place(box_right, box_bottom)), outline=(30, 130, 60))
-        pen.text((place(box_left, box_top)[0] + 1, place(box_left, box_top)[1]), f'{piece.asset.l0}:{piece.asset.l2}', fill=(20, 100, 40), font=small_font())
+        pen.text((place(box_left, box_top)[0] + 1, place(box_left, box_top)[1]), piece.asset.label or f'{piece.asset.l0}:{piece.asset.l2}', fill=(20, 100, 40), font=small_font())
     for spot in layout.spots:
         x, y = place(spot.x, spot.y)
         pen.ellipse((x - 3, y - 7, x + 3, y - 1), fill=(200, 40, 40))
