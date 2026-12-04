@@ -11,6 +11,9 @@ grade (叛忍精魄 is grade 1, 妖猴精魄 grade 2 ... 岩甲精魄 grade 14):
 
     攻击 +(grade + 1)    防御 +grade    生命 +5 * grade
 
+and every grade point (the grade of each 精魄 eaten, which is also what 自由防御 counts) slowly adds 闪避 and 暴击 as well, up to a ceiling
+(FREE_EVASION_MAX, FREE_CRITICAL_MAX) that keeps the totals below the game's own cap of 500 per mille.
+
 Those 精魄 count against a limit (FREE_LIMIT_STEP at first). The limit can only be raised once it has been reached: the first
 精魄 eaten at the limit lifts it by another step, so the player may keep eating without end.
 
@@ -34,6 +37,10 @@ FULL_EVASION = 100                       # per mille: the game caps both at 500,
 FULL_CRITICAL = 300
 FREE_LIMIT_STEP = 10_000
 LIFE_PER_GRADE = 5
+POINTS_PER_EVASION = 700                 # grade points of 精魄 eaten past the full bar for +1 闪避 (100 精魄 of grade 7)
+POINTS_PER_CRITICAL = 1_400              # ... for +1 暴击
+FREE_EVASION_MAX = 300                   # with the bar's 100: 400 of the cap's 500
+FREE_CRITICAL_MAX = 150                  # with the bar's 300: 450
 
 
 def spirit_grade(item_id: int) -> int:
@@ -83,3 +90,9 @@ def eaten_bonus(stage_progress: dict[str, int]) -> dict[str, int]:
         "def": stage_progress.get(DEFENCE_KEY, 0),
         "maxhp": stage_progress.get(LIFE_KEY, 0),
     }
+
+
+def free_extras(stage_progress: dict[str, int]) -> dict[str, int]:
+    """The 闪避 and 暴击 the 精魄 eaten past the full bar have added: the grade points eaten are exactly the 自由防御 total (防御 +grade each)."""
+    points = max(0, stage_progress.get(DEFENCE_KEY, 0))
+    return {"avd": min(FREE_EVASION_MAX, points // POINTS_PER_EVASION), "bsk": min(FREE_CRITICAL_MAX, points // POINTS_PER_CRITICAL)}

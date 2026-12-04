@@ -58246,8 +58246,9 @@ class FakeFlashSession:
         requirement = GAME_DATA_CATALOG.cultivation_progress_requirement("XieLunYan", stage)
         extras = eye_mastery.full_bar_extras(stage_progress.get("写轮眼", 0), requirement) if stage == eye_mastery.STAGE else {}
         eaten = eye_mastery.eaten_bonus(stage_progress)
+        free = eye_mastery.free_extras(stage_progress)
         values = [
-            extras.get("avd", 0), extras.get("bsk", 0), stage_progress.get(eye_mastery.EATEN_KEY, 0),
+            extras.get("avd", 0) + free["avd"], extras.get("bsk", 0) + free["bsk"], stage_progress.get(eye_mastery.EATEN_KEY, 0),
             eye_mastery.limit_of(stage_progress), eaten["atk"], eaten["def"], eaten["maxhp"],
         ]
         self.send_text(f"{op(ServerOpcode.EYE_MASTERY_ACTION)}:{op(CultivationResponseAction.STATUS)}:" + ":".join(str(v) for v in values))
@@ -58715,6 +58716,8 @@ class FakeFlashSession:
         if stage == eye_mastery.STAGE:
             stage_progress = self.store.state.progression.stage_progress
             extras = {**eye_mastery.full_bar_extras(progress, requirement), **eye_mastery.eaten_bonus(stage_progress)}
+            for name, value in eye_mastery.free_extras(stage_progress).items():
+                extras[name] = extras.get(name, 0) + value
             for name, value in extras.items():
                 attributes[name] = attributes.get(name, 0) + value
         return attributes
