@@ -34,6 +34,14 @@ class YuanbaoSpentTests(unittest.TestCase):
         self.assertEqual((loaded.yuanbao_spent_total, loaded.spirits_eaten_total, loaded.hidden_boss_kills), (42, 7, 3))
 
 
+class YuanbaoCapTests(unittest.TestCase):
+    def test_a_balance_above_two_billion_is_cut_back_at_the_next_save(self):
+        store = fresh_store()
+        store.state.cash_money = 2_500_000_000
+        store.save()
+        self.assertEqual(store.state.cash_money, 2_000_000_000)
+
+
 class RankingValueTests(unittest.TestCase):
     def test_each_new_ranking_reads_its_own_counter(self):
         state = game.SinglePlayerState.default()

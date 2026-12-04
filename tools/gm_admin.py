@@ -54,6 +54,8 @@ def _currency_limit(server: Any, currency: str) -> int:
         return min(GM_CURRENCY_MAX, int(server.MAX_ZQ))
     if currency == "money":
         return GM_MONEY_MAX
+    if currency == "cash_money":
+        return min(GM_CURRENCY_MAX, int(server.CASH_MONEY_CAP))
     return GM_CURRENCY_MAX
 
 
@@ -902,7 +904,7 @@ def change_currency(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 # 模拟充值 packages: price in yuan -> 元宝 credited (1 yuan = 10 元宝).
-SIMULATED_RECHARGE_PACKAGES = {6: 60, 30: 300, 68: 680, 128: 1280, 328: 3280, 648: 6480}
+SIMULATED_RECHARGE_PACKAGES = {6: 60, 30: 300, 68: 680, 128: 1280, 328: 3280, 648: 6480, 10_000: 100_000, 100_000: 1_000_000, 1_000_000: 10_000_000, 10_000_000: 100_000_000}
 
 
 def simulate_recharge(character_id: int, yuan: int) -> dict[str, Any]:
@@ -913,19 +915,17 @@ def simulate_recharge(character_id: int, yuan: int) -> dict[str, Any]:
     limit = _currency_limit(_server(), "cash_money")
     store, _, session = _store(character_id)
     with store.lock:
-        cash_money = store.state.cash_money + cash
-        recharge_total = store.state.recharge_total + cash
-        if cash_money > limit or recharge_total > limit:
-            raise ValueError(f"元宝已达上限 {limit:,}，本次未充值")
+        cash_money = min(limit, store.state.cash_money + cash)
+        arrived = cash_money - store.state.cash_money            # the cap cuts off whatever does not fit; the recharge still counts in full
         store.state.cash_money = cash_money
-        store.state.recharge_total = recharge_total
-        body = f"模拟充值 {yuan} 元成功，到账 {cash:,} 元宝，当前共有 {cash_money:,}。"
+        store.state.recharge_total = min(GM_CURRENCY_MAX, store.state.recharge_total + cash)
+        body = f"模拟充值 {yuan} 元成功，到账 {arrived:,} 元宝，当前共有 {cash_money:,}。"
         _append_notification_locked(store, kind="currency", title="模拟充值", body=body)
         store.save_now()
     if session is not None:
         _sync_player(session)
         session._send_system_chat(body)
-    return {"characterId": character_id, "yuan": yuan, "cashAdded": cash, "cashMoney": cash_money}
+    return {"characterId": character_id, "yuan": yuan, "cashAdded": arrived, "cashMoney": cash_money}
 
 
 def _add_offline_item(server: Any, store: Any, item_id: int, quantity: int) -> Any:

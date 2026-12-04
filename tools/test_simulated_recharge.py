@@ -2,6 +2,7 @@
 import functools
 import json
 import os
+import re
 import tempfile
 import threading
 import unittest
@@ -12,6 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import fake_flash_server as game
+import gm_admin
 import static_flash_http
 
 
@@ -85,6 +87,23 @@ class SimulatedRechargeTests(unittest.TestCase):
     def test_without_a_login_nothing_is_credited(self):
         status, _ = self.post("/api/player/simulate-recharge", {"characterId": self.own_character["id"], "yuan": 6})
         self.assertEqual((status, self.stored_state(self.own_character).cash_money), (401, 0))
+
+    def test_the_big_packages_credit_ten_times_their_price(self):
+        status, result = self.post(
+            "/api/player/simulate-recharge", {"characterId": self.own_character["id"], "yuan": 1_000_000}, self.login()
+        )
+        self.assertEqual((status, result["cashAdded"]), (200, 10_000_000))
+
+    def test_a_recharge_past_two_billion_keeps_two_billion(self):
+        token = self.login()
+        for _ in range(21):                 # 21 packages of 100 million: the last one only partly fits
+            _, result = self.post("/api/player/simulate-recharge", {"characterId": self.own_character["id"], "yuan": 10_000_000}, token)
+        self.assertEqual((result["cashMoney"], self.stored_state(self.own_character).cash_money), (2_000_000_000, 2_000_000_000))
+
+    def test_the_page_offers_every_package_the_server_accepts(self):
+        page = (Path(__file__).resolve().parents[1] / "www" / "recharge.html").read_text(encoding="utf-8")
+        offered = {int(yuan) for yuan in re.findall(r"\[(\d+), \d+\]", page.split("var PACKAGES")[1].split(";")[0])}
+        self.assertEqual(offered, set(gm_admin.SIMULATED_RECHARGE_PACKAGES))
 
     def test_the_switch_turns_the_page_off(self):
         token = self.login()

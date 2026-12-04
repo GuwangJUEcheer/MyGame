@@ -422,6 +422,7 @@ def boss_behavior(template_id: int) -> BossBehavior:
     return BOSS_BEHAVIORS.get(template_id, BossBehavior())
 
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
+CONSECRATION_HAMMER_MALL_PRICE = 9_000                    # yuanbao, in the 召唤 tab of the mall
 SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘笈 ... 空天秘笈: each adds progress to one 柔拳 stage
 NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388
     11_000_375, 11_000_486, 11_000_154, 11_000_463, 11_000_160, 11_000_155, 11_000_527, 11_000_148, 11_000_161, 11_000_149,
@@ -2368,6 +2369,8 @@ def cash_shop_default_price(definition: Any, category_id: int) -> int:
     """
     if is_pet_skill_book(definition.item_id):
         return PET_BOOK_MALL_PRICE
+    if definition.item_id == CONSECRATION_HAMMER_ID:
+        return CONSECRATION_HAMMER_MALL_PRICE
     authored_price = max(0, int(getattr(definition, "price", 0) or 0))
     if authored_price:
         return authored_price
@@ -3056,6 +3059,7 @@ MONSTER_YUANBAO_STEP = 5                      # 1-15: 1..5, 16-30: 5..10, 31-45:
 MONSTER_YUANBAO_MUTANT_MULTIPLIER = 5
 BOSS_BOOK_CHANCE_PER_10K = 1_000              # a world / dungeon Boss drops ONE book 10% of the time: a pet, 世界忍术, 家族忍术, 奥义禁书, 特别忍术 or 轮回眼 book, the kind drawn evenly
 PET_BOOK_MALL_PRICE = 3_000                   # yuanbao, in the 召唤 tab of the mall
+CASH_MONEY_CAP = 2_000_000_000                # a character keeps at most this many yuanbao; anything above is cut off
 BOSS_ELEMENTAL_BOOK_CHANCE_PER_10K = 800      # and one of the 26 元素忍术 books (add_elemental_jutsu_books.py) at 8%
 ELEMENTAL_SKILL_IDS = range(9_503, 9_529)
 REINCARNATION_SKILL_IDS = range(2_020, 2_025)
@@ -6314,13 +6318,20 @@ class SinglePlayerStore:
 
     def save(self) -> None:
         """The state changed: it is written in the background within the merge interval."""
+        self._cap_yuanbao()
         self._count_yuanbao_spent()
         self.file.mark_changed()
 
     def save_now(self) -> None:
         """The state changed and the file must be current when this returns (trades between characters, GM edits, logout)."""
+        self._cap_yuanbao()
         self._count_yuanbao_spent()
         self.file.write_now()
+
+    def _cap_yuanbao(self) -> None:
+        """Whatever the source (drops, trades, recharge), a balance above the cap is cut back to it when the state is saved."""
+        with self.lock:
+            self.state.cash_money = min(CASH_MONEY_CAP, self.state.cash_money)
 
     def _count_yuanbao_spent(self) -> None:
         """Every spend path ends in a save, so the 元宝消耗榜 counts how far the balance fell since the last one instead of hooking each purchase."""

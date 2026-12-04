@@ -73,6 +73,12 @@ class MonsterYuanbaoAndBossBookTests(unittest.TestCase):
         forbidden_pick = self.session._boss_skill_book_rows()[0]['itemId']
         self.assertEqual({forbidden_pick} & (set(game.special_book_pool()) | set(game.reincarnation_book_pool())), set())
 
+    def test_the_consecration_hammer_costs_9000_in_the_summoning_tab_of_the_mall(self):
+        hammer = game.CONSECRATION_HAMMER_ID
+        listed = CATALOG.cash_shop_item_ids_by_category()[int(game.CashShopCategory.SUMMONING)]
+        price = game.cash_shop_default_price(CATALOG.get_item_definition(hammer), int(game.CashShopCategory.SUMMONING))
+        self.assertEqual((hammer in listed, price), (True, 9_000))
+
     def test_pet_books_cost_3000_in_the_summoning_tab_of_the_mall(self):
         book = game.pet_book_pool()[0]
         listed = CATALOG.cash_shop_item_ids_by_category()[int(game.CashShopCategory.SUMMONING)]
