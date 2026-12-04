@@ -134,3 +134,23 @@ class SpecialVariantTests(unittest.TestCase):
         menu = result.send_text.call_args.args[0].split(":")[-1]
         labels = [entry.split("|")[1] for entry in menu.split("@")]
         self.assertEqual(labels[-3:], ["须佐二阶段特殊1", "须佐二阶段特殊2", "须佐一阶段赤红"])
+
+
+class TotsukaBladeChoiceTests(unittest.TestCase):
+    BLADE = 20_100_001
+
+    def wearing_blade(self):
+        result = session_at(8)
+        result.store.state.inventory[game.op(game.EquipmentPosition.LING_QI)] = game.InventoryItem(slot=game.op(game.EquipmentPosition.LING_QI), item_id=self.BLADE)
+        return result
+
+    def test_wearing_the_blade_keeps_the_susanoo_until_the_effect_is_picked(self):
+        result = self.wearing_blade()
+        self.assertEqual(shown_face(result), COMPLETE)
+        pick_effect_stage(result, game.SWORD_OPTION)
+        self.assertEqual(shown_face(result), game.GAME_DATA_CATALOG.ling_qi_advance_face(self.BLADE))
+
+    def test_the_blade_effect_cannot_be_picked_without_the_blade(self):
+        result = session_at(8)
+        pick_effect_stage(result, game.SWORD_OPTION)
+        self.assertEqual(shown_face(result), COMPLETE)

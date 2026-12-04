@@ -160,6 +160,7 @@ SUSANOO_COMPLETE_STAGE = SUSANOO_FIRST_STAGE + len(SUSANOO_FACES) - 1
 SUSANOO_SLANT_FACE = 10_000_093          # the complete 须佐 seen slanting from above; the default one stands level
 SLANT_OPTION = 1_000 + SUSANOO_COMPLETE_STAGE     # its value in the effect switch (not a stage: the client never sees it as one)
 # Painted 须佐 variants the player picks in the 写轮眼 effect switch: option value -> (effect face, menu label, 写轮眼 stage that unlocks it).
+SWORD_OPTION = 2_010      # the equipped 十拳剑's own effect, picked in the same switch; equipping the sword alone never shows it
 SUSANOO_VARIANTS = {
     2_001: (10_000_300, "须佐二阶段特殊1", SUSANOO_FIRST_STAGE + 1),
     2_002: (10_000_301, "须佐二阶段特殊2", SUSANOO_FIRST_STAGE + 1),
@@ -205,7 +206,7 @@ def resolve_ling_face(
             and sharingan_stage >= KUSANAGI_SHARINGAN_REQUIRED_STAGE
         )
         return selected_face if owns_kusanagi else 0
-    if ling_item_id in TOTSUKA_BLADE_FORMS:
+    if ling_item_id in TOTSUKA_BLADE_FORMS and variant == SWORD_OPTION:
         return selected_face or GAME_DATA_CATALOG.ling_qi_advance_face(ling_item_id)
     if variant in SUSANOO_VARIANTS and sharingan_stage >= SUSANOO_VARIANTS[variant][2]:
         return SUSANOO_VARIANTS[variant][0]
@@ -19013,6 +19014,10 @@ class FakeFlashSession:
             self.store.state.progression.susanoo_variant,
         )
 
+    def _equipped_totsuka_blade(self) -> bool:
+        ling_item = self.store.state.inventory.get(op(EquipmentPosition.LING_QI))
+        return ling_item is not None and ling_item.item_id in TOTSUKA_BLADE_FORMS
+
     def _shown_xielunyan_stage(self) -> int:
         progression = self.store.state.progression
         return progression.effect_xielunyan_stage or int(progression.stages.get("写轮眼", 0))
@@ -29121,8 +29126,11 @@ class FakeFlashSession:
                 if actual >= needed_stage:
                     names[option] = label
                     options.append(option)
+            if self._equipped_totsuka_blade():
+                names[SWORD_OPTION] = "十拳剑特效"
+                options.append(SWORD_OPTION)
             current = (
-                progression.susanoo_variant if progression.susanoo_variant in names and progression.susanoo_variant in SUSANOO_VARIANTS
+                progression.susanoo_variant if progression.susanoo_variant in names and progression.susanoo_variant != 0
                 else SLANT_OPTION if progression.susanoo_slanted else 0 if follow else value
             )
             names[current] = f"▶{names[current]}"
@@ -29167,7 +29175,10 @@ class FakeFlashSession:
                 actual = max(1, progression.stages.get("写轮眼", 1))
                 slanted = value == SLANT_OPTION and actual >= SUSANOO_COMPLETE_STAGE
                 variant = value if value in SUSANOO_VARIANTS and actual >= SUSANOO_VARIANTS[value][2] else 0
-                value = SUSANOO_VARIANTS[variant][2] if variant else SUSANOO_COMPLETE_STAGE if slanted else value
+                if value == SWORD_OPTION and self._equipped_totsuka_blade():
+                    variant, value = SWORD_OPTION, 0
+                else:
+                    value = SUSANOO_VARIANTS[variant][2] if variant else SUSANOO_COMPLETE_STAGE if slanted else value
                 progression.effect_xielunyan_stage = 0 if value == 0 else max(1, min(actual, value))
                 progression.susanoo_slanted = slanted
                 progression.susanoo_variant = variant
