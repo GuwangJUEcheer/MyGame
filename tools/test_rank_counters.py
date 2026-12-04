@@ -1,5 +1,7 @@
 """Counters behind the 宇智波斑 / 千两豪掷 / 青春之忍 / 登峰仙忍 / 黄粱一梦 rankings."""
+import sys
 import unittest
+from pathlib import Path
 
 import fake_flash_server as game
 
@@ -52,7 +54,8 @@ class MilestoneRankingDataTests(unittest.TestCase):
         self.assertEqual({kind: definitions[kind]["requiredValue"] for kind in self.TITLES}, self.MINIMUMS)
 
     def test_each_badge_symbol_exists_in_the_effect_swf(self):
-        from content_patches.build_byakugan_rank_title import SWF, read_swf, symbols
+        sys.path.insert(0, str(Path(__file__).with_name("content_patches")))
+        from build_byakugan_rank_title import SWF, read_swf, symbols
         known = symbols(read_swf(SWF.read_bytes())[1])
         icons = {row["iconLink"] for row in game.GAME_DATA_CATALOG.paihang_definitions() if row["valueType"] in self.TITLES}
         self.assertEqual(icons - set(known), set())
