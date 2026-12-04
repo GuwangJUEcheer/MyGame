@@ -5,11 +5,11 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 8.805,
-  "calls": 216,
-  "images": 207,
+  "total_usd": 8.861,
+  "calls": 218,
+  "images": 209,
   "failures": 9,
-  "cache_hits": 22,
+  "cache_hits": 24,
   "entries": [
     {
       "name": "lanran_puppet_soldier",
@@ -2602,6 +2602,30 @@
       "error": "",
       "seconds": 23.0,
       "path": "cache\\susanoo-complete-hit-v4-03d79f948c97e2db.png"
+    },
+    {
+      "name": "snow_decor_0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 26.7,
+      "path": "cache\\snow_decor_0-eb8191d0ca347e7f.png"
+    },
+    {
+      "name": "snow_decor_1",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 27.2,
+      "path": "cache\\snow_decor_1-b2760dab41e58cb7.png"
     }
   ]
 }
