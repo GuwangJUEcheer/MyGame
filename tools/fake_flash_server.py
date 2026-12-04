@@ -65168,9 +65168,9 @@ class FakeFlashSession:
             body.extend(struct.pack("<h", len(attributes)))
             for values in attributes:
                 values.extend(["0", "0"])
-                # SubAttribute is a byte and a signed 16-bit value on the wire; the 八门 totals are larger now, so the panel shows at most 32767 (the real bonus is not affected).
-                shown = max(-32768, min(32767, self._safe_int(values[1], 0)))
-                body.extend(struct.pack("<Bh", self._safe_int(values[0], 0) & 0xFF, shown))
+                # SubAttribute is a byte and a 32-bit value (patch_mai_wide_attributes.py widened the client's readShort), so the full 八门 totals show.
+                shown = max(-INT32_MAX, min(INT32_MAX, self._safe_int(values[1], 0)))
+                body.extend(struct.pack("<Bi", self._safe_int(values[0], 0) & 0xFF, shown))
             body.extend(struct.pack("<h", len(exploded)))
             for values in exploded:
                 values.extend(["0", "0"])
@@ -65185,10 +65185,10 @@ class FakeFlashSession:
             body.extend(struct.pack("<iH", self._safe_int(fields[2], 0), len(attributes)))
             for values in attributes:
                 values.extend(["0", "0"])
-                value = max(-32768, min(32767, self._safe_int(values[1], 0)))
+                value = max(-INT32_MAX, min(INT32_MAX, self._safe_int(values[1], 0)))
                 body.extend(
                     struct.pack(
-                        "<Bh",
+                        "<Bi",
                         self._safe_int(values[0], 0) & 0xFF,
                         value,
                     )

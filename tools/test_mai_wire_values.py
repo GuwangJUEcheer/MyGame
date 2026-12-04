@@ -1,4 +1,4 @@
-"""The 八门 panel's totals are 16-bit on the wire: a big total must not break the login."""
+"""The 八门 panel's totals are 32-bit on the wire (the client's SubAttribute.decode reads an int), so a big total shows in full."""
 import struct
 import unittest
 from unittest.mock import Mock
@@ -15,13 +15,13 @@ class MaiWireTests(unittest.TestCase):
         self.assertTrue(session._send_original_mai_text(fields))
         body = session.send_original_packet.call_args[0][1]
         offset = 1 + 6 + 8 + 2                                   # action, three shorts, the double, the attribute count
-        return struct.unpack_from("<Bh", body, offset)
+        return struct.unpack_from("<Bi", body, offset)
 
     def test_an_ordinary_total_is_sent_as_it_is(self):
         self.assertEqual(self.sent_attribute_values(1234), (7, 1234))
 
-    def test_a_total_above_sixteen_bits_is_capped_instead_of_crashing(self):
-        self.assertEqual(self.sent_attribute_values(300_000), (7, 32767))
+    def test_a_total_above_sixteen_bits_is_sent_in_full(self):
+        self.assertEqual(self.sent_attribute_values(374_669), (7, 374_669))
 
 
 if __name__ == "__main__":
