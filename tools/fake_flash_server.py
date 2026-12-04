@@ -3054,10 +3054,11 @@ MONSTER_YUANBAO_CHANCE_PER_10K = 500          # an ordinary monster's kill pays 
 MONSTER_YUANBAO_LEVEL_STEP = 15               # every 15 monster levels the payout range moves up by one step
 MONSTER_YUANBAO_STEP = 5                      # 1-15: 1..5, 16-30: 5..10, 31-45: 10..15 ...
 MONSTER_YUANBAO_MUTANT_MULTIPLIER = 5
-BOSS_BOOK_CHANCE_PER_10K = 1_000              # a world / dungeon Boss drops ONE book 10% of the time: a pet, 世界忍术, 家族忍术, 奥义禁书 or 特别忍术 book, the kind drawn evenly
+BOSS_BOOK_CHANCE_PER_10K = 1_000              # a world / dungeon Boss drops ONE book 10% of the time: a pet, 世界忍术, 家族忍术, 奥义禁书, 特别忍术 or 轮回眼 book, the kind drawn evenly
 PET_BOOK_MALL_PRICE = 3_000                   # yuanbao, in the 召唤 tab of the mall
 BOSS_ELEMENTAL_BOOK_CHANCE_PER_10K = 800      # and one of the 26 元素忍术 books (add_elemental_jutsu_books.py) at 8%
 ELEMENTAL_SKILL_IDS = range(9_503, 9_529)
+REINCARNATION_SKILL_IDS = range(2_020, 2_025)
 WORLD_SKILL_IDS = (*range(2_000, 2_015), *range(3_000, 3_008))
 FAMILY_SKILL_IDS = range(3_100, 3_300)        # skill ids whose hundreds are 31 and 32, as in SkillDefinition.upgrade_requirements
 
@@ -3095,15 +3096,25 @@ def pet_book_pool() -> tuple[int, ...]:
     return tuple(item_id for item_id in GAME_DATA_CATALOG.shop_item_ids_by_section().get("JiNengShu", ()) if is_pet_skill_book(item_id))
 
 
-@functools.lru_cache(maxsize=1)
-def special_book_pool() -> tuple[int, ...]:
-    """The skill books of the five 特别技能 (SPECIAL_SKILL_IDS)."""
+def _books_teaching(skill_ids) -> tuple[int, ...]:
     books = []
-    for skill_id in SPECIAL_SKILL_IDS:
+    for skill_id in skill_ids:
         skill = GAME_DATA_CATALOG.get_skill_definition(skill_id)
         if skill is not None and skill.book_item_id > 0:
             books.append(skill.book_item_id)
     return tuple(books)
+
+
+@functools.lru_cache(maxsize=1)
+def special_book_pool() -> tuple[int, ...]:
+    """The skill books of the five 特别技能 (SPECIAL_SKILL_IDS)."""
+    return _books_teaching(SPECIAL_SKILL_IDS)
+
+
+@functools.lru_cache(maxsize=1)
+def reincarnation_book_pool() -> tuple[int, ...]:
+    """The skill books of the five 轮回眼 secret arts (轮回·灵魂吞噬 to 轮回·万象天引)."""
+    return _books_teaching(REINCARNATION_SKILL_IDS)
 
 
 _SECTIONS: dict[bytes, Any] = {}      # GameData byte node -> its parsed form; GameData.dat never changes while the server runs, the parsed objects are only read
@@ -49811,8 +49822,11 @@ class FakeFlashSession:
         self.send_text(f"{op(ServerOpcode.CHAT_MESSAGE)}:1:512:+{amount}元宝:系统:0:0:-::0:0:0")
 
     def _boss_skill_book_rows(self) -> tuple[dict[str, Any], ...]:
-        """One shared roll for ONE book of a drawn kind (pet, 世界忍术, 家族忍术, 奥义禁书, 特别忍术), and a separate roll for an 元素忍术 book."""
-        kinds = [books for books in (pet_book_pool(), *boss_book_pools(), special_book_pool()) if books]
+        """One shared roll for ONE book of a drawn kind (pet, 世界忍术, 家族忍术, 奥义禁书, 特别忍术, 轮回眼), and a separate roll for an 元素忍术 book."""
+        world, family, forbidden = boss_book_pools()
+        listed_apart = set(special_book_pool()) | set(reincarnation_book_pool())
+        forbidden = tuple(book for book in forbidden if book not in listed_apart)
+        kinds = [books for books in (pet_book_pool(), world, family, forbidden, special_book_pool(), reincarnation_book_pool()) if books]
         rolls = [(self.random.choice(self.random.choice(kinds)), BOSS_BOOK_CHANCE_PER_10K)] if kinds else []
         elemental = elemental_book_pool()
         if elemental:

@@ -61,12 +61,17 @@ class MonsterYuanbaoAndBossBookTests(unittest.TestCase):
         rows = self.session._boss_skill_book_rows()
         self.assertEqual([row['prob10000'] for row in rows], [1_000, 800])
 
-    def test_the_shared_book_is_drawn_from_the_five_kinds_pet_to_special(self):
+    def test_the_shared_book_is_drawn_from_six_kinds_pet_to_reincarnation(self):
         self.session.random.choice = Mock(side_effect=lambda options: options[0])
         first = self.session._boss_skill_book_rows()[0]['itemId']
         self.session.random.choice = Mock(side_effect=lambda options: options[-1])
         last = self.session._boss_skill_book_rows()[0]['itemId']
-        self.assertEqual((first in game.pet_book_pool(), last in game.special_book_pool()), (True, True))
+        self.assertEqual((first in game.pet_book_pool(), last in game.reincarnation_book_pool()), (True, True))
+
+    def test_reincarnation_and_special_books_are_not_also_in_the_forbidden_kind(self):
+        self.session.random.choice = Mock(side_effect=lambda options: options[3] if options and isinstance(options[0], tuple) else options[-1])
+        forbidden_pick = self.session._boss_skill_book_rows()[0]['itemId']
+        self.assertEqual({forbidden_pick} & (set(game.special_book_pool()) | set(game.reincarnation_book_pool())), set())
 
     def test_pet_books_cost_3000_in_the_summoning_tab_of_the_mall(self):
         book = game.pet_book_pool()[0]
