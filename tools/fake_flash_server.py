@@ -29309,6 +29309,8 @@ class FakeFlashSession:
             return progression.total_monster_kills
         if condition == "LIAN_ZHAN":
             return progression.lianzhan_best
+        if condition == "BANG_PEI":
+            return int(progression.family_joined)
         if condition == "BEN_ZHOU_DENG_LU":
             return self._weekly_login_longest_streak()
         if condition == "DENG_JI":
@@ -29362,9 +29364,22 @@ class FakeFlashSession:
                 item.slot in body_slots and item.strength_level >= FULL_STAR_LEVEL
                 for item in self.store.state.inventory.values()
             )
+        if condition == "QUAN_SHENG_DENG_JIE":
+            return self._full_body_same_stage_count()
         if condition == "BAO_SHI_XIANG_QIAN":
             return max((len(item.inlays) for item in self.store.state.inventory.values()), default=0)
         return None
+
+    def _full_body_same_stage_count(self) -> int:
+        """12 when all twelve body slots are worn and share one equipment stage, else 0 (the node asks for 全身 12 件)."""
+        stages = set()
+        for position in BODY_EQUIPMENT_POSITIONS:
+            item = self.store.state.inventory.get(op(position))
+            definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id) if item is not None else None
+            if definition is None:
+                return 0
+            stages.add(definition.stage)
+        return len(BODY_EQUIPMENT_POSITIONS) if len(stages) == 1 else 0
 
     def _owned_gear_of_kind(self, condition: str) -> list[InventoryItem]:
         """Weapons (WU_QI_*) or 忍服 (YI_FU_*) the character holds: worn, in the bag or in the warehouse."""

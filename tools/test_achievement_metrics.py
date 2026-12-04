@@ -17,6 +17,7 @@ INSECT_ID = 1_310_001
 SIXTH_STAGE_WEAPON, SIXTH_STAGE_CLOTHES = 1_010_061, 1_030_061
 WEAPON_5_STAR, WEAPON_10_STAR, CLOTHES_5_STAR, WEAPON_STAGE_6, CLOTHES_STAGE_6, WU_GONG_100 = 1, 2, 3, 9, 10, 11
 LOGIN_2_DAYS, LOGIN_4_DAYS, STREAK_100, STREAK_200, STREAK_300 = 5, 6, 15, 16, 17
+SAME_STAGE_SET, JOIN_FAMILY = 11, 5
 
 
 class AchievementMetricTests(unittest.TestCase):
@@ -111,6 +112,18 @@ class AchievementMetricTests(unittest.TestCase):
     def test_streak_nodes_follow_the_best_single_kill_streak(self):
         self.state.progression.lianzhan_best = 250
         self.assertEqual(self.earned(5, [STREAK_100, STREAK_200, STREAK_300]), [STREAK_100, STREAK_200])
+
+    def test_same_stage_set_needs_all_twelve_slots_worn_at_one_stage(self):
+        for slot in range(-1, -13, -1):
+            self.state.inventory[slot] = game.InventoryItem(SIXTH_STAGE_WEAPON, slot)
+        self.assertEqual(self.earned(EQUIPMENT_TABLE, [SAME_STAGE_SET]), [SAME_STAGE_SET])
+        self.state.inventory[-5] = game.InventoryItem(1_010_071, -5)
+        self.assertEqual(self.earned(EQUIPMENT_TABLE, [SAME_STAGE_SET]), [])
+
+    def test_family_node_is_earned_while_in_a_family(self):
+        self.assertEqual(self.earned(2, [JOIN_FAMILY]), [])
+        self.state.progression.family_joined = True
+        self.assertEqual(self.earned(2, [JOIN_FAMILY]), [JOIN_FAMILY])
 
     def test_a_seal_counts_only_when_its_training_is_finished(self):
         progression = self.state.progression
