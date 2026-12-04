@@ -16,6 +16,7 @@ SEAL_NODES = {1: 26, 5: 27, 9: 28, 12: 29}                                  # se
 INSECT_ID = 1_310_001
 SIXTH_STAGE_WEAPON, SIXTH_STAGE_CLOTHES = 1_010_061, 1_030_061
 WEAPON_5_STAR, WEAPON_10_STAR, CLOTHES_5_STAR, WEAPON_STAGE_6, CLOTHES_STAGE_6, WU_GONG_100 = 1, 2, 3, 9, 10, 11
+LOGIN_2_DAYS, LOGIN_4_DAYS, STREAK_100, STREAK_200, STREAK_300 = 5, 6, 15, 16, 17
 
 
 class AchievementMetricTests(unittest.TestCase):
@@ -98,6 +99,18 @@ class AchievementMetricTests(unittest.TestCase):
         self.assertEqual(self.earned(SEAL_TABLE, [WU_GONG_100]), [])
         self.state.skills[1].level = 101
         self.assertEqual(self.earned(SEAL_TABLE, [WU_GONG_100]), [WU_GONG_100])
+
+    def test_consecutive_login_node_needs_a_run_of_days_not_just_a_count_of_days(self):
+        progression = self.state.progression
+        progression.weekly_login_week_key = self.session._weekly_login_key()
+        progression.weekly_login_dates = ['2026-12-01', '2026-12-03', '2026-12-05']
+        self.assertEqual(self.earned(1, [LOGIN_2_DAYS, LOGIN_4_DAYS]), [])
+        progression.weekly_login_dates = ['2026-12-01', '2026-12-02', '2026-12-04']
+        self.assertEqual(self.earned(1, [LOGIN_2_DAYS, LOGIN_4_DAYS]), [LOGIN_2_DAYS])
+
+    def test_streak_nodes_follow_the_best_single_kill_streak(self):
+        self.state.progression.lianzhan_best = 250
+        self.assertEqual(self.earned(5, [STREAK_100, STREAK_200, STREAK_300]), [STREAK_100, STREAK_200])
 
     def test_a_seal_counts_only_when_its_training_is_finished(self):
         progression = self.state.progression

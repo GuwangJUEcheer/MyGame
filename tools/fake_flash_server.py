@@ -28567,6 +28567,20 @@ class FakeFlashSession:
         iso_year, iso_week, _ = date.today().isocalendar()
         return f"{iso_year:04d}-W{iso_week:02d}"
 
+    def _weekly_login_longest_streak(self) -> int:
+        """Longest run of consecutive calendar days logged in during the current ISO week."""
+        progression = self.store.state.progression
+        if progression.weekly_login_week_key != self._weekly_login_key():
+            return 0
+        days = sorted(date.fromisoformat(value).toordinal() for value in set(progression.weekly_login_dates))
+        longest = run = 0
+        previous = None
+        for day in days:
+            run = run + 1 if previous is not None and day == previous + 1 else 1
+            longest = max(longest, run)
+            previous = day
+        return longest
+
     def _refresh_weekly_login(self) -> int:
         """Register today's login and reset only when the ISO week changes."""
         progression = self.store.state.progression
@@ -29293,6 +29307,10 @@ class FakeFlashSession:
             return max(0, progression.activity_online_seconds // 60)
         if condition == "SHA_GUAI":
             return progression.total_monster_kills
+        if condition == "LIAN_ZHAN":
+            return progression.lianzhan_best
+        if condition == "BEN_ZHOU_DENG_LU":
+            return self._weekly_login_longest_streak()
         if condition == "DENG_JI":
             return self.character.level
         if condition == "JING_BI":
