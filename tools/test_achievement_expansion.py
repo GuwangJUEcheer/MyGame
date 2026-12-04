@@ -21,7 +21,7 @@ class AchievementExpansionTests(unittest.TestCase):
     def setUpClass(cls):
         raw = (LIVE / 'dat/GameData.dat').read_bytes()
         manifest = json.loads((LIVE / 'nya211-gamedata-authority.json').read_text(encoding='utf-8'))
-        data, _ = expansion.patch(raw, manifest)
+        data = raw if expansion.MARKER in manifest['projectOverlays'] else expansion.patch(raw, manifest)[0]
         cls.directory = tempfile.TemporaryDirectory(prefix='achievement-200-')
         path = Path(cls.directory.name) / 'GameData.dat'
         path.write_bytes(data)
