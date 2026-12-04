@@ -5,9 +5,9 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 8.861,
-  "calls": 218,
-  "images": 209,
+  "total_usd": 9.057,
+  "calls": 225,
+  "images": 216,
   "failures": 9,
   "cache_hits": 24,
   "entries": [
@@ -2626,6 +2626,90 @@
       "error": "",
       "seconds": 27.2,
       "path": "cache\\snow_decor_1-b2760dab41e58cb7.png"
+    },
+    {
+      "name": "mv1_decor_0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 22.5,
+      "path": "cache\\mv1_decor_0-49aa940421f4ae0a.png"
+    },
+    {
+      "name": "mv2_decor_0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 24.3,
+      "path": "cache\\mv2_decor_0-8356af978746a2a6.png"
+    },
+    {
+      "name": "mv3_decor_0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 28.6,
+      "path": "cache\\mv3_decor_0-30354d5dccc9e65b.png"
+    },
+    {
+      "name": "mv4_decor_0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 22.5,
+      "path": "cache\\mv4_decor_0-9074685e7454f019.png"
+    },
+    {
+      "name": "mv5_decor_0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 22.5,
+      "path": "cache\\mv5_decor_0-d9b53f01caef592a.png"
+    },
+    {
+      "name": "mv6_decor_0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 23.7,
+      "path": "cache\\mv6_decor_0-9773917a12e979c1.png"
+    },
+    {
+      "name": "mv7_decor_0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2048x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 24.6,
+      "path": "cache\\mv7_decor_0-b723ec2585de3b23.png"
     }
   ]
 }

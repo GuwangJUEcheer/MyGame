@@ -5,7 +5,7 @@ The style reference is a sheet of the game's own pieces (the muye trees and bush
 prop is cut from its cell and scaled to the height class its kind has in the game's own scenery. The cut pictures go to movie_expansion/theme_decor/<theme>/<group>_<n>.png (tracked: they are
 the source of the Obj swf that install_theme_decor.py writes).
 
-python generate_theme_decor.py snow [--dry-run]     paints and cuts the snow country's scenery
+python generate_theme_decor.py snow|mv1..mv7 [--dry-run]     paints and cuts the scenery of the snow country or of one movie dungeon
 """
 from __future__ import annotations
 
@@ -65,6 +65,44 @@ SNOW_PROPS = (
     Prop('snow_rock_b', 'ice', 60, "two small grey stones half buried in snow"),
     Prop('frozen_stump', 'ice', 75, "a tree stump with a snow cap and a few small icicles hanging from its edge"),
 )
+
+
+def movie_props(*cells: tuple[str, int, str]) -> tuple[Prop, ...]:
+    """The eight small pieces that dress one movie dungeon: (name, height, what it is); all of group 'prop'."""
+    return tuple(Prop(name, 'prop', height, prompt) for name, height, prompt in cells)
+
+
+MOVIE_PROPS = {
+    'mv1': movie_props(('crystal_small', 70, "a small cluster of glowing blue crystals growing from a chunk of sandstone"), ('pillar_stub', 110, "a broken carved sandstone pillar stump with glowing blue veins"),
+                       ('grass_rubble', 55, "a dry grass tuft growing between small sandstone rubble stones"), ('crystal_pair', 90, "two tall pointed glowing blue crystal shards leaning together"),
+                       ('block_pile', 65, "a small pile of carved sandstone blocks with faint blue glyphs"), ('mine_cart', 80, "a small old wooden mine cart filled with glowing blue ore"),
+                       ('crystal_lantern', 100, "a short stone lantern holding a glowing blue crystal"), ('clay_urn', 75, "an ancient cracked clay urn with a carved pattern")),
+    'mv2': movie_props(('cairn', 70, "a small stack of dark weathered stones, a cairn"), ('bone_pile', 50, "a small pile of weathered pale bones, cartoon style and not gory"),
+                       ('dead_branch', 100, "a twisted dead black branch standing upright"), ('seal_slab', 60, "a cracked dark stone slab with a glowing violet seal glyph"),
+                       ('statue_head', 90, "a broken grey stone statue soldier head resting on a stone base"), ('tendril_roots', 85, "a few thin black tendril roots sprouting from the ground"),
+                       ('violet_crystal', 95, "a glowing violet crystal growing out of dark rock"), ('violet_lantern', 105, "a dark stone lantern with a violet flame")),
+    'mv3': movie_props(('rope_coil', 45, "a neat coil of thick rope"), ('rail_section', 75, "a short section of steel railing with rivets"),
+                       ('steam_vent', 90, "a steel pipe with a small valve and a puff of white steam"), ('cloud_puff', 60, "a small fluffy white cloud puff"),
+                       ('crate_stack', 85, "a small stack of riveted steel supply crates"), ('glass_tube', 100, "a broken glass tube with glowing purple liquid on a steel base"),
+                       ('cable_bundle', 50, "a bundle of thick black cables with a purple glowing connector"), ('radar_dish', 110, "a small steel radar dish on a short stand")),
+    'mv4': movie_props(('rusty_barrel', 80, "a rusted oil barrel with a red stripe"), ('grass_tuft', 50, "a dry yellow grass tuft growing through gravel"),
+                       ('rubble_pile', 55, "a pile of grey concrete rubble and gravel"), ('candle_bones', 60, "a small cluster of red candles melted on a stone"),
+                       ('small_cage', 95, "a small rusty iron animal cage"), ('pipe_valve', 90, "a bent rusty pipe with a round valve wheel"),
+                       ('wood_crates', 85, "a small stack of old wooden crates"), ('seal_stone', 100, "a standing grey stone with red sealing paper strips and a red glowing line")),
+    'mv5': movie_props(('sand_mound', 45, "a smooth low mound of golden sand"), ('broken_pots', 65, "two broken clay pottery jars lying on sand"),
+                       ('desert_shrub', 70, "a dry desert shrub with thorny branches"), ('bronze_gear', 80, "a large bronze gear half buried in sand with a faint cyan glow"),
+                       ('sandstone_pile', 60, "a small pile of sun-baked sandstone blocks with bronze trim"), ('cyan_crystal', 95, "a glowing cyan crystal shard in a sandstone base"),
+                       ('puppet_parts', 70, "a few wooden puppet arm and hand parts with bronze joints"), ('bronze_brazier', 105, "a bronze brazier with a cyan flame")),
+    'mv6': movie_props(('iron_barrel', 80, "a dented black iron barrel with bands"), ('barbed_wire', 55, "a coil of barbed wire on the ground"),
+                       ('cell_door', 110, "a broken piece of an iron-barred prison door"), ('chain_pile', 45, "a heap of heavy iron chains"),
+                       ('bone_heap', 55, "a small heap of bone-white bones, cartoon style and not gory"), ('red_crack_stone', 70, "a cracked dark stone with glowing red cracks"),
+                       ('iron_lantern', 100, "a black iron hanging-style lantern standing on a post with red light"), ('stake_fence', 85, "a short run of sharpened wooden stakes tied together")),
+    'mv7': movie_props(('mirror_shards', 80, "a cluster of sharp mirror shards standing up from the ground reflecting orange light"), ('leaf_pile', 45, "a pile of orange fallen leaves"),
+                       ('roof_tiles', 55, "a small pile of broken curved roof tiles"), ('orange_mushrooms', 65, "a few glowing orange mushrooms"),
+                       ('twisted_root', 95, "a small twisted dark root arching up from the ground"), ('stone_lantern', 105, "a stone lantern with an orange flame"),
+                       ('glow_stone', 70, "a cracked dark mirror-polished stone with orange glow in the cracks"), ('broken_sign', 90, "a broken wooden village signpost leaning over")),
+}
+THEME_PROPS = {'snow': SNOW_PROPS, **MOVIE_PROPS}
 
 
 def reference_sheet() -> Path:
@@ -147,10 +185,10 @@ def cut(sheet: Path, props: tuple[Prop, ...], folder: Path) -> list[Path]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('theme', choices=('snow',))
+    parser.add_argument('theme', choices=sorted(THEME_PROPS))
     parser.add_argument('--dry-run', action='store_true', help='print the prompt and the price, call nothing')
     arguments = parser.parse_args()
-    props = SNOW_PROPS
+    props = THEME_PROPS[arguments.theme]
     if arguments.dry_run:
         for start in range(0, len(props), COLUMNS * ROWS):
             print(sheet_prompt(props[start:start + COLUMNS * ROWS]), '\nprice', seedream.estimate(*SHEET_SIZE, 1))
