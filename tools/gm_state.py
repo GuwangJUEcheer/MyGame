@@ -17,9 +17,6 @@ GM_STATE_PATH = Path(
     os.environ.get("NARUTO_GM_STATE_PATH", str(PROJECT_ROOT / "save" / "gm-state.json"))
 )
 
-MANUAL_RANK_TYPES = ("MENGMEI_PH", "REBUG_CHARA", "SHUAIGE_PH")
-
-
 class GmStateStore:
     """Keep administrative overrides durable without coupling them to a session."""
 
@@ -32,7 +29,6 @@ class GmStateStore:
     def _defaults() -> dict[str, Any]:
         return {
             "version": 1,
-            "rankings": {rank_type: [] for rank_type in MANUAL_RANK_TYPES},
             "weather": {"type": -1, "expiresAt": 0},
             "events": {},
         }
@@ -47,19 +43,6 @@ class GmStateStore:
             except (OSError, UnicodeError, json.JSONDecodeError):
                 payload = {}
         normalized = self._defaults()
-        rankings = payload.get("rankings")
-        if isinstance(rankings, dict):
-            for rank_type in MANUAL_RANK_TYPES:
-                values = rankings.get(rank_type, [])
-                if not isinstance(values, list):
-                    continue
-                normalized["rankings"][rank_type] = list(
-                    dict.fromkeys(
-                        int(value)
-                        for value in values
-                        if str(value).isdigit() and int(value) > 0
-                    )
-                )[:100]
         weather = payload.get("weather")
         if isinstance(weather, dict):
             weather_type = int(weather.get("type", -1))
@@ -95,21 +78,6 @@ class GmStateStore:
             temporary.replace(self.path)
         finally:
             temporary.unlink(missing_ok=True)
-
-    def rankings(self, rank_type: str) -> tuple[int, ...]:
-        with self.lock:
-            return tuple(self.data["rankings"].get(str(rank_type), ()))
-
-    def set_rankings(self, rank_type: str, character_ids: list[int]) -> tuple[int, ...]:
-        if rank_type not in MANUAL_RANK_TYPES:
-            raise ValueError("不支持的人工榜单")
-        normalized = list(
-            dict.fromkeys(int(value) for value in character_ids if int(value) > 0)
-        )[:100]
-        with self.lock:
-            self.data["rankings"][rank_type] = normalized
-            self._save_locked()
-        return tuple(normalized)
 
     def weather_override(self, now: int | None = None) -> int | None:
         current = int(time.time()) if now is None else int(now)

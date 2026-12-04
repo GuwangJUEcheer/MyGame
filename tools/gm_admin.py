@@ -12,7 +12,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from gm_state import GM_STATE, MANUAL_RANK_TYPES
+from gm_state import GM_STATE
 from storage_backend import get_document_store, scope_key_for_path
 
 
@@ -673,11 +673,6 @@ def catalog() -> dict[str, Any]:
                 {"type": weather_type, "name": weather_names[weather_type]}
                 for weather_type in range(10)
             ],
-        ],
-        "rankings": [
-            {"key": "MENGMEI_PH", "name": "美女榜"},
-            {"key": "SHUAIGE_PH", "name": "帅哥榜"},
-            {"key": "REBUG_CHARA", "name": "玩家代表榜"},
         ],
         "carves": _safe(carve_rows, []),
         "maxGems": _safe(max_gem_rows, []),
@@ -3149,28 +3144,6 @@ def refresh_bosses(payload: dict[str, Any]) -> dict[str, Any]:
     return {"refreshed": refreshed, "templateId": template_filter}
 
 
-def set_ranking(payload: dict[str, Any]) -> dict[str, Any]:
-    rank_type = str(payload.get("rankType", ""))
-    if rank_type not in MANUAL_RANK_TYPES:
-        raise ValueError("不支持的人工榜单")
-    raw_ids = payload.get("characterIds", [])
-    if not isinstance(raw_ids, list):
-        raise ValueError("榜单角色必须是数组")
-    valid_ids = {int(row["characterId"]) for row in player_rows()}
-    character_ids = [int(value) for value in raw_ids if int(value) in valid_ids]
-    result = GM_STATE.set_rankings(rank_type, character_ids)
-    server = _server()
-    with server.DEFAULT_HUB.lock:
-        sessions = [
-            session
-            for session in server.DEFAULT_HUB.sessions_by_character.values()
-            if session.entered_game
-        ]
-    for session in sessions:
-        session._send_ranking_title_update(visible=True)
-    return {"rankType": rank_type, "characterIds": list(result)}
-
-
 def simulated_player_control(payload: dict[str, Any]) -> dict[str, Any]:
     operation = str(payload.get("operation", "status")).strip().lower()
     server = _server()
@@ -4425,7 +4398,6 @@ ACTIONS = {
     "stop-event": stop_event,
     "announcement": publish_announcement,
     "refresh-bosses": refresh_bosses,
-    "ranking": set_ranking,
     "simulated-player-add": add_simulated_player,
     "simulated-player-remove": remove_simulated_player,
     "simulated-player-control": simulated_player_control,

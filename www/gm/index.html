@@ -157,12 +157,6 @@
     .item-results { margin-top: 10px; max-height: 220px; overflow: auto; border: 1px solid var(--panel-border); border-radius: 5px; }
     .item-result { display: grid; grid-template-columns: 100px 1fr auto; gap: 10px; width: 100%; border: 0; border-bottom: 1px solid #22282b; border-radius: 0; background: #161a1c; text-align: left; }
     .item-result:hover { background: #1c2124; }
-    .rank-layout { display: grid; grid-template-columns: minmax(220px, 320px) minmax(300px, 1fr); gap: 18px; }
-    .rank-source, .rank-order { border: 1px solid var(--panel-border); border-radius: 6px; min-height: 420px; overflow: auto; background: var(--panel-bg); }
-    .rank-entry { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center; padding: 9px 10px; border-bottom: 1px solid #22282b; }
-    .rank-entry:last-child { border-bottom: 0; }
-    .rank-entry button { min-height: 30px; padding: 3px 10px; }
-    .rank-controls { display: flex; gap: 5px; }
     .actor-list { border: 1px solid var(--panel-border); overflow: auto; border-radius: 6px; background: var(--panel-bg); }
     .actor-row { display: grid; grid-template-columns: minmax(120px, 1fr) repeat(5, minmax(80px, auto)); gap: 12px; padding: 10px 12px; border-bottom: 1px solid #22282b; align-items: center; }
     .actor-row:last-child { border-bottom: 0; }
@@ -193,7 +187,6 @@
       .player-list { max-height: 260px; }
       .form-grid, .form-grid.wide, .form-grid.slot-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .selected-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .rank-layout { grid-template-columns: 1fr; }
       .checkbox-grid, .choice-grid { grid-template-columns: repeat(2, 1fr); }
     }
     @media (max-width: 560px) {
@@ -222,7 +215,6 @@
       <div class="tabs">
         <button class="active" data-tab="player">玩家</button>
         <button data-tab="world">世界</button>
-        <button data-tab="rank">榜单</button>
         <button data-tab="simulated" style="display:none">模拟玩家</button>
         <button data-tab="shortcut">快捷功能</button>
         <button data-tab="saves">存档</button>
@@ -449,19 +441,6 @@
             <label>模板 ID，0 为全部<input id="boss-template" type="number" min="0" value="0"></label>
             <button class="primary" id="boss-refresh">立即刷新已加载 Boss</button>
           </div>
-        </div>
-      </section>
-      <section class="panel" id="panel-rank">
-        <h2>人工榜单</h2>
-        <div class="section">
-          <div class="form-grid wide">
-            <label>榜单<select id="rank-type"></select></label>
-            <button class="primary" id="rank-save">保存当前顺序</button>
-          </div>
-        </div>
-        <div class="rank-layout">
-          <div><h3>可选玩家</h3><div class="rank-source" id="rank-source"></div></div>
-          <div><h3>榜单顺序</h3><div class="rank-order" id="rank-order"></div></div>
         </div>
       </section>
       <section class="panel" id="panel-simulated" style="display:none !important">
@@ -753,7 +732,6 @@
       data: null,
       selectedId: 0,
       selectedItem: null,
-      rankIds: [],
       isOperations: /^\/ops(?:\/|$)/.test(window.location.pathname),
     };
     const $ = id => document.getElementById(id);
@@ -802,7 +780,7 @@
     function renderCatalog() {
       const catalog = app.data.catalog;
       fillSelect("currency-type", catalog.currencies, "key", "name"); fillSelect("buff-type", catalog.buffs, "type", "name");
-      fillSelect("weather-type", catalog.weather, "type", "name"); fillSelect("event-key", catalog.events, "key", "name"); fillSelect("rank-type", catalog.rankings, "key", "name");
+      fillSelect("weather-type", catalog.weather, "type", "name"); fillSelect("event-key", catalog.events, "key", "name");
       $("max-spirit-item").innerHTML = (catalog.spirits || []).map(row => {
         const attributes = Object.entries(row.attributes || {}).map(([name, value]) => `${name} +${value}`).join("，");
         return `<option value="${row.itemId}">${escapeHtml(`${row.colorName} · ${row.name} · ${attributes}`)}</option>`;
@@ -903,17 +881,6 @@
       syncCurrencyLimit();
     }
     function syncCurrencyLimit() { const row = app.data && app.data.catalog.currencies.find(value => value.key === $("currency-type").value); $("currency-amount").max = String(row ? row.maxValue : 2100000000); }
-    function renderRank() {
-      const type = $("rank-type").value; const saved = app.data.state.rankings[type] || [];
-      if (!app.rankIds.length || app.rankType !== type) { app.rankType = type; app.rankIds = [...saved]; }
-      const selected = new Set(app.rankIds);
-      $("rank-source").innerHTML = app.data.players.filter(row => !selected.has(row.characterId)).map(row => `<div class="rank-entry"><span></span><span>${escapeHtml(row.name)} · ${row.characterId}</span><button data-rank-add="${row.characterId}">加入</button></div>`).join("") || '<div class="empty">所有玩家都已加入</div>';
-      $("rank-order").innerHTML = app.rankIds.map((id, index) => { const row = app.data.players.find(player => player.characterId === id); return row ? `<div class="rank-entry"><span>${index + 1}</span><span>${escapeHtml(row.name)} · ${id}</span><span class="rank-controls"><button data-rank-up="${id}" ${index === 0 ? "disabled" : ""}>↑</button><button data-rank-down="${id}" ${index === app.rankIds.length - 1 ? "disabled" : ""}>↓</button><button data-rank-remove="${id}">移除</button></span></div>` : ""; }).join("") || '<div class="empty">该榜单尚未设置</div>';
-      document.querySelectorAll("[data-rank-add]").forEach(node => node.onclick = () => { app.rankIds.push(Number(node.dataset.rankAdd)); renderRank(); });
-      document.querySelectorAll("[data-rank-remove]").forEach(node => node.onclick = () => { app.rankIds = app.rankIds.filter(id => id !== Number(node.dataset.rankRemove)); renderRank(); });
-      document.querySelectorAll("[data-rank-up]").forEach(node => node.onclick = () => moveRank(Number(node.dataset.rankUp), -1));
-      document.querySelectorAll("[data-rank-down]").forEach(node => node.onclick = () => moveRank(Number(node.dataset.rankDown), 1));
-    }
     function renderSimulatedPlayers() {
       const data = app.data.simulatedPlayers;
       const stateNames = { disabled: "默认关闭", starting: "启动中", running: "运行中", stopping: "停止中", stopped: "已停止", error: "错误" };
@@ -946,7 +913,6 @@
         });
       }
     }
-    function moveRank(id, delta) { const index = app.rankIds.indexOf(id), target = index + delta; if (index < 0 || target < 0 || target >= app.rankIds.length) return; [app.rankIds[index], app.rankIds[target]] = [app.rankIds[target], app.rankIds[index]]; renderRank(); }
     function escapeHtml(value) { return value.replace(/[&<>'"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char])); }
     async function loadStatus() {
       try {
@@ -955,7 +921,7 @@
         $("login-overlay").style.display = "none";
         setLoginError("");
         if (!app.selectedId && data.players.length) app.selectedId = data.players[0].characterId;
-        renderCatalog(); renderPlayers(); renderSelected(); renderRank(); renderSimulatedPlayers();
+        renderCatalog(); renderPlayers(); renderSelected(); renderSimulatedPlayers();
       } catch (error) {
         $("server-status").textContent = "连接失败";
         const authError = /口令|未授权|unauthorized/i.test(error.message);
@@ -1279,8 +1245,6 @@
     $("event-stop").onclick = () => action("stop-event", { eventKey: $("event-key").value }).catch(error => toast(error.message, true));
     $("announcement-submit").onclick = () => action("announcement", { noticeType: $("announcement-type").value, message: $("announcement-message").value, highlights: $("announcement-highlights").value }).then(result => toast(`公告已发送给 ${result.recipients} 名在线玩家`)).catch(error => toast(error.message, true));
     $("boss-refresh").onclick = () => action("refresh-bosses", { templateId: Number($("boss-template").value) }).catch(error => toast(error.message, true));
-    $("rank-type").onchange = () => { app.rankIds = []; renderRank(); };
-    $("rank-save").onclick = () => action("ranking", { rankType: $("rank-type").value, characterIds: app.rankIds }).catch(error => toast(error.message, true));
     $("simulated-start").onclick = () => action("simulated-players", { operation: "start" }).catch(error => toast(error.message, true));
     $("simulated-stop").onclick = () => action("simulated-players", { operation: "stop" }).catch(error => toast(error.message, true));
     $("simulated-reload").onclick = () => action("simulated-players", { operation: "reload" }).catch(error => toast(error.message, true));

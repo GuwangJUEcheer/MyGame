@@ -56,7 +56,7 @@ from editor_runtime_config import (
     conditions_match,
     deep_merge as runtime_deep_merge,
 )
-from gm_state import GM_STATE, MANUAL_RANK_TYPES
+from gm_state import GM_STATE
 
 
 XOR_KEY = "nehc6666123.."
@@ -86,7 +86,6 @@ def opened_mai_count(progression: Any) -> int:
 
 
 UNRANKED_BADGE_TYPES = frozenset({"BYAKUGAN"})  # everyone who qualifies gets the badge, not only the top ten
-HIDDEN_RANKING_TYPES = frozenset({"MENGMEI_PH", "SHUAIGE_PH"})
 SHINRA_TENSEI_SKILL_ID = 4_009
 SHINRA_TENSEI_FIXED_COOLDOWN_MS = 5_000
 # A large-area hit can create one money packet plus several item packets for
@@ -7735,8 +7734,6 @@ class GameDataCatalog:
                     continue
                 menu_id = self._as_int(config_key, -1)
                 if menu_id < 0:
-                    continue
-                if str(raw_entry.get("valueType") or "") in HIDDEN_RANKING_TYPES:
                     continue
                 definitions.append(
                     {
@@ -29589,42 +29586,6 @@ class FakeFlashSession:
             )
             return
         value_type = rank_definition["valueType"]
-        if value_type in MANUAL_RANK_TYPES:
-            summaries = {
-                self._safe_int(summary.get("id"), 0): summary
-                for _, summary in self.accounts.ranking_characters()
-            }
-            ranked = [
-                {
-                    "id": character_id,
-                    "name": str(
-                        summaries[character_id].get("name")
-                        or "无名忍者"
-                    ),
-                    "value": character_id,
-                }
-                for character_id in GM_STATE.rankings(value_type)
-                if character_id in summaries
-            ]
-            rank = next(
-                (
-                    index
-                    for index, row in enumerate(ranked, start=1)
-                    if int(row["id"]) == self.character.character_id
-                ),
-                0,
-            )
-            rows = [
-                f"1&{row['id']}&{row['name']}&0&{row['value']}"
-                for row in ranked[:100]
-            ]
-            self.send_text(
-                f"{op(ServerOpcode.PAI_HANG)}:1:{tab_id}:"
-                f"{'true' if is_jiang_hu else 'false'}:{rank}:"
-                f"{'@'.join(rows) or '-'}"
-            )
-            self._send_ranking_title_update(visible=True)
-            return
         candidates: list[dict[str, Any]] = []
         seen: set[int] = set()
         for _, summary in self.accounts.ranking_characters():
@@ -29648,10 +29609,6 @@ class FakeFlashSession:
                 state = offline_store.state
                 character = state.character
                 value = self._ranking_value_for_state(state, value_type)
-            if value_type == "MENGMEI_PH" and character.gender != 1:
-                continue
-            if value_type == "SHUAIGE_PH" and character.gender != 0:
-                continue
             pet_uid = 0
             if value_type == "PET_WORTH" and state.pets:
                 pet_uid = max(state.pets.values(), key=self._pet_rank_value).unique_id
@@ -29759,10 +29716,6 @@ class FakeFlashSession:
             "KUN_CHONG": insect_rating,
             "FLOWER": progression.flower_sent,
             "LOCAL_PK": progression.local_pk_points,
-            "FB_USETIMESHORT": progression.fb_use_time_short,
-            "MENGMEI_PH": progression.flower_sent,
-            "REBUG_CHARA": progression.flower_sent,
-            "SHUAIGE_PH": progression.flower_sent,
             "JIEYIN_SYS": max(0, progression.stages.get("\u7ed3\u5370", 1)),
             "BYAKUGAN": max(0, progression.stages.get(BYAKUGAN_STATE_KEY, 0)),
         }
@@ -29793,17 +29746,9 @@ class FakeFlashSession:
             value_type = str(definition["valueType"])
             if not definition["iconLink"]:
                 continue
-            if value_type in MANUAL_RANK_TYPES:
-                if self.character.character_id in GM_STATE.rankings(value_type):
-                    titles.append(int(definition["menuId"]))
-                continue
             candidates: list[tuple[int, int]] = []
             for character_id, state in states.items():
                 character = state.character
-                if value_type == "MENGMEI_PH" and character.gender != 1:
-                    continue
-                if value_type == "SHUAIGE_PH" and character.gender != 0:
-                    continue
                 value = self._ranking_value_for_state(state, value_type)
                 requirement_type = str(definition["requiredType"])
                 requirement_value = int(definition["requiredValue"])
@@ -29815,10 +29760,7 @@ class FakeFlashSession:
                 if value <= 0 or requirement_actual < requirement_value:
                     continue
                 candidates.append((character_id, value))
-            if value_type == "FB_USETIMESHORT":
-                candidates.sort(key=lambda row: (row[1], row[0]))
-            else:
-                candidates.sort(key=lambda row: (-row[1], row[0]))
+            candidates.sort(key=lambda row: (-row[1], row[0]))
             badge_holders = candidates if value_type in UNRANKED_BADGE_TYPES else candidates[:10]
             if any(
                 character_id == self.character.character_id
@@ -29883,11 +29825,6 @@ class FakeFlashSession:
             "KUN_CHONG": insect_rating,
             "FLOWER": progression.flower_sent,
             "LOCAL_PK": progression.local_pk_points,
-            "FB_USETIMESHORT": progression.fb_use_time_short,
-            # These three lists are identity views, not numeric competitions.
-            "MENGMEI_PH": max(0, self.character.character_id),
-            "REBUG_CHARA": max(0, self.character.character_id),
-            "SHUAIGE_PH": max(0, self.character.character_id),
             "JIEYIN_SYS": max(0, progression.stages.get("结印", 1)),
             "BYAKUGAN": max(0, progression.stages.get(BYAKUGAN_STATE_KEY, 0)),
         }
