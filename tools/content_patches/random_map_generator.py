@@ -27,6 +27,7 @@ MIN_SAME_TIER_GAP = 40
 LADDER_EDGE_MARGIN = 50                         # a ladder keeps this far from both ends of the platforms it joins
 LADDER_SPACING = 80
 LADDER_PORTAL_CLEAR = 40
+SPOT_DECOR_CLEAR = 15                           # no monster stands this close to a piece of decoration
 LADDER_SPOT_CLEAR = 60                          # no monster stands this close to a ladder's foot or top
 ROPE_WIDTH_CLEAR = 15
 PORTAL_X = 90
@@ -90,6 +91,35 @@ class RandomMapSpec:
     seed: int
     parts: int | None = None    # 3 or 4; None lets the seed choose
     layers: int | None = None   # 3 or 4, ground included; None lets the seed choose
+    theme: str | None = None    # a key of map_themes.THEMES; None puts no decoration on the map
+
+
+@dataclass(frozen=True)
+class DecorAsset:
+    """One picture of the game's object sets (Obj.<set>.<l0>.<l1>.<l2>); its record's origin is its top-left corner."""
+    theme: str
+    set_name: str
+    l0: str
+    l1: str
+    l2: str
+    width: int
+    height: int
+
+    @property
+    def name(self) -> str:
+        return f'{self.set_name}:{self.l0}:{self.l1}:{self.l2}'
+
+
+@dataclass(frozen=True)
+class Placement:
+    asset: DecorAsset
+    platform: int               # the platform it stands on
+    left: int                   # the map x of its left edge
+    top: int                    # the map y of its top edge (the record's x, y)
+
+    @property
+    def box(self) -> tuple[int, int, int, int]:
+        return self.left, self.top, self.left + self.asset.width, self.top + self.asset.height
 
 
 @dataclass(frozen=True)
@@ -118,6 +148,8 @@ class GeneratedMap:
     parts: list[PlacedPart] = field(default_factory=list)
     links: list[Link] = field(default_factory=list)
     tiers: dict[int, int] = field(default_factory=dict)         # platform index -> tier (the ground is 0)
+    decor: list[Placement] = field(default_factory=list)
+    missing_decor: list[str] = field(default_factory=list)      # what the theme lacks, reported instead of filled from another theme
 
     @property
     def spawn(self) -> tuple[int, int]:
@@ -189,12 +221,17 @@ def draw_map(rng: random.Random, spec: RandomMapSpec) -> GeneratedMap:
     return result
 
 
-def place_spots(layout: Layout) -> None:
+def place_spots(layout: Layout, decor: list[Placement] = ()) -> None:
+    """Monster spots along every platform, except at a ladder and under a piece of decoration."""
     portals = (PORTAL_X, layout.width - PORTAL_X)
     spots = spots_along(layout.ground, SPOT_STEP_GROUND, portals)
     for platform in layout.platforms[1:]:
         spots.extend(spots_along(platform, SPOT_STEP_LEDGE))
-    layout.spots = [spot for spot in spots if not near_a_ladder(layout, spot)]
+    layout.spots = [spot for spot in spots if not near_a_ladder(layout, spot) and not under_decor(spot, decor)]
+
+
+def under_decor(spot: Spot, decor: list[Placement]) -> bool:
+    return any(piece.platform == spot.platform and piece.left - SPOT_DECOR_CLEAR <= spot.x <= piece.box[2] + SPOT_DECOR_CLEAR for piece in decor)
 
 
 def near_a_ladder(layout: Layout, spot: Spot) -> bool:
@@ -320,6 +357,12 @@ def describe(result: GeneratedMap) -> str:
     for part in result.parts:
         tiers = sorted(part.template.tiers)
         lines.append(f'  part {part.number} {part.template.key} ({part.template.label}) covers tiers {tiers}, {"mirrored" if part.mirrored else "as drawn"}, shift {part.shift:+d}')
+    if result.spec.theme:
+        counts = {}
+        for piece in result.decor:
+            counts[piece.asset.name] = counts.get(piece.asset.name, 0) + 1
+        lines.append(f'  theme {result.spec.theme}: {len(result.decor)} decorations {dict(sorted(counts.items()))}')
+        lines.extend(f'  MISSING {name}' for name in result.missing_decor)
     for link in result.links:
         lines.append(f'  ladder {link.ladder}: {result.platform_name(link.lower)} -> {result.platform_name(link.upper)} at x={result.layout.ladders[link.ladder].x}')
     return '\n'.join(lines)
@@ -342,6 +385,13 @@ def label_font() -> ImageFont.ImageFont:
         return ImageFont.load_default()
 
 
+def small_font() -> ImageFont.ImageFont:
+    try:
+        return ImageFont.truetype('C:/Windows/Fonts/msyh.ttc', 10)
+    except OSError:
+        return ImageFont.load_default()
+
+
 def draw_debug(result: GeneratedMap, target: Path) -> None:
     layout = result.layout
     top, bottom = GROUND_Y - VIEW_ABOVE, GROUND_Y + VIEW_BELOW
@@ -360,6 +410,10 @@ def draw_debug(result: GeneratedMap, target: Path) -> None:
         ladder = layout.ladders[link.ladder]
         pen.line((*place(ladder.x, ladder.top), *place(ladder.x, ladder.bottom)), fill=(150, 90, 30), width=3)
         pen.text((place(ladder.x, ladder.top)[0] + 4, place(ladder.x, (ladder.top + ladder.bottom) // 2)[1]), f'L{link.ladder}', fill=(110, 60, 10), font=font)
+    for piece in result.decor:
+        box_left, box_top, box_right, box_bottom = piece.box
+        pen.rectangle((*place(box_left, box_top), *place(box_right, box_bottom)), outline=(30, 130, 60))
+        pen.text((place(box_left, box_top)[0] + 1, place(box_left, box_top)[1]), f'{piece.asset.l0}:{piece.asset.l2}', fill=(20, 100, 40), font=small_font())
     for spot in layout.spots:
         x, y = place(spot.x, spot.y)
         pen.ellipse((x - 3, y - 7, x + 3, y - 1), fill=(200, 40, 40))
@@ -369,7 +423,7 @@ def draw_debug(result: GeneratedMap, target: Path) -> None:
     ground_y = place(0, GROUND_Y)[1]
     pen.polygon([(spawn_x, ground_y - 22), (spawn_x - 7, ground_y - 4), (spawn_x + 7, ground_y - 4)], fill=(0, 160, 60))
     pen.polygon([(east_x, ground_y - 22), (east_x - 7, ground_y - 4), (east_x + 7, ground_y - 4)], fill=(0, 100, 200))
-    pen.text((12, 4), f'seed {result.spec.seed}  layers {result.layers}  parts {len(result.parts)}   green = spawn, blue = exit, red = monsters, purple = Boss', fill=(0, 0, 0), font=font)
+    pen.text((12, 4), f'seed {result.spec.seed}  layers {result.layers}  parts {len(result.parts)}  theme {result.spec.theme or "-"}   green = spawn, blue = exit, red = monsters, purple = Boss', fill=(0, 0, 0), font=font)
     image.save(target)
 
 

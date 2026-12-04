@@ -1,0 +1,64 @@
+"""Which decoration a random map may use: a theme names the pools of the game's own object pictures that belong to its climate and ground, and nothing else.
+
+A pool is one group of Obj.<set>.<l0>.<l1> (the plants, rocks and dunes of the 'nature' group: houses and signs are not scenery). Pieces that do not suit the climate are listed in
+`exclude` (carrots and giant mushrooms are not in a temperate forest, a lotus leaf is not on dry land). A theme whose pools are missing or empty is reported (`load_assets`), never filled
+from another theme.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import build_iwagakure_art as art
+from patch_tsuchikage_model import fields, unpack
+from random_map_generator import DecorAsset
+
+
+@dataclass(frozen=True)
+class Pool:
+    set_name: str
+    l0: str
+    l1: str = 'nature'
+    exclude: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class Theme:
+    key: str
+    label: str
+    climate: str
+    pools: tuple[Pool, ...]
+    needs: tuple[str, ...] = ()         # kinds of picture the theme should have and does not yet (reported with the missing pools)
+
+
+THEMES = {
+    'fire': Theme('fire', '火之国', 'temperate forest and meadow: broad-leaf trees, bushes, grass and wild flowers',
+                  (Pool('acc', 'muye'), Pool('acc', 'grassySoil', exclude=frozenset({'3', '5', '6', '9', '11'})), Pool('acc', 'midForest', exclude=frozenset({'8'})))),
+    'sand': Theme('sand', '砂之国', 'dry desert: cactus, dead trees, dry grass, dunes and rocks', (Pool('acc', 'shazhiguo'),)),
+    'snow': Theme('snow', '雪之国', 'snow country: snow-laden conifers, frosted shrubs, dead grass in snow drifts, icicles', ()),
+}
+
+
+def load_assets(root, theme: Theme) -> tuple[list[DecorAsset], list[str]]:
+    """(the pictures of this theme with their sizes, what is missing). `root` is the parsed GameData."""
+    assets, missing = [], []
+    objects = fields(root['Obj'])
+    for pool in theme.pools:
+        pieces = _pool_pieces(objects, pool)
+        if not pieces:
+            missing.append(f'pool {pool.set_name}.{pool.l0}.{pool.l1} has no pictures')
+        for l2, frames in pieces.items():
+            if l2 in pool.exclude:
+                continue
+            value = fields(fields(fields(frames)['0'])['value'])
+            width, height = art.live_art(value['swfName'])[value['className']].size
+            assets.append(DecorAsset(theme.key, pool.set_name, pool.l0, pool.l1, l2, width, height))
+    if not theme.pools:
+        missing.append(f'theme {theme.key} has no pools: {theme.climate}')
+    return assets, missing
+
+
+def _pool_pieces(objects, pool: Pool) -> dict:
+    if pool.set_name not in objects:
+        return {}
+    groups = fields(unpack(objects[pool.set_name]))
+    return fields(fields(groups[pool.l0])[pool.l1]) if pool.l0 in groups and pool.l1 in fields(groups[pool.l0]) else {}
