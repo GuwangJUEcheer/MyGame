@@ -26324,45 +26324,70 @@ class FakeFlashSession:
         )
         return int(reset.timestamp())
 
-    def _tower_monster_candidates(self, *, boss: bool) -> list[tuple[int, MonsterDefinition]]:
-        cache_name = "_tower_boss_candidates" if boss else "_tower_common_candidates"
-        cached = getattr(GAME_DATA_CATALOG, cache_name, None)
+    TOWER_JUNK_NAMES = ("忍犬", "经验鼠", "守财鼠", "财富鼠", "精华鼠", "宝箱", "木桩", "训练")
+    TOWER_BOSS_PREFIXES = ("【BOSS】", "【五影】")
+    TOWER_MAX_TARGET_LEVEL = 145
+    TOWER_FLOOR_LEFT, TOWER_FLOOR_RIGHT = 300, 1900
+
+    def _tower_monster_pool(self) -> dict[str, list[tuple[int, MonsterDefinition]]]:
+        """Monsters that really spawn on the game's maps (common / 【精英】 / 【BOSS】), sorted by level; pet, bait and training dummies left out."""
+        cached = getattr(GAME_DATA_CATALOG, "_tower_pool", None)
         if cached is not None:
             return cached
-        rows: list[tuple[int, MonsterDefinition]] = []
-        for raw_id in GAME_DATA_CATALOG.raw_mobs:
-            try:
-                template_id = int(raw_id)
-            except (TypeError, ValueError):
-                continue
+        spawned = {
+            spawn.template_id
+            for map_id in GAME_DATA_CATALOG.map_ids
+            for spawn in GAME_DATA_CATALOG.get_map(map_id).monsters
+        }
+        pool: dict[str, list[tuple[int, MonsterDefinition]]] = {"common": [], "elite": [], "boss": []}
+        for template_id in sorted(spawned):
             definition = GAME_DATA_CATALOG.get_monster_definition(template_id)
-            excluded = ("守财鼠", "财富鼠", "精华鼠", "宝箱", "木桩", "训练")
-            if (
-                definition.boss == boss
-                and definition.max_hp > 1
-                and not any(label in definition.name for label in excluded)
-            ):
-                rows.append((template_id, definition))
-        rows.sort(key=lambda row: (row[1].level, row[0]))
-        setattr(GAME_DATA_CATALOG, cache_name, rows)
-        return rows
+            if definition.max_hp <= 1 or "层】" in definition.name or any(label in definition.name for label in self.TOWER_JUNK_NAMES):
+                continue
+            if not definition.boss:
+                pool["common"].append((template_id, definition))
+            elif definition.name.startswith("【精英】"):
+                pool["elite"].append((template_id, definition))
+            elif definition.name.startswith(self.TOWER_BOSS_PREFIXES):
+                pool["boss"].append((template_id, definition))
+        for rows in pool.values():
+            rows.sort(key=lambda row: (row[1].level, row[0]))
+        GAME_DATA_CATALOG._tower_pool = pool
+        return pool
 
     def _tower_level_plan(self, level: int) -> list[tuple[int, str, int, bool]]:
-        target_level = min(150, max(10, level * 2 + 8))
-        common = self._tower_monster_candidates(boss=False)
-        bosses = self._tower_monster_candidates(boss=True)
-        common_id, common_definition = min(
-            common,
-            key=lambda row: (abs(row[1].level - target_level), row[0]),
-        )
-        plan = [(common_id, common_definition.name, min(6, 3 + level // 15), False)]
-        if level % 5 == 0 and bosses:
-            boss_id, boss_definition = min(
-                bosses,
-                key=lambda row: (abs(row[1].level - target_level), row[0]),
-            )
-            plan.append((boss_id, boss_definition.name, 1, True))
+        """One floor: up to three kinds of common monsters from the same level band, a 【精英】 every 5th floor, a 【BOSS】 every 10th."""
+        pool = self._tower_monster_pool()
+        target = min(self.TOWER_MAX_TARGET_LEVEL, 8 + round(level * 2.2))
+        rng = random.Random(level)
+        band = 6
+        while True:
+            near = [row for row in pool["common"] if abs(row[1].level - target) <= band]
+            if len({definition.name for _, definition in near}) >= 3 or band >= 40:
+                break
+            band += 4
+        by_name: dict[str, tuple[int, MonsterDefinition]] = {}
+        for row in near:
+            best = by_name.get(row[1].name)
+            if best is None or abs(row[1].level - target) < abs(best[1].level - target):
+                by_name[row[1].name] = row
+        species = [by_name[name] for name in rng.sample(sorted(by_name), min(3, len(by_name)))]
+        total = min(18, 6 + level // 5)
+        shares = [total - 2 * (total // 3), total // 3, total // 3][: len(species)]
+        plan = [(template_id, definition.name, count, False) for (template_id, definition), count in zip(species, shares)]
+        reference_hp = sorted(definition.max_hp for _, definition in near)[len(near) // 2]
+        if level % 10 == 0:
+            plan.append(self._tower_pick(pool["boss"], target, 5 * reference_hp, 40 * reference_hp, 1, True))
+        elif level % 5 == 0:
+            plan.append(self._tower_pick(pool["elite"], target, 0, 80 * reference_hp, 2, False))
         return plan
+
+    @staticmethod
+    def _tower_pick(rows: list[tuple[int, MonsterDefinition]], target: int, min_hp: int, max_hp: int, count: int, is_boss: bool) -> tuple[int, str, int, bool]:
+        """The monster nearest in level to the floor whose HP fits the floor, falling back to the nearest one at all."""
+        fitting = [row for row in rows if min_hp <= row[1].max_hp <= max_hp] or rows
+        template_id, definition = min(fitting, key=lambda row: (abs(row[1].level - target), row[1].max_hp))
+        return template_id, definition.name, count, is_boss
 
     @staticmethod
     def _tower_level_rewards(level: int) -> tuple[int, int, int, list[tuple[int, int, int, int, int]]]:
@@ -26462,21 +26487,21 @@ class FakeFlashSession:
                 body.extend(struct.pack("<ii", item.slot, item.item_id))
         self.send_original_packet(ServerOpcode.TOWER_ACTION, bytes(body))
 
+    def _tower_lineup(self, level: int) -> list[tuple[int, int]]:
+        """(template id, x) along the corridor: the common monsters mixed, the 【精英】/【BOSS】 of a 5th floor at the far end."""
+        plan = self._tower_level_plan(level)
+        special = plan[-1:] if level % 5 == 0 else []
+        crowd = [mob_id for mob_id, _, count, _ in plan[: len(plan) - len(special)] for _ in range(count)]
+        random.Random(level).shuffle(crowd)
+        lineup = crowd + [mob_id for mob_id, _, count, _ in special for _ in range(count)]
+        step = (self.TOWER_FLOOR_RIGHT - self.TOWER_FLOOR_LEFT) / max(1, len(lineup) - 1)
+        return [(mob_id, int(self.TOWER_FLOOR_LEFT + step * index)) for index, mob_id in enumerate(lineup)]
+
     def _spawn_tower_level_monsters(self, level: int) -> None:
-        """Rebuild one private tower floor from its deterministic level plan."""
+        """Rebuild one private tower floor from its deterministic lineup."""
         self._clear_copy_monsters()
-        object_id = 8_300
-        for mob_id, _, count, _ in self._tower_level_plan(level):
-            for _ in range(count):
-                self._spawn_copy_monster(
-                    object_id,
-                    mob_id,
-                    520 + (object_id - 8_300) * 170,
-                    980,
-                    6,
-                    immobile=False,
-                )
-                object_id += 1
+        for index, (mob_id, x) in enumerate(self._tower_lineup(level)):
+            self._spawn_copy_monster(8_300 + index, mob_id, x, 980, 6, immobile=False)
 
     def _send_tower_hud_state(self) -> None:
         """Recreate the in-map continue/exit HUD from persisted tower state."""
