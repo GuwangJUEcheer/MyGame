@@ -60,6 +60,8 @@ def restore(current_raw: bytes, original_raw: bytes, manifest: dict):
     mai_node, old_lists = fields(current)["Mai"], lists_of(original)
     changed = 0
     for list_id, packed in lists_of(current).items():
+        if list_id not in old_lists:           # a list added later (add_true_eight_gates.py) has no original
+            continue
         new_list, old_list = unpack(packed), unpack(old_lists[list_id])
         new_gates, old_gates = fields(fields(new_list)["mai"]), fields(fields(old_list)["mai"])
         if set(new_gates) != set(old_gates):
