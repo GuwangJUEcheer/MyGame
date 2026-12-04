@@ -5,9 +5,9 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 13.821,
-  "calls": 370,
-  "images": 349,
+  "total_usd": 14.157,
+  "calls": 382,
+  "images": 361,
   "failures": 21,
   "cache_hits": 24,
   "entries": [
@@ -4450,6 +4450,150 @@
       "error": "",
       "seconds": 16.3,
       "path": "cache\\susanoo-skeleton-59f3ff84268e077a.png"
+    },
+    {
+      "name": "susanoo-special1-attack_wind",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 18.3,
+      "path": "cache\\susanoo-special1-attack_wind-44cbb922690f44d1.png"
+    },
+    {
+      "name": "susanoo-special1-attack_cut",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 17.2,
+      "path": "cache\\susanoo-special1-attack_cut-d1af377b4d5f43a5.png"
+    },
+    {
+      "name": "susanoo-special1-stab_thrust",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 20.0,
+      "path": "cache\\susanoo-special1-stab_thrust-047c05ea09e1f451.png"
+    },
+    {
+      "name": "susanoo-special1-hit",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 17.7,
+      "path": "cache\\susanoo-special1-hit-3e62af279d0c5a10.png"
+    },
+    {
+      "name": "susanoo-special2-attack_wind",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1344x1792",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 18.5,
+      "path": "cache\\susanoo-special2-attack_wind-9dcc28394291b61e.png"
+    },
+    {
+      "name": "susanoo-special2-attack_cut",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1344x1792",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 21.2,
+      "path": "cache\\susanoo-special2-attack_cut-b40cf5335efe2526.png"
+    },
+    {
+      "name": "susanoo-special2-stab_thrust",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1344x1792",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 15.2,
+      "path": "cache\\susanoo-special2-stab_thrust-231865186a17eaf8.png"
+    },
+    {
+      "name": "susanoo-special2-hit",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1344x1792",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 17.6,
+      "path": "cache\\susanoo-special2-hit-3e06001af6af8a3b.png"
+    },
+    {
+      "name": "susanoo-skeleton-attack_wind",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 17.7,
+      "path": "cache\\susanoo-skeleton-attack_wind-3906adc4a6dfb5e2.png"
+    },
+    {
+      "name": "susanoo-skeleton-attack_cut",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 20.2,
+      "path": "cache\\susanoo-skeleton-attack_cut-c24abdbc1e0e972b.png"
+    },
+    {
+      "name": "susanoo-skeleton-stab_thrust",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 18.6,
+      "path": "cache\\susanoo-skeleton-stab_thrust-8577d41a681bb1e6.png"
+    },
+    {
+      "name": "susanoo-skeleton-hit",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 15.1,
+      "path": "cache\\susanoo-skeleton-hit-40099e991dfc2af3.png"
     }
   ]
 }
