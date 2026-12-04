@@ -1,6 +1,6 @@
 """Give every one of the 72 new ChengJiu nodes its own 称号 (the 107 old nodes that carry one already show in the same list).
 
-Nodes 1:13, 1:14 and 2:40 already have theirs. Titles are unique across all 200 nodes (the client de-duplicates the title list by text).
+Naruto-flavoured names; they replace the first batch of titles on these nodes. They are unique among themselves and do not repeat any title of the 128 original nodes (the client de-duplicates the title list by text).
 
 python add_achievement_titles.py                    validate in memory
 python add_achievement_titles.py --copy-to DIR      also write a local copy and read it back
@@ -21,25 +21,26 @@ from add_achievements_to_200 import node_keys, plain, read_node  # noqa: E402
 from patch_tsuchikage_model import fields, put, unpack  # noqa: E402
 
 LIVE = story.LIVE
-MARKER = "achievement-titles-v1"
+MARKER = "achievement-titles-v2"
 TITLES = {
-    (1, 8): "勤勉忍者", (1, 9): "废寝忘食", (1, 10): "不眠忍者", (1, 11): "初出茅庐", (1, 12): "忍界常客",
-    (2, 36): "初窥门径", (2, 37): "四海为家", (2, 38): "行者无疆", (2, 39): "万里行者",
-    (2, 41): "集卡新秀", (2, 42): "卡片入门", (2, 43): "集卡达人", (2, 44): "集卡大师", (2, 45): "卡片全收集",
-    (2, 46): "家财万贯", (2, 47): "百炼学徒", (2, 48): "百炼勇士", (2, 49): "百炼中坚", (2, 50): "百炼高手", (2, 51): "百炼之王",
-    (3, 30): "忍界新锐", (3, 31): "忍界精英", (3, 32): "忍界中坚", (3, 33): "忍界豪杰", (3, 34): "忍界宗师", (3, 35): "忍界传说", (3, 36): "忍界神话", (3, 37): "登峰造极",
-    (3, 38): "里八门", (3, 39): "魂八门", (3, 40): "印八门", (3, 41): "仙八门",
-    (3, 42): "须佐之主", (3, 43): "瞳术大成", (3, 44): "修罗之眼", (3, 45): "轮回之主",
-    (3, 46): "忍术初成", (3, 47): "忍术万象",
-    (4, 27): "百二披挂", (4, 28): "百三披挂", (4, 29): "百四披挂", (4, 30): "百五披挂", (4, 31): "百六披挂", (4, 32): "百八披挂",
-    (4, 33): "整装待发", (4, 34): "全副武装",
-    (4, 35): "十五星耀", (4, 36): "二十星辉", (4, 37): "星河铸者",
-    (4, 38): "虫师学徒", (4, 39): "虫师高手", (4, 40): "虫师宗师",
-    (4, 41): "兽缘初结", (4, 42): "兽缘深厚", (4, 43): "兽缘无双", (4, 44): "兽缘巅峰",
-    (4, 45): "通灵收藏家", (4, 46): "通灵牧场主", (4, 47): "通灵满栏",
-    (5, 32): "决斗高手", (5, 33): "擂台之星", (5, 34): "战场老兵",
-    (5, 35): "Boss猎手", (5, 36): "Boss杀手", (5, 37): "Boss终结者",
-    (5, 38): "塔下新人", (5, 39): "塔中勇者", (5, 40): "塔上强者", (5, 41): "塔顶之人",
+    (1, 8): "勤勉下忍", (1, 9): "夜战中忍", (1, 10): "不眠上忍", (1, 11): "木叶新芽", (1, 12): "木叶忍者", (1, 13): "木叶的火", (1, 14): "火之意志",
+    (2, 36): "云游忍者", (2, 37): "自来也游记", (2, 38): "忍界行者", (2, 39): "忍界漫游者", (2, 40): "踏遍五大国",
+    (2, 41): "情报收集者", (2, 42): "情报班精英", (2, 43): "情报网之主", (2, 44): "万象图鉴", (2, 45): "忍界百科",
+    (2, 46): "忍界大财阀",
+    (2, 47): "学校毕业", (2, 48): "下忍选拔", (2, 49): "中忍合格", (2, 50): "上忍之资", (2, 51): "五影候选",
+    (3, 30): "精英上忍", (3, 31): "暗部精锐", (3, 32): "暗部队长", (3, 33): "影级候选", (3, 34): "影之器", (3, 35): "忍界英雄", (3, 36): "忍界之神", (3, 37): "忍者之神",
+    (3, 38): "八门遁甲", (3, 39): "青春爆发", (3, 40): "昼虎", (3, 41): "夜凯",
+    (3, 42): "须佐之男", (3, 43): "三大瞳术之主", (3, 44): "修罗道", (3, 45): "六道仙人",
+    (3, 46): "模仿忍者", (3, 47): "千技忍者",
+    (4, 27): "苦无达人", (4, 28): "手里剑名手", (4, 29): "忍刀七人众", (4, 30): "雷神之剑", (4, 31): "神器继承者", (4, 32): "六道神器",
+    (4, 33): "忍具大师", (4, 34): "六道之铠",
+    (4, 35): "忍具工匠", (4, 36): "忍具名匠", (4, 37): "忍具之神",
+    (4, 38): "油女见习", (4, 39): "寄坏虫使", (4, 40): "油女宗家",
+    (4, 41): "口寄见习", (4, 42): "口寄之术", (4, 43): "仙人通灵", (4, 44): "妙木山之主",
+    (4, 45): "犬冢一族", (4, 46): "忍兽之里", (4, 47): "万兽之主",
+    (5, 32): "宿命对决", (5, 33): "中忍考试优胜", (5, 34): "忍界大战英雄",
+    (5, 35): "尾兽猎手", (5, 36): "晓之克星", (5, 37): "十尾终结者",
+    (5, 38): "森林生还者", (5, 39): "中忍试炼者", (5, 40): "月读之阶", (5, 41): "无限月读",
 }
 
 
@@ -53,7 +54,8 @@ def patch(raw: bytes, manifest: dict) -> tuple[bytes, dict]:
         fields(read_node(value))["title"]
         for tab_number in range(1, 6)
         for tab in [unpack(fields(chengjiu)[f"Tab{tab_number}"])]
-        for key, value in fields(tab).items() if key.startswith("node")
+        for key, value in fields(tab).items()
+        if key.startswith("node") and (tab_number, int(key[4:])) not in TITLES
     }
     clash = sorted(set(TITLES.values()) & old_titles)
     if clash or len(set(TITLES.values())) != len(TITLES):
@@ -64,8 +66,6 @@ def patch(raw: bytes, manifest: dict) -> tuple[bytes, dict]:
             node = read_node(fields(tab)[key])
             index = int(key[4:])
             if (tab_number, index) in pending:
-                if fields(node)["title"]:
-                    raise ValueError(f"{tab_number}:{index} already has a title")
                 put(node, "title", pending.pop((tab_number, index)))
         put(chengjiu, f"Tab{tab_number}", story.pack(tab))
     if pending:
