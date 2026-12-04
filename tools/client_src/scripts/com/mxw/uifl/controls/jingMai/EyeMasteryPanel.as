@@ -11,7 +11,7 @@ package com.mxw.uifl.controls.jingMai
    import flash.utils.getQualifiedClassName;
 
    /**
-    * The rows the 写轮眼 window's 三大瞳术掌握 tab adds under the stage bars: 闪避 and 暴击 (full at 100,000), the 精魄 eaten past the
+    * The rows the 写轮眼 window's 三大瞳术掌握 tab adds under the stage bars: 闪避 and 暴击 (against the game's cap of 500), the 精魄 eaten past the
     * full bar against the limit, and what those 精魄 have added (攻击, 防御, 生命). The tab makes the character window taller to fit
     * them and moves the controls under the stage bars down; any other tab puts everything back.
     */
@@ -36,7 +36,7 @@ package com.mxw.uifl.controls.jingMai
 
       private static const BAR_WIDTH:int = 121;
 
-      private static const FULL_BAR:int = 100000;
+      private static const CAP:int = 500;
 
       private static const DETAIL_SKIN_MIN_Y:int = 100;
 
@@ -302,11 +302,11 @@ package com.mxw.uifl.controls.jingMai
          }
          if(status == null)
          {
-            this._bars[0].setData(0,FULL_BAR);
+            this._bars[0].setData(0,CAP);
             return;
          }
-         this._bars[0].setData(status.evasion,FULL_BAR);
-         this._bars[1].setData(status.critical,FULL_BAR);
+         this._bars[0].setData(status.evasion,CAP);
+         this._bars[1].setData(status.critical,CAP);
          this._bars[2].setData(status.eaten,status.limit);
          this._bars[3].setData(status.eaten,status.limit,"+" + status.attack);
          this._bars[4].setData(status.eaten,status.limit,"+" + status.defence);
