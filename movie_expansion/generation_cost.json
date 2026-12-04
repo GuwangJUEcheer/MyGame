@@ -5,9 +5,9 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 13.245,
-  "calls": 352,
-  "images": 331,
+  "total_usd": 13.629,
+  "calls": 364,
+  "images": 343,
   "failures": 21,
   "cache_hits": 24,
   "entries": [
@@ -4234,6 +4234,150 @@
       "error": "",
       "seconds": 13.6,
       "path": "cache\\anim_1000089_inbetween3-45b7a4c1ad076bc9.png"
+    },
+    {
+      "name": "title-madara",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 23.6,
+      "path": "cache\\title-madara-0f792afd561e39d5.png"
+    },
+    {
+      "name": "title-liudao",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 14.8,
+      "path": "cache\\title-liudao-25b89a40fa557c06.png"
+    },
+    {
+      "name": "title-gold",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 18.7,
+      "path": "cache\\title-gold-4164624140dfc705.png"
+    },
+    {
+      "name": "title-youth",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 17.6,
+      "path": "cache\\title-youth-359b1921b1e433d6.png"
+    },
+    {
+      "name": "title-peak",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 23.3,
+      "path": "cache\\title-peak-f41ded69eef23820.png"
+    },
+    {
+      "name": "title-dream",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 16.5,
+      "path": "cache\\title-dream-495845f49bb10046.png"
+    },
+    {
+      "name": "redo-madara-1",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 17.8,
+      "path": "cache\\redo-madara-1-8e00901891d75fb7.png"
+    },
+    {
+      "name": "redo-liudao-1",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 18.4,
+      "path": "cache\\redo-liudao-1-09d890c4975ad05e.png"
+    },
+    {
+      "name": "redo-gold-1",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 20.3,
+      "path": "cache\\redo-gold-1-c3eb9047a71ba7a5.png"
+    },
+    {
+      "name": "redo-youth-1",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 19.8,
+      "path": "cache\\redo-youth-1-861ef309c44530dc.png"
+    },
+    {
+      "name": "redo-peak-1",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 23.7,
+      "path": "cache\\redo-peak-1-34076d4fee0100b7.png"
+    },
+    {
+      "name": "redo-dream-1",
+      "model": "dola-seedream-5-5-261028",
+      "size": "2816x512",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 21.9,
+      "path": "cache\\redo-dream-1-45d0adfccbe99f24.png"
     }
   ]
 }
