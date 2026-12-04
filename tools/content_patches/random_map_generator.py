@@ -4,7 +4,7 @@ Layers count the ground: 3 layers = ground + 2 tiers of ledges, 4 layers = groun
 are reached by ladders that join neighbouring tiers (ground = tier 0). Which parts are used, in which order, mirrored or not, shifted left or right and how high each ledge stands is
 decided by the seed alone (a private random.Random: the same seed always gives the same map). A drawn map is checked (`problems`) and drawn again until it passes.
 
-python random_map_generator.py --seeds 1 2 3 [--parts 3|4] [--layers 3|4] [--debug folder]
+python random_map_generator.py --seeds 1 2 3 [--parts 3|4] [--layers 3|4] [--theme fire|sand|snow] [--debug folder]
 """
 from __future__ import annotations
 
@@ -428,15 +428,32 @@ def draw_debug(result: GeneratedMap, target: Path) -> None:
     image.save(target)
 
 
+def decorate_from_game_data(result: GeneratedMap) -> None:
+    """The scenery of the map's theme from the live GameData (imported here: map_themes and map_decoration import this module)."""
+    import build_fire_temple_gameplay as story
+    import map_decoration
+    import map_themes
+    from patch_tsuchikage_model import fields
+    root = fields(story.amf.Parser((story.LIVE / 'dat/GameData.dat').read_bytes()).value())
+    assets, missing = map_themes.load_assets(root, map_themes.THEMES[result.spec.theme])
+    map_decoration.decorate(result, assets, missing)
+    found = map_decoration.decor_problems(result)
+    if found:
+        raise ValueError(f'seed {result.spec.seed}: {found}')
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--seeds', type=int, nargs='+', required=True)
     parser.add_argument('--parts', type=int, choices=(3, 4))
     parser.add_argument('--layers', type=int, choices=(3, 4))
+    parser.add_argument('--theme', choices=('fire', 'sand', 'snow'))
     parser.add_argument('--debug', type=Path)
     arguments = parser.parse_args()
     for seed in arguments.seeds:
-        result = generate(RandomMapSpec(seed, arguments.parts, arguments.layers))
+        result = generate(RandomMapSpec(seed, arguments.parts, arguments.layers, arguments.theme))
+        if arguments.theme:
+            decorate_from_game_data(result)
         print(describe(result))
         if arguments.debug:
             arguments.debug.mkdir(parents=True, exist_ok=True)
