@@ -5,9 +5,9 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 13.737,
-  "calls": 367,
-  "images": 346,
+  "total_usd": 13.821,
+  "calls": 370,
+  "images": 349,
   "failures": 21,
   "cache_hits": 24,
   "entries": [
@@ -4414,6 +4414,42 @@
       "error": "",
       "seconds": 20.4,
       "path": "cache\\susanoo-skeleton-4134ac68f0ce37c2.png"
+    },
+    {
+      "name": "susanoo-special1",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 17.2,
+      "path": "cache\\susanoo-special1-66ede963325f3b8c.png"
+    },
+    {
+      "name": "susanoo-special2",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1344x1792",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 16.6,
+      "path": "cache\\susanoo-special2-75beb3297716c733.png"
+    },
+    {
+      "name": "susanoo-skeleton",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1792x1344",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 16.3,
+      "path": "cache\\susanoo-skeleton-59f3ff84268e077a.png"
     }
   ]
 }

@@ -25,28 +25,26 @@ OUT = GAME / "output/imagegen/susanoo-special"
 REFS = OUT / "refs"
 CALLS = OUT / "calls.json"
 
-TAIL = (" The FIRST reference is the colour, glow and linework to copy; the SECOND reference only shows the framing and the clean game-sprite style. "
-        "Remove every person, caption, logo, sky, cloud, mountain, tree, smoke and ground. Plain pure BLACK background, nothing else, and the whole figure, "
-        "including every flame tip and hand, stays completely inside the picture with a clear black margin on every side.")
+FAITHFUL = (" Copy the reference as FAITHFULLY as possible: the very same pose, camera angle, proportions, outline shapes, armour lines, face, hands and colours, "
+            "as if tracing it; do not redesign, mirror, straighten or re-pose anything. Only erase everything that is not the Susanoo: every person, caption, logo, "
+            "sky, cloud, mountain, tree, smoke, sand and ground, and complete any part of the body they hid. Plain pure BLACK background, nothing else, and the whole "
+            "figure, every flame tip and hand included, stays completely inside the picture with a clear black margin on every side.")
 FORMS = {
     "special1": dict(
-        references=("ref-red-flame.png", "ref-game-second-form.png"), size=(1344, 1792),
-        prompt=("Redraw the huge red Susanoo of the FIRST reference as a clean flat anime game-sprite illustration, front view, upper body only, cut off at the hips, "
-                "standing level and symmetrical: a muscular translucent body of blood-red chakra, thin bright orange-white glowing contour lines running over the body "
-                "and the armour ribs, a crowned head with a grinning toothed mouth and two glowing yellow eyes, huge clenched fists held in front of the chest, "
-                "flame tongues rising from the shoulders. Keep its blood-red and orange colouring and glow exactly." + TAIL)),
+        references=("ref-red-flame.png",), size=(1792, 1344),
+        prompt=("Extract the giant blood-red Susanoo from this anime screenshot and repaint it as a clean game illustration: the huge muscular translucent red body leaning "
+                "forward with one clenched fist held in front of the chest and the other arm raised high to the upper right, the crowned horned head with the grinning toothed "
+                "mouth and glowing yellow eyes and the gem on the forehead, flames rising from the head and shoulders, thin bright orange-white contour lines over the armour ribs." + FAITHFUL)),
     "special2": dict(
-        references=("ref-purple-sasuke.png", "ref-game-second-form.png"), size=(1344, 1792),
-        prompt=("Redraw the purple Susanoo that stands behind the person in the FIRST reference as a clean flat anime game-sprite illustration, front view, upper body only, "
-                "cut off at the hips, standing level and symmetrical: a huge translucent violet-purple chakra body with fine vertical armour-rib lines, a long-nosed "
-                "helmeted face with two glowing yellow eyes, both fists wreathed in swirling magenta chakra flames held out in front, soft violet haze at the edges. "
-                "Keep its violet, purple and magenta colouring and glow exactly." + TAIL)),
+        references=("ref-purple-sasuke.png",), size=(1344, 1792),
+        prompt=("Extract only the giant purple Susanoo standing behind the boy in this picture and repaint it as a clean game illustration: the huge violet translucent body "
+                "with fine vertical rib lines, the arms crossed over the chest, the spiked crown-like helmet, the long-nosed face with two glowing yellow eyes, and both "
+                "hands holding big swirling magenta chakra spheres with flames at the left and right. Remove the boy completely and paint the body where he hid it." + FAITHFUL)),
     "skeleton": dict(
-        references=("ref-red-skeleton.png", "ref-game-second-form.png"), size=(1792, 1344),
-        prompt=("Redraw the red skeleton Susanoo of the FIRST reference as a clean flat anime game-sprite illustration, front view, upper body only, cut off at the pelvis: "
-                "a skull face with two glowing yellow eyes and a toothed jaw, a wide ribcage of curved chakra bands around a spine of round joints, long bony arms spread "
-                "wide with big open skeletal hands, translucent blood-red chakra with bright red-orange glowing contour lines and a soft red haze. "
-                "Keep its red colouring and glow exactly." + TAIL)),
+        references=("ref-red-skeleton.png",), size=(1792, 1344),
+        prompt=("Extract the giant red skeleton Susanoo from this anime screenshot and repaint it as a clean game illustration: the big skull with two glowing yellow eyes and "
+                "a toothed jaw, the strapped ribcage with the horizontal bars, the long arms reaching out to both sides with large bony hands, glowing red-orange contour "
+                "lines on translucent blood-red chakra with the red flames behind it." + FAITHFUL)),
 }
 
 
