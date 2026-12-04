@@ -3404,6 +3404,9 @@ class OfflineProgressionState:
     visited_maps: list[int] = field(default_factory=list)
     total_monster_kills: int = 0
     boss_weekly_kills: int = 0
+    spirits_eaten_total: int = 0
+    yuanbao_spent_total: int = 0
+    hidden_boss_kills: int = 0
     lianzhan_best: int = 0
     lianzhan_count: int = 0
     lianzhan_stage: int = 0
@@ -4206,6 +4209,9 @@ class SinglePlayerState:
             login_days_last_date=str(raw_progression.get("login_days_last_date") or ""),
             total_monster_kills=max(0, int(raw_progression.get("total_monster_kills") or 0)),
             boss_weekly_kills=max(0, int(raw_progression.get("boss_weekly_kills") or 0)),
+            spirits_eaten_total=max(0, int(raw_progression.get("spirits_eaten_total") or 0)),
+            yuanbao_spent_total=max(0, int(raw_progression.get("yuanbao_spent_total") or 0)),
+            hidden_boss_kills=max(0, int(raw_progression.get("hidden_boss_kills") or 0)),
             lianzhan_best=max(0, int(raw_progression.get("lianzhan_best") or 0)),
             lianzhan_count=max(0, min(LIANZHAN_MAX_COUNT, int(raw_progression.get("lianzhan_count") or 0))),
             lianzhan_stage=max(0, min(LIANZHAN_MAX_STAGE, int(raw_progression.get("lianzhan_stage") or 0))),
@@ -6232,6 +6238,7 @@ class SinglePlayerStore:
         with self.lock:
             self.state = self._load()
         self.file = SaveFile(self.path, self._snapshot_payload)
+        self._cash_at_last_save = self.state.cash_money
 
     @classmethod
     def in_memory(cls, state: SinglePlayerState) -> "SinglePlayerStore":
@@ -6241,6 +6248,7 @@ class SinglePlayerStore:
         store.lock = threading.RLock()
         store.state = state
         store.file = SaveFile(store.path, store._snapshot_payload, persistent=False)
+        store._cash_at_last_save = state.cash_money
         return store
 
     def _load(self) -> SinglePlayerState:
@@ -6269,11 +6277,20 @@ class SinglePlayerStore:
 
     def save(self) -> None:
         """The state changed: it is written in the background within the merge interval."""
+        self._count_yuanbao_spent()
         self.file.mark_changed()
 
     def save_now(self) -> None:
         """The state changed and the file must be current when this returns (trades between characters, GM edits, logout)."""
+        self._count_yuanbao_spent()
         self.file.write_now()
+
+    def _count_yuanbao_spent(self) -> None:
+        """Every spend path ends in a save, so the 元宝消耗榜 counts how far the balance fell since the last one instead of hooking each purchase."""
+        with self.lock:
+            cash = self.state.cash_money
+            self.state.progression.yuanbao_spent_total += max(0, self._cash_at_last_save - cash)
+            self._cash_at_last_save = cash
 
     def flush_background_writes(self) -> None:
         """Write whatever is pending now (before the file is read from disk or the process leaves)."""
@@ -29723,6 +29740,11 @@ class FakeFlashSession:
             ),
             "LIAN_ZHAN": progression.lianzhan_best,
             "BOSS_WEEKLY": progression.boss_weekly_kills,
+            "SPIRIT_EATEN": progression.spirits_eaten_total,
+            "YUANBAO_SPENT": progression.yuanbao_spent_total,
+            "MONSTER_KILLS": progression.total_monster_kills,
+            "TOWER_TOP": progression.tower_max_level,
+            "HIDDEN_BOSS": progression.hidden_boss_kills,
             "PVE": progression.pve_progress,
             "WU_GONG": progression.wu_gong_progress
             or sum(max(0, skill.level) for skill in state.skills.values()),
@@ -29842,6 +29864,11 @@ class FakeFlashSession:
             ),
             "LIAN_ZHAN": progression.lianzhan_best,
             "BOSS_WEEKLY": progression.boss_weekly_kills,
+            "SPIRIT_EATEN": progression.spirits_eaten_total,
+            "YUANBAO_SPENT": progression.yuanbao_spent_total,
+            "MONSTER_KILLS": progression.total_monster_kills,
+            "TOWER_TOP": progression.tower_max_level,
+            "HIDDEN_BOSS": progression.hidden_boss_kills,
             "PVE": progression.pve_progress,
             "WU_GONG": progression.wu_gong_progress
             or sum(max(0, skill.level) for skill in self.store.state.skills.values()),
@@ -49146,6 +49173,7 @@ class FakeFlashSession:
             self._send_drop(item_drop)
 
         if definition.boss and not monster.summoned_by_boss_reel and not monster.world_boss_mutant:
+            self._count_hidden_boss_kill()
             self._spawn_hidden_boss_equipment(monster, drop_level, drop_batch_positions)
             self._spawn_world_boss_pet_equipment(monster, drop_level, drop_batch_positions)
         elif not definition.boss and PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops")).is_hidden_map(self.active_copy_id):
@@ -49569,6 +49597,14 @@ class FakeFlashSession:
                 count = self.random.randint(*SPIRIT_DROP_COUNT_RANGE) if kind == "spirit" else 1
                 rolls.append((self.random.choice(candidates), 2, count))
         return rolls
+
+    def _count_hidden_boss_kill(self) -> None:
+        """黄粱一梦榜: a Boss that falls in a hidden map counts for the killer."""
+        if not PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops")).is_hidden_map(self.active_copy_id):
+            return
+        with self.store.lock:
+            self.store.state.progression.hidden_boss_kills += 1
+            self.store.save()
 
     def _spawn_hidden_boss_equipment(self, monster: MonsterState, level: int, drop_batch_positions: list[tuple[int, int]]) -> None:
         """A hidden map's Boss drops two ready-made pieces of its own level, one for the character and one for the pet: orange +5 or purple +9/+10 (the map's ``bossEquipment`` rule)."""
@@ -57773,6 +57809,7 @@ class FakeFlashSession:
         with self.store.lock:
             inventory_changes = self._consume_inventory_quantity(spirit_id, used)
             self.store.state.progression.stage_progress[BYAKUGAN_STATE_KEY] = self._byakugan_progress() + used
+            self.store.state.progression.spirits_eaten_total += used
             self.store.save()
         self._send_inventory_changes(inventory_changes)
         self._send_all_stats()
@@ -58169,6 +58206,7 @@ class FakeFlashSession:
                 return
             eaten = eye_mastery.eat(self.store.state.progression.stage_progress, item_id, min(max(1, consume_count), item.quantity))
             item.quantity -= eaten
+            self.store.state.progression.spirits_eaten_total += eaten
             removed = item.quantity == 0
             if removed:
                 del self.store.state.inventory[slot]
@@ -58228,6 +58266,7 @@ class FakeFlashSession:
                 return
             used = min(max(1, consume_count), item.quantity, requirement - current)
             item.quantity -= used
+            self.store.state.progression.spirits_eaten_total += used
             removed = item.quantity == 0
             if removed:
                 del self.store.state.inventory[slot]
