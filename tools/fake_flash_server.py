@@ -992,6 +992,8 @@ EIGHT_GATES_TALISMAN_ID = 16_000_027       # 八门神符 (also sold in the 商�
 TALISMAN_WORLD_BOSS_MIN_LEVEL = 60         # a world Boss of this level or more drops one 八门神符
 AKATSUKI_DUNGEON_MAPS = frozenset({110_010_000, 110_020_000, 110_030_000})     # 晓组织基地, 魂冢, 地窟: their ordinary monsters may drop one too
 AKATSUKI_TALISMAN_PER_10K = 800
+for _boss_id in AKATSUKI_BOSS_LEVELS:        # the 晓 members are not world Bosses, so each one drops its own 八门神符 on every kill
+    BOSS_RANDOM_DROPS[_boss_id] = (*BOSS_RANDOM_DROPS.get(_boss_id, ()), (EIGHT_GATES_TALISMAN_ID, 1, 10_000))
 BOSS_LOOT_NAMES_SHOWN = 8                      # a boss's loot message names this many kinds
 SNOW_MOVIE_SHOP_TABS = (0, 1, 2)           # the 商城 tabs (常用, 药品, 召唤) a random 商城 item of the dungeon's drops comes from
 SNOW_MOVIE_GIFTS = (11_010_123, 11_010_044, 11_010_043, 11_000_250)    # 40级卡片随机礼包, 残卷随机礼包, 忍术随机礼包, 精玉灵珠(10颗)礼包
@@ -30673,10 +30675,6 @@ class FakeFlashSession:
         """One click sweeps every open elite copy, using up each copy's remaining daily entries.
 
         The rewards go straight into the bag; a reward the bag has no room for stays claimable."""
-        if not self._has_active_vip():
-            self._send_system_chat("VIP 才能使用精英副本扫荡。")
-            self._send_vip_action_result(3, {"results": []})
-            return
         if (
             self.active_copy_id is not None
             or self.active_hero_copy_id is not None
@@ -30819,10 +30817,6 @@ class FakeFlashSession:
 
     def _handle_vip_pve_sweep(self) -> None:
         empty = {"results": [], "sweptCount": 0, "totalYueLi": 0}
-        if not self._has_active_vip():
-            self._send_system_chat("VIP 才能使用百炼忍传扫荡。")
-            self._send_vip_action_result(5, empty)
-            return
         if self.store.state.vip_sweep_pending:
             self._send_system_chat(
                 "请先领取精英副本扫荡奖励，再进行百炼忍传扫荡。"
@@ -30917,17 +30911,10 @@ class FakeFlashSession:
             self._handle_vip_sweep_claim(reward_id, copy_id)
             return
         if action == 9:
-            results = (
-                self._vip_sweep_public_results(
-                    self.store.state.vip_sweep_pending
-                )
-                if self._has_active_vip()
-                else []
-            )
             self._send_vip_action_result(
                 3,
                 {
-                    "results": results,
+                    "results": self._vip_sweep_public_results(self.store.state.vip_sweep_pending),
                     "restored": True,
                 },
             )
