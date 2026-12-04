@@ -29286,7 +29286,7 @@ class FakeFlashSession:
         if condition == "JIE_YIN":
             return max(0, progression.stages.get("结印", 1))
         if condition == "JING_MAI":
-            return max(0, progression.stages.get("八门", 0))
+            return self._mai_opened_gate_count(0)
         if condition == "ZHUA_CHONG_WU":
             if definition.source_id > 0:
                 return sum(
@@ -58976,6 +58976,21 @@ class FakeFlashSession:
             )
             total += min(len(points), max(0, saved))
         return total
+
+    def _mai_opened_gate_count(self, list_id: int) -> int:
+        """Count the gates of one list whose every point is open (the 表·八门 achievements count one per gate)."""
+        mai_root = GAME_DATA_CATALOG.get_mai_list(list_id).get("mai")
+        if not isinstance(mai_root, dict):
+            return 0
+        stage_progress = self.store.state.progression.stage_progress
+        return sum(
+            1
+            for raw_mai_id, gate in mai_root.items()
+            if isinstance(gate, dict)
+            and isinstance(gate.get("pts"), dict)
+            and gate["pts"]
+            and stage_progress.get(f"八门:{list_id}:{raw_mai_id}", 0) >= len(gate["pts"])
+        )
 
     def _mai_cumulative_exploded_point_count(self, list_id: int) -> int:
         """Keep completed prior tiers visible after an Eight Gates breakthrough."""
