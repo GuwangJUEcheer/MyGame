@@ -60484,8 +60484,6 @@ class FakeFlashSession:
         fields: list[str],
     ) -> None:
         """Raise white through purple equipment aptitude using original reset-stone costs."""
-        self._send_system_chat("装备掉落后品级固定，不能通过洗练改变品级。")
-        return
         root = GAME_DATA_CATALOG.get_equipment_system_config("changeAptitude")
         tier = root.get(f"apt{min(4, max(1, item.aptitude))}")
         if not isinstance(tier, dict) or item.aptitude >= 5:
