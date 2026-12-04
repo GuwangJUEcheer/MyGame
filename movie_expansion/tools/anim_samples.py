@@ -164,12 +164,26 @@ def key_path(sample: Sample, number: int) -> Path:
     return sample.folder / "keys" / f"key_{number}.png"
 
 
-def make_keys(sample: Sample) -> None:
+ORIGINAL_STYLE = ("A single 2D side-view game monster sprite in a clean cel-shaded anime game art style with dark outlines and flat colours. "
+                  "The monster faces LEFT, is shown full body with its feet on the lower part of the picture, and fills about 80 percent of the picture height. "
+                  "Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.")
+
+
+def make_keys(sample: Sample, text_only: bool = False) -> None:
+    """text_only: no picture of an existing monster is sent. The first key pose comes from the description alone; each later one sees only the key pose before it (a picture this run made)."""
     (sample.folder / "keys").mkdir(parents=True, exist_ok=True)
-    references = [original_reference(sample, "attack1_0"), original_reference(sample, "stand_0")]
+    references = [] if text_only else [original_reference(sample, "attack1_0"), original_reference(sample, "stand_0")]
     earlier: list[Path] = []
     for number, pose in sample.keys.items():
         if key_path(sample, number).exists():
+            earlier = [key_path(sample, number)]
+            continue
+        if text_only:
+            prompt = (f"{ORIGINAL_STYLE} The monster: {sample.look}. "
+                      + ("The picture shows this same monster in the previous key pose of an attack animation; draw this same monster, same design and same size, in a new pose. " if earlier else "")
+                      + f"Pose: {pose}.")
+            path = call(sample, f"key{number}", KEY_MODEL, prompt, references + earlier)
+            key_path(sample, number).write_bytes(path.read_bytes())
             earlier = [key_path(sample, number)]
             continue
         prompt = (f"The first two pictures show the same game monster: {sample.look}. "

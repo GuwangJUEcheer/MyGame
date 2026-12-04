@@ -247,5 +247,111 @@
   "status": "done",
   "problems": [],
   "estimated_usd": 0.196
+ },
+ {
+  "time": "2026-12-04T11:52:13",
+  "attempt": "reworded look, second and last try",
+  "group": "1000098/attack2",
+  "records": [
+   "1000098",
+   "1000100"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "skipped: refused by the model",
+  "reason": "key0: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963527",
+  "estimated_usd": 0.0
+ },
+ {
+  "time": "2026-12-04T11:52:34",
+  "attempt": "reworded look, second and last try",
+  "group": "1000064/attack2",
+  "records": [
+   "1000064",
+   "1000072"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "skipped: refused by the model",
+  "reason": "key0: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963527",
+  "estimated_usd": 0.0
+ },
+ {
+  "time": "2026-12-04T11:52:56",
+  "attempt": "reworded look, second and last try",
+  "group": "1000065/attack2",
+  "records": [
+   "1000065",
+   "1000073"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "skipped: refused by the model",
+  "reason": "key0: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963527",
+  "estimated_usd": 0.0
+ },
+ {
+  "time": "2026-12-04T11:53:50",
+  "attempt": "reworded look, second and last try",
+  "group": "1000068/attack2",
+  "records": [
+   "1000068",
+   "1000076"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "skipped: refused by the model",
+  "reason": "inbetween1: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963528",
+  "estimated_usd": 0.088
+ },
+ {
+  "time": "2026-12-04T11:54:10",
+  "attempt": "reworded look, second and last try",
+  "group": "1000081/attack2",
+  "records": [
+   "1000081",
+   "1000085"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "skipped: refused by the model",
+  "reason": "key0: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963528",
+  "estimated_usd": 0.0
+ },
+ {
+  "time": "2026-12-04T11:54:46",
+  "attempt": "reworded look, second and last try",
+  "group": "1000089/attack2",
+  "records": [
+   "1000089",
+   "1000095"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "skipped: refused by the model",
+  "reason": "key2: HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217963528",
+  "estimated_usd": 0.036
+ },
+ {
+  "time": "2026-12-04T11:59:21",
+  "attempt": "original design, text only",
+  "group": "1000064/attack2",
+  "records": [
+   "1000064",
+   "1000072"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.184,
+  "note": "cost of the whole text-only run (3 keys + 3 Flash in-betweens); the entry was written by the later --assemble-only pass"
  }
 ]

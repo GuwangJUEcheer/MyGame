@@ -55,22 +55,44 @@ LOOKS = {
 }
 
 
+# second attempt for the groups the model refused: the look described only by what is drawn, with no setting, name or work-specific word (the poses are unchanged)
+PLAIN_LOOKS = {
+    "1000098": "a large fox-like beast made of glowing orange flame, with a bundle of long fanned flame tails, white glowing eyes and a flame mane",
+    "1000064": "a young fighter with a dark cloth headband, a black sleeveless top, torn dark trousers and bandaged shins",
+    "1000065": "a hooded figure in a tattered black cloak wearing a round orange mask with a single eye hole, holding a hooked dagger on a long chain",
+    "1000068": "a tall man with long wild black hair in a layered grey-brown robe with paper tags hanging from it",
+    "1000081": "a young fighter with a black bowl-cut hairstyle, a green tight jumpsuit, orange leg warmers and bandaged hands",
+    "1000089": "a masked fighter with a fully bandaged face and head, a tan tunic, purple trousers and a purple rope belt, holding a short dagger",
+}
+LOOKS["1000098"] = (None, ("crouched back on the hind legs, head low, mouth closed, glaring, all the tails fanned out wide behind",
+                           "rearing up on the hind legs, one front paw raised high with claws out, mouth open roaring, tails lifted",
+                           "the front paw slammed down in front, body low and stretched forward, mouth open, tails swept forward"))
+
+
+# last attempt: original, generic monsters of roughly the same build, painted from the text alone (no picture of an existing monster is sent)
+ORIGINAL_LOOKS = {
+    "1000064": "a lean lizard-like warrior with teal scales and a pale cream belly, a spiked bronze shoulder guard on one side, a long thick tail, bare clawed hands and a mustard-yellow waist cloth",
+}
+
+
 def report(entry: dict) -> None:
     entries = json.loads(REPORT.read_text(encoding="utf-8")) if REPORT.exists() else []
     entries.append({"time": datetime.now().isoformat(timespec="seconds"), **entry})
     REPORT.write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
-def run(mob_id: str) -> None:
+def run(mob_id: str, reworded: bool = False, original: bool = False, assemble_only: bool = False) -> None:
     group = next(g for g in GROUPS if g["swf"] == f"Mob_{mob_id}")
     records = tuple(r["mob"] for r in group["records"])
     look, poses = LOOKS[mob_id]
+    look = ORIGINAL_LOOKS[mob_id] if original else PLAIN_LOOKS[mob_id] if reworded else look
     before = samples.spent()[0]
     sample = samples.plan(mob_id, group["action"], look, poses, records)
-    outcome = {"group": f"{mob_id}/{group['action']}", "records": records, "frames": sample.frames, "keys": len(sample.keys), "inbetweens": len(sample.inbetweens)}
+    outcome = {"attempt": "original design, text only" if original else "reworded look, second and last try" if reworded else "first", "group": f"{mob_id}/{group['action']}", "records": records, "frames": sample.frames, "keys": len(sample.keys), "inbetweens": len(sample.inbetweens)}
     try:
-        samples.make_keys(sample)
-        samples.make_inbetweens(sample)
+        if not assemble_only:
+            samples.make_keys(sample, text_only=original)
+            samples.make_inbetweens(sample)
     except samples.Refused as refusal:
         report({**outcome, "status": "skipped: refused by the model", "reason": str(refusal), "estimated_usd": round(samples.spent()[0] - before, 4)})
         print(f"{mob_id}: REFUSED, skipped ({refusal})", flush=True)
@@ -82,5 +104,6 @@ def run(mob_id: str) -> None:
 
 
 if __name__ == "__main__":
-    for mob_id in sys.argv[1:] or LOOKS:
-        run(mob_id)
+    arguments = [a for a in sys.argv[1:] if not a.startswith("--")]
+    for mob_id in arguments or LOOKS:
+        run(mob_id, reworded="--reworded" in sys.argv, original="--original" in sys.argv, assemble_only="--assemble-only" in sys.argv)

@@ -16,13 +16,20 @@ def on_key(frame: Image.Image) -> Image.Image:
     return canvas.convert("RGB")
 
 
+def background_of(rgb: np.ndarray) -> np.ndarray:
+    """The colour the model actually painted as background: the median of the picture's border. It is usually the key colour, sometimes a hot pink near it."""
+    border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
+    return np.median(border, axis=0)
+
+
 def key_out(picture: Image.Image, tolerance: tuple[int, int] = (60, 140)) -> Image.Image:
-    """The key colour to transparent, with the key colour taken back out of the semi-transparent rim (matte un-mixing)."""
+    """The background colour to transparent, with it taken back out of the semi-transparent rim (matte un-mixing)."""
     rgb = np.asarray(picture.convert("RGB")).astype(np.float32)
-    distance = np.linalg.norm(rgb - np.array(KEY, np.float32), axis=2)
+    background = background_of(rgb)
+    distance = np.linalg.norm(rgb - background, axis=2)
     alpha = np.clip((distance - tolerance[0]) / (tolerance[1] - tolerance[0]), 0, 1)
     safe = np.maximum(alpha, 0.05)[..., None]
-    clean = np.clip((rgb - (1 - alpha[..., None]) * np.array(KEY, np.float32)) / safe, 0, 255)
+    clean = np.clip((rgb - (1 - alpha[..., None]) * background) / safe, 0, 255)
     clean = remove_magenta_cast(clean)
     return Image.fromarray(np.dstack([clean.astype(np.uint8), (alpha * 255).astype(np.uint8)]), "RGBA")
 
