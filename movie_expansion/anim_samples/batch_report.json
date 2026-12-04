@@ -353,5 +353,80 @@
   "problems": [],
   "estimated_usd": 0.184,
   "note": "cost of the whole text-only run (3 keys + 3 Flash in-betweens); the entry was written by the later --assemble-only pass"
+ },
+ {
+  "time": "2026-12-04T12:04:20",
+  "attempt": "original design, text only",
+  "group": "1000098/attack2",
+  "records": [
+   "1000098",
+   "1000100"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.184
+ },
+ {
+  "time": "2026-12-04T12:05:48",
+  "attempt": "original design, text only",
+  "group": "1000065/attack2",
+  "records": [
+   "1000065",
+   "1000073"
+  ],
+  "frames": 6,
+  "keys": 3,
+  "inbetweens": 3,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.184
+ },
+ {
+  "time": "2026-12-04T12:07:08",
+  "attempt": "original design, text only",
+  "group": "1000068/attack2",
+  "records": [
+   "1000068",
+   "1000076"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.148
+ },
+ {
+  "time": "2026-12-04T12:08:29",
+  "attempt": "original design, text only",
+  "group": "1000081/attack2",
+  "records": [
+   "1000081",
+   "1000085"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.148
+ },
+ {
+  "time": "2026-12-04T12:09:53",
+  "attempt": "original design, text only",
+  "group": "1000089/attack2",
+  "records": [
+   "1000089",
+   "1000095"
+  ],
+  "frames": 5,
+  "keys": 3,
+  "inbetweens": 2,
+  "status": "done",
+  "problems": [],
+  "estimated_usd": 0.148
  }
 ]

@@ -70,7 +70,20 @@ LOOKS["1000098"] = (None, ("crouched back on the hind legs, head low, mouth clos
 
 
 # last attempt: original, generic monsters of roughly the same build, painted from the text alone (no picture of an existing monster is sent)
+ORIGINAL_POSES = {
+    "1000098": ("rearing back with the head lowered, the front legs bent, ready to charge", "rearing up on the hind legs, one front hoof raised high, mouth open roaring",
+                "the front hooves slammed down in front, body low and stretched forward, the head thrust forward"),
+    "1000065": ("body twisted back, one vine whip swung far behind the body", "the arm sweeping forward in a wide overhead throw, the vine whip streaming behind", "the arm extended forward after the lash, the body leaning far forward"),
+    "1000068": ("both arms spread wide to the sides, leaning slightly back", "both arms sweeping together toward the front, stepping forward", "both hands clasped and thrust forward and downward, the body bowed forward"),
+    "1000081": ("crouched low, the body wound up and the arms pulled back", "spinning with a high kick sweeping forward", "a low sweeping kick, one leg extended along the ground, the arms out for balance"),
+    "1000089": ("the body twisted to one side, the cleaver held low behind", "a spinning slash, the body rotating", "crouched low, sweeping the cleaver in a wide low slash in front"),
+}
 ORIGINAL_LOOKS = {
+    "1000098": "a large four-legged armoured boar-like beast with slate-blue hide, two curved ivory tusks, a ridge of pale crystal spikes down its back and glowing cyan eyes",
+    "1000065": "a squat moss-covered stone golem with a round grey head, glowing amber eyes, thick green moss on its shoulders and two long thorny vine whips growing from its forearms",
+    "1000068": "a tall ghostly knight made of cracked white porcelain with a crown of antlers, hollow dark eyes and a long tattered violet cape",
+    "1000081": "a nimble raccoon-like brawler with grey fur and a dark eye mask, a ringed bushy tail, a red sash and bare feet with wrapped ankles",
+    "1000089": "a hunched cave goblin with mustard-yellow skin, big pointed ears, a patched leather apron and a rusty cleaver in one hand",
     "1000064": "a lean lizard-like warrior with teal scales and a pale cream belly, a spiked bronze shoulder guard on one side, a long thick tail, bare clawed hands and a mustard-yellow waist cloth",
 }
 
@@ -85,6 +98,7 @@ def run(mob_id: str, reworded: bool = False, original: bool = False, assemble_on
     group = next(g for g in GROUPS if g["swf"] == f"Mob_{mob_id}")
     records = tuple(r["mob"] for r in group["records"])
     look, poses = LOOKS[mob_id]
+    poses = ORIGINAL_POSES.get(mob_id, poses) if original else poses
     look = ORIGINAL_LOOKS[mob_id] if original else PLAIN_LOOKS[mob_id] if reworded else look
     before = samples.spent()[0]
     sample = samples.plan(mob_id, group["action"], look, poses, records)

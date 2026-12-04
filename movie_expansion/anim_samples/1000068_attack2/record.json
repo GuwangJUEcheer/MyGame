@@ -33,5 +33,55 @@
     ],
     "estimated_usd": 0.044,
     "output": "cache\\anim_1000068_key4-39d31570714984d4.png"
+  },
+  {
+    "step": "key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "A single 2D side-view game monster sprite in a clean cel-shaded anime game art style with dark outlines and flat colours. The monster faces LEFT, is shown full body with its feet on the lower part of the picture, and fills about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture. The monster: a tall ghostly knight made of cracked white porcelain with a crown of antlers, hollow dark eyes and a long tattered violet cape. Pose: both arms spread wide to the sides, leaning slightly back.",
+    "references": [],
+    "estimated_usd": 0.02,
+    "output": "cache\\anim_1000068_key0-c7d3853a9b008d23.png"
+  },
+  {
+    "step": "key2",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "A single 2D side-view game monster sprite in a clean cel-shaded anime game art style with dark outlines and flat colours. The monster faces LEFT, is shown full body with its feet on the lower part of the picture, and fills about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture. The monster: a tall ghostly knight made of cracked white porcelain with a crown of antlers, hollow dark eyes and a long tattered violet cape. The picture shows this same monster in the previous key pose of an attack animation; draw this same monster, same design and same size, in a new pose. Pose: both arms sweeping together toward the front, stepping forward.",
+    "references": [
+      "anim_samples\\1000068_attack2\\keys\\key_0.png"
+    ],
+    "estimated_usd": 0.028,
+    "output": "cache\\anim_1000068_key2-e2f3602fa7da8417.png"
+  },
+  {
+    "step": "key4",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "A single 2D side-view game monster sprite in a clean cel-shaded anime game art style with dark outlines and flat colours. The monster faces LEFT, is shown full body with its feet on the lower part of the picture, and fills about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture. The monster: a tall ghostly knight made of cracked white porcelain with a crown of antlers, hollow dark eyes and a long tattered violet cape. The picture shows this same monster in the previous key pose of an attack animation; draw this same monster, same design and same size, in a new pose. Pose: both hands clasped and thrust forward and downward, the body bowed forward.",
+    "references": [
+      "anim_samples\\1000068_attack2\\keys\\key_2.png"
+    ],
+    "estimated_usd": 0.028,
+    "output": "cache\\anim_1000068_key4-b232d2442343f60a.png"
+  },
+  {
+    "step": "inbetween1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a tall ghostly knight made of cracked white porcelain with a crown of antlers, hollow dark eyes and a long tattered violet cape: the first picture is the starting pose (both arms spread wide to the sides, leaning slightly back), the second picture is the ending pose (both arms sweeping together toward the front, stepping forward). Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000068_attack2\\keys\\key_0.png",
+      "anim_samples\\1000068_attack2\\keys\\key_2.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000068_inbetween1-13d191a680db9553.png"
+  },
+  {
+    "step": "inbetween3",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a tall ghostly knight made of cracked white porcelain with a crown of antlers, hollow dark eyes and a long tattered violet cape: the first picture is the starting pose (both arms sweeping together toward the front, stepping forward), the second picture is the ending pose (both hands clasped and thrust forward and downward, the body bowed forward). Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000068_attack2\\keys\\key_2.png",
+      "anim_samples\\1000068_attack2\\keys\\key_4.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000068_inbetween3-244bcd5fb5874972.png"
   }
 ]
