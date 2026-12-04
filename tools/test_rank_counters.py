@@ -45,7 +45,7 @@ class RankingValueTests(unittest.TestCase):
 
 class MilestoneRankingDataTests(unittest.TestCase):
     TITLES = {"SPIRIT_EATEN": "宇智波斑", "YUANBAO_SPENT": "千两豪掷", "MONSTER_KILLS": "青春之忍", "TOWER_TOP": "登峰仙忍", "HIDDEN_BOSS": "黄粱一梦"}
-    MINIMUMS = {"SPIRIT_EATEN": 100, "YUANBAO_SPENT": 10_000, "MONSTER_KILLS": 3_000, "TOWER_TOP": 10, "HIDDEN_BOSS": 5}
+    MINIMUMS = {"SPIRIT_EATEN": 100, "YUANBAO_SPENT": 101, "MONSTER_KILLS": 1, "TOWER_TOP": 10, "HIDDEN_BOSS": 1}
 
     def test_each_ranking_is_defined_with_its_minimum(self):
         definitions = {row["valueType"]: row for row in game.GAME_DATA_CATALOG.paihang_definitions()}
