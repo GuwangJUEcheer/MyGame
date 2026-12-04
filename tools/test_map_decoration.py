@@ -69,5 +69,22 @@ class MapDecorationTests(unittest.TestCase):
         self.assertEqual(pools["sand"], {"shazhiguo"})
 
 
+class ThemeInstallTests(unittest.TestCase):
+    def test_installing_the_snow_theme_adds_one_obj_set_with_every_painted_picture(self):
+        import json
+        import build_fire_temple_gameplay as story
+        import install_theme_decor
+        from patch_tsuchikage_model import fields, unpack
+        live = story.LIVE
+        if not (live / "dat/GameData.dat").exists():
+            self.skipTest("no GameData")
+        manifest = json.loads((live / "nya211-gamedata-authority.json").read_text(encoding="utf-8"))
+        snow = map_themes.THEMES["snow"]
+        data, result, swfs = install_theme_decor.patch((live / "dat/GameData.dat").read_bytes(), manifest, snow)
+        groups = fields(fields(unpack(fields(fields(story.amf.Parser(data).value())["Obj"])["rmsnow"]))["decor"])
+        self.assertEqual(({group: len(fields(pieces)) for group, pieces in groups.items()}, len(swfs)), ({"plant": 8, "ice": 8}, 16))
+        self.assertIn("theme-decor-snow-v1", result["projectOverlays"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,10 +7,14 @@ from another theme.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import build_iwagakure_art as art
 from patch_tsuchikage_model import fields, unpack
+from PIL import Image
 from random_map_generator import DecorAsset
+
+STAGED = Path(__file__).resolve().parents[2] / 'movie_expansion' / 'theme_decor'     # pictures painted for a theme (generate_theme_decor.py), before install_theme_decor.py puts them in GameData
 
 
 @dataclass(frozen=True)
@@ -34,16 +38,29 @@ THEMES = {
     'fire': Theme('fire', '火之国', 'temperate forest and meadow: broad-leaf trees, bushes, grass and wild flowers',
                   (Pool('acc', 'muye'), Pool('acc', 'grassySoil', exclude=frozenset({'3', '5', '6', '9', '11'})), Pool('acc', 'midForest', exclude=frozenset({'8'})))),
     'sand': Theme('sand', '砂之国', 'dry desert: cactus, dead trees, dry grass, dunes and rocks', (Pool('acc', 'shazhiguo'),)),
-    'snow': Theme('snow', '雪之国', 'snow country: snow-laden conifers, frosted shrubs, dead grass in snow drifts, icicles', ()),
+    'snow': Theme('snow', '雪之国', 'snow country: snow-laden conifers, frosted shrubs, dead grass in snow drifts, icicles',
+                  (Pool('rmsnow', 'decor', 'plant'), Pool('rmsnow', 'decor', 'ice'))),
 }
 
 
+def staged_pictures(theme: Theme, pool: Pool) -> list[Path]:
+    """The painted pictures of a pool that is not in GameData yet, in the order install_theme_decor.py numbers them."""
+    return sorted((STAGED / theme.key).glob(f'{pool.l1}_*.png'))
+
+
 def load_assets(root, theme: Theme) -> tuple[list[DecorAsset], list[str]]:
-    """(the pictures of this theme with their sizes, what is missing). `root` is the parsed GameData."""
+    """(the pictures of this theme with their sizes, what is missing). `root` is the parsed GameData.
+
+    A pool that is only painted, not installed, still gives its pictures (so the map can be drawn and checked) and is reported as not installed: maps that use it must not be written until it is."""
     assets, missing = [], []
     objects = fields(root['Obj'])
     for pool in theme.pools:
         pieces = _pool_pieces(objects, pool)
+        if not pieces and staged_pictures(theme, pool):
+            for l2, path in enumerate(staged_pictures(theme, pool)):
+                assets.append(DecorAsset(theme.key, pool.set_name, pool.l0, pool.l1, str(l2), *Image.open(path).size))
+            missing.append(f'pool {pool.set_name}.{pool.l0}.{pool.l1} is painted but not installed in GameData (install_theme_decor.py)')
+            continue
         if not pieces:
             missing.append(f'pool {pool.set_name}.{pool.l0}.{pool.l1} has no pictures')
         for l2, frames in pieces.items():
