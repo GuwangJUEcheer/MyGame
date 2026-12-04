@@ -981,6 +981,25 @@ def load_movie_dungeons() -> dict[int, dict]:
 
 
 MOVIE_DUNGEONS = load_movie_dungeons()
+
+
+def load_movie_map_bosses() -> dict[int, dict]:
+    """The Bosses standing on the first map of each movie dungeon (id -> level, special jutsu, map), written by tools/content_patches/add_movie_map_bosses.py."""
+    path = Path(__file__).with_name("movie_map_bosses.json")
+    if not path.exists():
+        return {}
+    return {int(boss_id): row for boss_id, row in json.loads(path.read_text(encoding="utf-8")).items()}
+
+
+MOVIE_MAP_BOSSES = load_movie_map_bosses()
+# What one of those Bosses drops, all on the ground: 20 money bags of (level x 10) gold, 20 each of three coupon packs, 手里剑木桩, 手里剑替身木桩 and 轮回灵符 (20 each, half the time),
+# one pile of level-1 勾玉 (1,000 up to the stack limit, shown as one item that adds the whole count when picked up) and 精玉灵珠 (10 at level 100, one more per 10 levels, at most 20).
+MOVIE_MAP_BOSS_MONEY_BAGS = 20
+MOVIE_MAP_BOSS_GOLD_PER_LEVEL = 10
+MOVIE_MAP_BOSS_PACK_ITEMS = ((11_000_160, 20, 5_000), (11_000_161, 20, 5_000), (11_000_162, 20, 5_000),     # 10 / 20 / 50 点券, count, chance per 10,000
+                             (16_000_032, 20, 5_000), (16_000_036, 20, 5_000), (16_000_062, 20, 5_000))
+LEVEL_ONE_JADE_ID, LEVEL_ONE_JADE_MIN = 13_101_900, 1_000
+SPIRIT_JADE_BEAD_ID = 16_000_031
 MOVIE_COPY_OF_MAP = {map_id: copy_id for copy_id, row in MOVIE_DUNGEONS.items() for map_id in row["portalMaps"]}
 MOVIE_PORTAL_OBJECT_BASE = 930_000_000
 BOSS_TURN_DEAD_ZONE_PX = 40               # a Boss turns to its target only once the target is this far to one side of it
@@ -49227,6 +49246,8 @@ class FakeFlashSession:
                       for item_id, count, chance in BOSS_RANDOM_DROPS.get(monster.template_id, ())),
                 drop_batch_positions,
             )
+        if monster.template_id in MOVIE_MAP_BOSSES:
+            self._spawn_monster_drop_overrides(monster, self._movie_map_boss_rows(definition), drop_batch_positions)
         if monster.summoned_by_boss_reel:
             self._spawn_monster_drop_overrides(
                 monster, self._boss_reel_card_rows(), drop_batch_positions,
@@ -50462,6 +50483,21 @@ class FakeFlashSession:
         """One 元宝袋 holding the Boss's level x 20 yuanbao."""
         amount = definition.level * WORLD_BOSS_YUANBAO_PER_LEVEL
         return ({"itemId": YUANBAO_BAG_ID, "count": 1, "yuanbao": amount, "prob10000": 10_000, "bind": False},)
+
+    @staticmethod
+    def spirit_jade_bead_count(level: int) -> int:
+        """精玉灵珠 of a Boss: 10 at level 100 and below, one more per 10 levels, 20 at level 200 and above."""
+        return max(10, min(20, 10 + (level - 100) // 10))
+
+    def _movie_map_boss_rows(self, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """The drops of a movie dungeon's first-map Boss (see MOVIE_MAP_BOSS_PACK_ITEMS)."""
+        jade_stack = GAME_DATA_CATALOG.get_item_definition(LEVEL_ONE_JADE_ID).stack_max
+        rows: list[dict[str, Any]] = [
+            {"kind": "money", "count": definition.level * MOVIE_MAP_BOSS_GOLD_PER_LEVEL, "prob10000": 10_000} for _ in range(MOVIE_MAP_BOSS_MONEY_BAGS)]
+        rows += [{"itemId": item_id, "count": count, "prob10000": chance, "bind": False} for item_id, count, chance in MOVIE_MAP_BOSS_PACK_ITEMS]
+        rows.append({"itemId": LEVEL_ONE_JADE_ID, "count": self.random.randint(LEVEL_ONE_JADE_MIN, jade_stack), "prob10000": 10_000, "bind": False})
+        rows.append({"itemId": SPIRIT_JADE_BEAD_ID, "count": self.spirit_jade_bead_count(definition.level), "prob10000": 10_000, "bind": False})
+        return tuple(rows)
 
     @staticmethod
     def _eight_gates_rows(definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
