@@ -23,7 +23,17 @@ def key_out(picture: Image.Image, tolerance: tuple[int, int] = (60, 140)) -> Ima
     alpha = np.clip((distance - tolerance[0]) / (tolerance[1] - tolerance[0]), 0, 1)
     safe = np.maximum(alpha, 0.05)[..., None]
     clean = np.clip((rgb - (1 - alpha[..., None]) * np.array(KEY, np.float32)) / safe, 0, 255)
+    clean = remove_magenta_cast(clean)
     return Image.fromarray(np.dstack([clean.astype(np.uint8), (alpha * 255).astype(np.uint8)]), "RGBA")
+
+
+def remove_magenta_cast(rgb: np.ndarray, strength: float = 0.9) -> np.ndarray:
+    """The key colour tints what the model draws next to it (pale skin turns lilac). Where red and blue both exceed green, raise green toward them.
+    Olive leaves (blue below green), orange fire and black outlines are untouched by this."""
+    result = rgb.copy()
+    excess = np.clip(np.minimum(rgb[..., 0], rgb[..., 2]) - rgb[..., 1], 0, None)
+    result[..., 1] = np.clip(rgb[..., 1] + excess * strength, 0, 255)
+    return result
 
 
 def keep_main_figure(image: Image.Image, floor: int = 24, reach: int = 3) -> Image.Image:
@@ -54,14 +64,21 @@ def keep_main_figure(image: Image.Image, floor: int = 24, reach: int = 3) -> Ima
     return Image.fromarray(result, "RGBA")
 
 
-def to_game_frame(picture: Image.Image, canvas: tuple[int, int], feet_y: int) -> Image.Image:
-    """The model's SCALEd picture back to the game canvas, then shifted up or down so the lowest opaque row sits on feet_y (the original frames' ground line)."""
+def mass_centre_x(frame: Image.Image) -> float:
+    """Where the opaque pixels sit horizontally on average: the figure's balance point, steadier than the bounding box (claws and tails stretch that)."""
+    columns = np.nonzero(np.asarray(frame.getchannel("A")) > 40)[1]
+    return float(columns.mean())
+
+
+def to_game_frame(picture: Image.Image, canvas: tuple[int, int], feet_y: int, centre_x: float) -> Image.Image:
+    """The model's SCALEd picture back to the game canvas, shifted so the lowest opaque row sits on feet_y (the original frames' ground line)
+    and the figure's balance point sits on centre_x (the original frames' average)."""
     small = keep_main_figure(key_out(picture.resize((canvas[0] * SCALE, canvas[1] * SCALE), Image.LANCZOS)).resize(canvas, Image.LANCZOS))
     box = small.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox()
     if box is None:
         raise ValueError("the picture is empty after keying")
     shifted = Image.new("RGBA", canvas, (0, 0, 0, 0))
-    shifted.alpha_composite(small, (0, feet_y - (box[3] - 1)))
+    shifted.alpha_composite(small, (round(centre_x - mass_centre_x(small)), feet_y - (box[3] - 1)))
     return shifted
 
 

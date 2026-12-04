@@ -5,10 +5,10 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 9.289,
-  "calls": 231,
-  "images": 222,
-  "failures": 9,
+  "total_usd": 9.521,
+  "calls": 238,
+  "images": 228,
+  "failures": 10,
   "cache_hits": 24,
   "entries": [
     {
@@ -2782,6 +2782,90 @@
       "error": "",
       "seconds": 14.3,
       "path": "cache\\anim_1000062_inbetween4-c1725781aa3cbd7f.png"
+    },
+    {
+      "name": "anim_1000100_key0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1136x1136",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.0,
+      "status": "failed",
+      "error": "HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 02179635015189145fbeaee288e5855715c9c7643a6f5a8d47f89\",\"param\":\"\",\"type\":\"BadRequest\"}}",
+      "seconds": 14.8,
+      "path": ""
+    },
+    {
+      "name": "anim_1000077_key0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1192x1192",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 16.1,
+      "path": "cache\\anim_1000077_key0-39f2c55973bbcc1b.png"
+    },
+    {
+      "name": "anim_1000077_key3",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1192x1192",
+      "references": 3,
+      "estimated_usd": 0.044,
+      "charged_usd": 0.044,
+      "status": "ok",
+      "error": "",
+      "seconds": 20.9,
+      "path": "cache\\anim_1000077_key3-4c4c4a876d147d0d.png"
+    },
+    {
+      "name": "anim_1000077_key5",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1192x1192",
+      "references": 3,
+      "estimated_usd": 0.044,
+      "charged_usd": 0.044,
+      "status": "ok",
+      "error": "",
+      "seconds": 17.0,
+      "path": "cache\\anim_1000077_key5-373015dd92f4e5a7.png"
+    },
+    {
+      "name": "anim_1000077_inbetween1",
+      "model": "dola-seedream-5-0-flash-260915",
+      "size": "1192x1192",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 13.1,
+      "path": "cache\\anim_1000077_inbetween1-6ba16b7dec32678e.png"
+    },
+    {
+      "name": "anim_1000077_inbetween2",
+      "model": "dola-seedream-5-0-flash-260915",
+      "size": "1192x1192",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 12.3,
+      "path": "cache\\anim_1000077_inbetween2-55f662cc39c29aee.png"
+    },
+    {
+      "name": "anim_1000077_inbetween4",
+      "model": "dola-seedream-5-0-flash-260915",
+      "size": "1192x1192",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 13.3,
+      "path": "cache\\anim_1000077_inbetween4-ff7c876e263b0d6e.png"
     }
   ]
 }

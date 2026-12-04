@@ -61,6 +61,14 @@ SAMPLES = {
          3: "mid-swing: rearing up on the hind legs, one front paw raised high with claws out, mouth open roaring, tails lifted",
          5: "follow-through: the front paw slammed down in front, body low and stretched forward, mouth open, tails swept forward"},
         {1: (0, 3, "one third of the way"), 2: (0, 3, "two thirds of the way"), 4: (3, 5, "halfway")}),
+    "1000077": Sample(
+        "1000077", "attack2",
+        "a huge hulking grey-skinned brute with massive muscular arms, a torn brown loincloth and cloth wraps on the legs, heavy iron shackles with chains on the wrists",
+        149, (75, 134), 80,
+        {0: "wind-up: leaning back, the right arm pulled far back behind the body with the shackle chain trailing, the left fist guarding in front, weight on the back leg",
+         3: "mid-swing: the torso twisting forward, the right arm swinging in a wide horizontal arc at chest height in front, the chain whipping behind the fist",
+         5: "follow-through: the right arm fully extended forward at chest height, the body leaning far forward with one big step, the chain stretched out"},
+        {1: (0, 3, "one third of the way"), 2: (0, 3, "two thirds of the way"), 4: (3, 5, "halfway")}),
 }
 
 STYLE = ("Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. "
@@ -87,6 +95,26 @@ def call(sample: Sample, step: str, model: str, prompt: str, references: list[Pa
     record.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{step}: {model} {cost:.3f} USD -> {path.name}   (samples {spent()[0]:.3f}/{SAMPLE_BUDGET}, total {spent()[1]:.3f}/{TOTAL_BUDGET})", flush=True)
     return path
+
+
+def extract_sources(sample: Sample) -> None:
+    """The Mob record's own attack1 and stand frames as PNGs, plus a table of their canvas, origin and delay (read-only on the game files)."""
+    import extract_mob_refs
+    import anim_package
+    root = anim_package.fields(anim_package.story.amf.Parser((anim_package.story.LIVE / "dat/GameData.dat").read_bytes()).value())
+    raw = anim_package.fields(root["Mob"])[sample.mob_id]
+    record = anim_package.fields(anim_package.unpack(raw)) if isinstance(raw, (bytes, bytearray)) else anim_package.fields(raw)
+    folder = sample.folder / "source"
+    folder.mkdir(parents=True, exist_ok=True)
+    swfs: dict[str, dict] = {}
+    for action in ("attack1", "stand"):
+        for key, frame in sorted(anim_package.fields(record[action]).items(), key=lambda kv: int(kv[0])):
+            frame = anim_package.plain(frame)
+            swf = frame["value"]["swfName"]
+            images = swfs.setdefault(swf, extract_mob_refs.frames_of(anim_package.story.LIVE / "swf" / "Mob" / f"{swf}.swf"))
+            name = frame["value"]["className"]
+            images[name].save(folder / f"{name}.png")
+            print(action, key, name, images[name].size, "origin", frame["origin"], "delay", frame.get("delay"), "lt", frame["lt"], "rb", frame["rb"], "head", frame["head"])
 
 
 def original_reference(sample: Sample, name: str) -> Path:
@@ -135,10 +163,11 @@ def assemble(sample: Sample) -> None:
     """Keyed frames in order, the original attack1 beside them for scale, and the table the SWF step will read."""
     original = [Image.open(p).convert("RGBA") for p in sorted((sample.folder / "source").glob("*_attack1_*.png"))]
     feet_y = max(f.getchannel("A").point(lambda v: 255 if v > 40 else 0).getbbox()[3] for f in original) - 1
+    centre_x = sum(anim_frames.mass_centre_x(f) for f in original) / len(original)
     frames, table = [], []
     for number in range(sample.frames):
         picture = key_path(sample, number) if number in sample.keys else sample.folder / "inbetween" / f"frame_{number}.png"
-        frame = anim_frames.to_game_frame(Image.open(picture), (sample.canvas, sample.canvas), feet_y)
+        frame = anim_frames.to_game_frame(Image.open(picture), (sample.canvas, sample.canvas), feet_y, centre_x)
         (sample.folder / "frames").mkdir(exist_ok=True)
         frame.save(sample.folder / "frames" / f"{sample.mob_id}_{sample.action}_{number}.png")
         lt_x, lt_y, rb_x, rb_y = anim_frames.body_rect(frame, sample.origin)
@@ -157,4 +186,4 @@ def assemble(sample: Sample) -> None:
 
 if __name__ == "__main__":
     stage, mob_id = sys.argv[1], sys.argv[2]
-    {"keys": make_keys, "inters": make_inbetweens, "assemble": assemble}[stage](SAMPLES[mob_id])
+    {"sources": extract_sources, "keys": make_keys, "inters": make_inbetweens, "assemble": assemble}[stage](SAMPLES[mob_id])
