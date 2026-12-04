@@ -45,9 +45,17 @@ class RankingValueTests(unittest.TestCase):
         self.assertEqual(values, {"SPIRIT_EATEN": 11, "YUANBAO_SPENT": 22, "MONSTER_KILLS": 33, "TOWER_TOP": 44, "HIDDEN_BOSS": 55})
 
 
+class SpecialSkillCountTests(unittest.TestCase):
+    def test_only_learned_special_skills_are_counted(self):
+        state = game.SinglePlayerState.default()
+        state.skills = {skill_id: game.SkillState(skill_id) for skill_id in (9029, 9031, 1001)}
+        session = object.__new__(game.FakeFlashSession)
+        self.assertEqual(session._ranking_value_for_state(state, "SPECIAL_SKILLS"), 2)
+
+
 class MilestoneRankingDataTests(unittest.TestCase):
-    TITLES = {"SPIRIT_EATEN": "宇智波斑", "YUANBAO_SPENT": "千两豪掷", "MONSTER_KILLS": "青春之忍", "TOWER_TOP": "登峰仙忍", "HIDDEN_BOSS": "黄粱一梦"}
-    MINIMUMS = {"SPIRIT_EATEN": 100, "YUANBAO_SPENT": 101, "MONSTER_KILLS": 1, "TOWER_TOP": 10, "HIDDEN_BOSS": 1}
+    TITLES = {"SPIRIT_EATEN": "宇智波斑", "YUANBAO_SPENT": "千两豪掷", "MONSTER_KILLS": "青春之忍", "TOWER_TOP": "登峰仙忍", "HIDDEN_BOSS": "黄粱一梦", "SPECIAL_SKILLS": "忍术教授"}
+    MINIMUMS = {"SPIRIT_EATEN": 100, "YUANBAO_SPENT": 101, "MONSTER_KILLS": 1, "TOWER_TOP": 10, "HIDDEN_BOSS": 1, "SPECIAL_SKILLS": 1}
 
     def test_each_ranking_is_defined_with_its_minimum(self):
         definitions = {row["valueType"]: row for row in game.GAME_DATA_CATALOG.paihang_definitions()}

@@ -85,6 +85,7 @@ def opened_mai_count(progression: Any) -> int:
     )
 
 
+SPECIAL_SKILL_IDS = range(9_029, 9_034)  # the five skills of the client's 特别技能 tab (Job0.SpecialSkill1..5)
 UNRANKED_BADGE_TYPES = frozenset({"BYAKUGAN"})  # everyone who qualifies gets the badge, not only the top ten
 SHINRA_TENSEI_SKILL_ID = 4_009
 SHINRA_TENSEI_FIXED_COOLDOWN_MS = 5_000
@@ -3351,6 +3352,10 @@ class SkillState:
     skill_id: int
     level: int = 1
     master_level: int = 0
+
+
+def learned_special_skill_count(skills: dict[int, SkillState]) -> int:
+    return sum(1 for skill_id in SPECIAL_SKILL_IDS if skill_id in skills)
 
 
 @dataclass
@@ -29700,6 +29705,7 @@ class FakeFlashSession:
             "MONSTER_KILLS": progression.total_monster_kills,
             "TOWER_TOP": progression.tower_max_level,
             "HIDDEN_BOSS": progression.hidden_boss_kills,
+            "SPECIAL_SKILLS": learned_special_skill_count(state.skills),
             "PVE": progression.pve_progress,
             "WU_GONG": progression.wu_gong_progress
             or sum(max(0, skill.level) for skill in state.skills.values()),
@@ -29809,6 +29815,7 @@ class FakeFlashSession:
             "MONSTER_KILLS": progression.total_monster_kills,
             "TOWER_TOP": progression.tower_max_level,
             "HIDDEN_BOSS": progression.hidden_boss_kills,
+            "SPECIAL_SKILLS": learned_special_skill_count(self.store.state.skills),
             "PVE": progression.pve_progress,
             "WU_GONG": progression.wu_gong_progress
             or sum(max(0, skill.level) for skill in self.store.state.skills.values()),
