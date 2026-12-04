@@ -26,9 +26,12 @@ WIPE_FEATHER = 4
 WIPE_LEFT, WIPE_RIGHT = 42, 97                                              # columns where the old lettering and its outline are removed (the background there is transparent)
 # Measured on the old banners: the face is bright (about 245, 235, 65 at its brightest); the body runs from orange above to yellow below,
 # the top-left rim of every stroke is lit pale yellow and the bottom-right rim is a darker orange; the outline is a dark shade of the cloud's hue at ~75 % opacity.
-BODY_STOPS = ((0.0, (232, 142, 42)), (0.45, (246, 192, 52)), (1.0, (252, 228, 72)))
+# The old lettering also runs from orange on the left to pure gold on the right, so the face blends two vertical gradients across the title.
+ORANGE_STOPS = ((0.0, (236, 138, 40)), (0.5, (247, 178, 46)), (1.0, (252, 214, 70)))
+GOLD_STOPS = ((0.0, (250, 196, 48)), (0.5, (255, 226, 58)), (1.0, (255, 242, 112)))
+GOLD_SHARE_LEFT, GOLD_SHARE_RIGHT = 0.20, 0.95
 RIM_LIGHT, RIM_SHADE = (255, 243, 130), (196, 92, 22)
-OUTLINE_VALUE, OUTLINE_OPACITY = 0.30, 0.95
+OUTLINE_VALUE, OUTLINE_OPACITY = 0.12, 0.95
 FONTS = {
     "noto600": (ROOT / "www/fonts/NotoSansSC-VF.ttf", 600),          # the project's own font
     "dengb": (Path("C:/Windows/Fonts/Dengb.ttf"), None),
@@ -51,12 +54,17 @@ def wipe_old_lettering(banner: Image.Image) -> Image.Image:
     return Image.fromarray(pixels.astype(np.uint8))
 
 
+def vertical_ramp(stops, height: int) -> np.ndarray:
+    positions, colours = zip(*stops)
+    return np.stack([np.interp(np.linspace(0, 1, height), positions, [colour[i] for colour in colours]) for i in range(3)], axis=1)
+
+
 def fill_gradient(size: tuple[int, int]) -> Image.Image:
+    """Orange-to-yellow downwards, and from mostly orange on the left to mostly pure gold on the right."""
     width, height = size
-    rows = np.linspace(0, 1, height)
-    positions, colours = zip(*BODY_STOPS)
-    channels = [np.interp(rows, positions, [colour[i] for colour in colours]) for i in range(3)]
-    return Image.fromarray(np.repeat(np.stack(channels, axis=1)[:, None, :], width, axis=1).astype(np.uint8)).convert("RGBA")
+    gold_share = np.linspace(GOLD_SHARE_LEFT, GOLD_SHARE_RIGHT, width)[None, :, None]
+    orange, gold = vertical_ramp(ORANGE_STOPS, height)[:, None, :], vertical_ramp(GOLD_STOPS, height)[:, None, :]
+    return Image.fromarray((orange * (1 - gold_share) + gold * gold_share).astype(np.uint8)).convert("RGBA")
 
 
 def glyph_mask(text: str, font_key: str) -> Image.Image:
@@ -125,10 +133,27 @@ def side_by_side(rows: list[tuple[str, Image.Image]], path: Path, zoom: int = 6)
     sheet.save(path)
 
 
+BADGES = (
+    Badge("六道后裔", 7),    # blue-lavender cloud
+    Badge("宇智波斑", 37),   # red
+    Badge("千两豪掷", 28),   # gold
+    Badge("青春之忍", 13),   # green
+    Badge("登峰仙忍", 10),   # blue
+    Badge("黄粱一梦", 22),   # purple
+)
+FONT_KEY = "noto600"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sample", type=Path, help="font comparison of one title beside the old banners")
+    parser.add_argument("--six", type=Path, help="all six badges beside three old banners")
     arguments = parser.parse_args()
+    if arguments.six:
+        old = old_art.old_banner_images()
+        rows = [("旧 十大影忍", old[7]), ("旧 十大瞳术", old[37]), ("旧 传说忍者", old[28])]
+        rows += [(f"新 {badge.text}", build(badge, FONT_KEY)) for badge in BADGES]
+        side_by_side(rows, arguments.six, zoom=5)
     if arguments.sample:
         old = old_art.old_banner_images()
         badge = Badge("宇智波斑", 37)
