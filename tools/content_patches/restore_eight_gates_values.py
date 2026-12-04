@@ -1,4 +1,6 @@
-"""Puts the 八门 gate and point values back to what the game shipped with (before balance-r2-growth-v1 scaled them by 24-48 times).
+"""Sets the 八门 gate and point values to what the game shipped with (before balance-r2-growth-v1 scaled them by 24-48 times), except that the
+later lists are stronger: list 3 is LIST_FACTORS[3] times and list 4 LIST_FACTORS[4] times the original attack, defence, life and chakra values
+(critical and evasion stay, the game caps them). Every run starts from the original, so running it again changes nothing.
 
 The original GameData is read from git (the commit before efa010c); only the `value` of every gate and every point of Mai is copied from it, so the
 rest of the current GameData (every other system, every later patch) stays as it is. A gate or point that does not exist in both is an error.
@@ -23,6 +25,9 @@ LIVE = story.LIVE
 REPO = Path(__file__).resolve().parents[2]
 BALANCE_COMMIT = "efa010c"
 MARKER = "eight-gates-original-values-v1"
+STRONGER_MARKER = "eight-gates-late-lists-v1"
+LIST_FACTORS = {"3": 1.5, "4": 5}
+SCALED_ATTRIBUTES = ("atk", "def", "maxhp", "maxmp")
 DAT = "www/act_web_nya_208_isolated/dat/GameData.dat"
 ATTRIBUTES = ("atk", "def", "maxhp", "maxmp", "bsk", "avd")
 
@@ -65,18 +70,23 @@ def restore(current_raw: bytes, original_raw: bytes, manifest: dict):
             if set(new_points) != set(old_points):
                 raise ValueError(f"list {list_id} gate {gate_id}: the points differ")
             holders += [(new_points[key], old_points[key]) for key in new_points]
+            factor = LIST_FACTORS.get(str(list_id), 1)
             for target, source in holders:
                 if fields(target)["attr"] != fields(source)["attr"]:
                     raise ValueError(f"list {list_id} gate {gate_id}: an attribute differs")
-                if fields(target)["value"] != fields(source)["value"]:
-                    put(target, "value", fields(source)["value"])
+                wanted = fields(source)["value"]
+                if fields(source)["attr"] in SCALED_ATTRIBUTES:
+                    wanted = max(1, round(wanted * factor))
+                if fields(target)["value"] != wanted:
+                    put(target, "value", wanted)
                     changed += 1
         put(mai_node, list_id, story.pack(new_list))
     data = story.amf.write(current)
     result = json.loads(json.dumps(manifest))
     result["runtimeGameDataSha256"] = hashlib.sha256(data).hexdigest()
-    if MARKER not in result["projectOverlays"]:
-        result["projectOverlays"].append(MARKER)
+    for marker in (MARKER, STRONGER_MARKER):
+        if marker not in result["projectOverlays"]:
+            result["projectOverlays"].append(marker)
     return data, result, changed
 
 
