@@ -5,9 +5,9 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 9.057,
-  "calls": 225,
-  "images": 216,
+  "total_usd": 9.289,
+  "calls": 231,
+  "images": 222,
   "failures": 9,
   "cache_hits": 24,
   "entries": [
@@ -2710,6 +2710,78 @@
       "error": "",
       "seconds": 24.6,
       "path": "cache\\mv7_decor_0-b723ec2585de3b23.png"
+    },
+    {
+      "name": "anim_1000062_key0",
+      "model": "dola-seedream-5-5-261028",
+      "size": "992x992",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 18.8,
+      "path": "cache\\anim_1000062_key0-7232785f96452f30.png"
+    },
+    {
+      "name": "anim_1000062_key3",
+      "model": "dola-seedream-5-5-261028",
+      "size": "992x992",
+      "references": 3,
+      "estimated_usd": 0.044,
+      "charged_usd": 0.044,
+      "status": "ok",
+      "error": "",
+      "seconds": 17.5,
+      "path": "cache\\anim_1000062_key3-1b4245edabd8ba72.png"
+    },
+    {
+      "name": "anim_1000062_key5",
+      "model": "dola-seedream-5-5-261028",
+      "size": "992x992",
+      "references": 3,
+      "estimated_usd": 0.044,
+      "charged_usd": 0.044,
+      "status": "ok",
+      "error": "",
+      "seconds": 18.3,
+      "path": "cache\\anim_1000062_key5-6a9fcb4a10c1660b.png"
+    },
+    {
+      "name": "anim_1000062_inbetween1",
+      "model": "dola-seedream-5-0-flash-260915",
+      "size": "992x992",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 12.3,
+      "path": "cache\\anim_1000062_inbetween1-6e496980e3484188.png"
+    },
+    {
+      "name": "anim_1000062_inbetween2",
+      "model": "dola-seedream-5-0-flash-260915",
+      "size": "992x992",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 13.4,
+      "path": "cache\\anim_1000062_inbetween2-27d0f6bad3bb0692.png"
+    },
+    {
+      "name": "anim_1000062_inbetween4",
+      "model": "dola-seedream-5-0-flash-260915",
+      "size": "992x992",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 14.3,
+      "path": "cache\\anim_1000062_inbetween4-c1725781aa3cbd7f.png"
     }
   ]
 }

@@ -55,10 +55,11 @@ def save_ledger(ledger: dict) -> None:
     LEDGER.write_text(json.dumps(ledger, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def generate(name: str, prompt: str, size: tuple[int, int], references: list[Path] = (), *, force: bool = False) -> Path:
-    """Return the path of the generated PNG for this exact request, calling the model only when it has not been generated before."""
+def generate(name: str, prompt: str, size: tuple[int, int], references: list[Path] = (), *, force: bool = False, model: str = MODEL) -> Path:
+    """Return the path of the generated PNG for this exact request, calling the model only when it has not been generated before.
+    model defaults to Seedream 5.5; any other model is priced at the same table (the price of the cheaper one is not published in the repo, so this is the safe side)."""
     width, height = size
-    key = hashlib.sha256(json.dumps([MODEL, prompt, width, height, [hashlib.sha256(p.read_bytes()).hexdigest() for p in references]]).encode()).hexdigest()[:16]
+    key = hashlib.sha256(json.dumps([model, prompt, width, height, [hashlib.sha256(p.read_bytes()).hexdigest() for p in references]]).encode()).hexdigest()[:16]
     CACHE.mkdir(parents=True, exist_ok=True)
     target = CACHE / f"{name}-{key}.png"
     cost = estimate(width, height, len(references))
@@ -78,7 +79,7 @@ def generate(name: str, prompt: str, size: tuple[int, int], references: list[Pat
         api_key = os.environ.get("ARK_API_KEY", "")
         if not api_key:
             raise RuntimeError("ARK_API_KEY is not set in this environment")
-        body = {"model": MODEL, "prompt": prompt, "size": f"{width}x{height}", "response_format": "b64_json", "watermark": False}
+        body = {"model": model, "prompt": prompt, "size": f"{width}x{height}", "response_format": "b64_json", "watermark": False}
         if references:
             body["image"] = ["data:image/png;base64," + base64.b64encode(p.read_bytes()).decode() for p in references]
         request = urllib.request.Request(ENDPOINT, json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
@@ -97,7 +98,7 @@ def generate(name: str, prompt: str, size: tuple[int, int], references: list[Pat
         ledger["images"] += 1 if status == "ok" else 0
         ledger["failures"] += 0 if status == "ok" else 1
         ledger["total_usd"] = round(ledger["total_usd"] + charged, 4)
-        ledger["entries"].append({"name": name, "model": MODEL, "size": f"{width}x{height}", "references": len(references), "estimated_usd": cost, "charged_usd": charged,
+        ledger["entries"].append({"name": name, "model": model, "size": f"{width}x{height}", "references": len(references), "estimated_usd": cost, "charged_usd": charged,
                                   "status": status, "error": error, "seconds": round(time.time() - started, 1), "path": str(target.relative_to(ROOT)) if status == "ok" else ""})
         save_ledger(ledger)
     if status != "ok":
