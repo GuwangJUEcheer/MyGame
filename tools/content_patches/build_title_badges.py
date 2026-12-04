@@ -21,6 +21,7 @@ sys.path.insert(0, str(HERE))
 import match_title_font as old_art  # noqa: E402
 
 SUPERSAMPLE = 8
+LETTERING_MARGIN = 9                                                          # pixels around the glyph box that the lettering layer (outline and near glow) may use
 TEXT_LEFT, TEXT_RIGHT, TEXT_TOP, TEXT_BOTTOM = 42.0, 96.5, 6.0, 19.0      # median glyph box of the old banners, in banner pixels
 WIPE_FEATHER = 4
 WIPE_LEFT, WIPE_RIGHT = 42, 97                                              # columns where the old lettering and its outline are removed (the background there is transparent)
@@ -32,6 +33,13 @@ WIPE_LEFT, WIPE_RIGHT = 42, 97                                              # co
 # its last two run the other way, orange above and yellow below. Each character gets the colour bands of the same position, six bands from its top to its bottom.
 STYLE_BANNER = 28
 BANDS = 6
+# The warm backlight of 传说忍者, measured on its bitmap outside the lettering (alpha 0-255):
+#  - near glow, yellow (239,225,23), opacity 63 two pixels from a stroke, 36 at three, 17 at four, 5 at five: a gaussian of sigma ~2.1 px, about 0.38 at the stroke edge;
+#  - fog over the band between the clouds, yellow-green gold (225,210,22), opacity ~40 at the top and bottom rows, stronger in the middle.
+NEAR_GLOW_COLOUR, NEAR_GLOW_SIGMA, NEAR_GLOW_GAIN = (239, 225, 23), 2.6, 1.4
+FOG_COLOUR, FOG_FLOOR, FOG_PEAK = (205, 208, 28), 0.0, 0.24
+FOG_SIGMA_X, FOG_SIGMA_Y = 30, 6.0
+FOG_LEFT, FOG_RIGHT, FOG_FEATHER = 30, 111, 8
 # Orange-red hot spots inside the strokes, measured on 传说忍者 / 十大影忍 / 十大瞳术 (face pixels with R >= 200, G <= 125, B <= 80, mean about 233,113,22):
 # per character position (centre x, centre y as fractions of the character cell, radius x, radius y, strength). They sit mostly in the upper half of the last two characters.
 HOTSPOTS = ((0.46, 0.67, 0.16, 0.16, 0.55), (0.29, 0.82, 0.16, 0.14, 0.50), (0.55, 0.12, 0.26, 0.16, 0.75), (0.62, 0.26, 0.26, 0.20, 0.95))
@@ -121,9 +129,9 @@ def glyph_mask(text: str, font_key: str) -> Image.Image:
     return mask
 
 
-def lettering_layers(text: str, font_key: str, hue: float, hot: tuple[int, int, int]) -> Image.Image:
+def lettering_layers(text: str, font_key: str, hue: float, hot: tuple[int, int, int], near_glow: bool = True) -> Image.Image:
     """1 px outline (near-black top/left, dark red-brown bottom/right), face from the sampled colour field with a lit left/top and shaded right/bottom rim, and a faint glow of the cloud's hue."""
-    margin = 4
+    margin = LETTERING_MARGIN
     mask = glyph_mask(text, font_key)
     big = (mask.width + 2 * margin * SUPERSAMPLE, mask.height + 2 * margin * SUPERSAMPLE)
     body = Image.new("L", big, 0)
@@ -131,9 +139,8 @@ def lettering_layers(text: str, font_key: str, hue: float, hot: tuple[int, int, 
     reach = SUPERSAMPLE
     outline = body.filter(ImageFilter.MaxFilter(2 * reach + 1))
     shadow_side = ImageChops.lighter(ImageChops.lighter(ImageChops.offset(body, reach, 0), ImageChops.offset(body, 0, reach)), ImageChops.offset(body, reach, reach))
-    tint = tuple(int(c * 255) for c in colorsys.hsv_to_rgb(hue, 0.65, 0.95))
-    layer = Image.new("RGBA", big, tint + (0,))
-    layer.putalpha(outline.filter(ImageFilter.GaussianBlur(SUPERSAMPLE * 1.2)).point(lambda v: int(v * 0.22)))
+    layer = Image.new("RGBA", big, NEAR_GLOW_COLOUR + (0,))
+    layer.putalpha(body.filter(ImageFilter.GaussianBlur(SUPERSAMPLE * NEAR_GLOW_SIGMA)).point(lambda v: min(255, int(v * NEAR_GLOW_GAIN)) if near_glow else 0))
     layer.paste(Image.new("RGBA", big, OUTLINE_TOP_LEFT + (255,)), mask=outline.point(lambda v: int(v * OUTLINE_OPACITY)))
     layer.paste(Image.new("RGBA", big, OUTLINE_BOTTOM_RIGHT + (255,)), mask=ImageChops.multiply(shadow_side, outline).point(lambda v: int(v * OUTLINE_OPACITY)))
     face = Image.new("RGBA", big, (0, 0, 0, 0))
@@ -153,12 +160,25 @@ def cloud_hue(banner: Image.Image) -> float:
     return colorsys.rgb_to_hsv(*(coloured[:, :3].mean(axis=0) / 255))[0]
 
 
-def build(badge: Badge, font_key: str) -> Image.Image:
+def fog_band(size: tuple[int, int]) -> Image.Image:
+    """The warm fog: brightest at the middle of the title and spreading out softly (an ellipse of sigma FOG_SIGMA_X by FOG_SIGMA_Y over a faint floor), so no edge shows."""
+    width, height = size
+    columns, rows = np.arange(width)[None, :], np.arange(height)[:, None]
+    spread = np.exp(-(((columns - (TEXT_LEFT + TEXT_RIGHT) / 2) / FOG_SIGMA_X) ** 2 + ((rows - (TEXT_TOP + TEXT_BOTTOM) / 2) / FOG_SIGMA_Y) ** 2) / 2)
+    ends = np.clip(np.minimum(columns - FOG_LEFT, FOG_RIGHT - columns) / FOG_FEATHER, 0, 1)
+    alpha = ((FOG_FLOOR + (FOG_PEAK - FOG_FLOOR) * spread) * ends * 255).astype(np.uint8)
+    fog = Image.new("RGBA", size, FOG_COLOUR + (0,))
+    fog.putalpha(Image.fromarray(alpha))
+    return fog
+
+
+def build(badge: Badge, font_key: str, backlight: bool = True) -> Image.Image:
     donor = old_art.old_banner_images()[badge.donor_bitmap]
     banner = wipe_old_lettering(donor)
-    layer = lettering_layers(badge.text, font_key, cloud_hue(donor), badge.hot)
-    margin = 4
-    banner.alpha_composite(layer, (int(round(TEXT_LEFT)) - margin, int(round(TEXT_TOP)) - margin))
+    if backlight:
+        banner.alpha_composite(fog_band(banner.size))
+    layer = lettering_layers(badge.text, font_key, cloud_hue(donor), badge.hot, near_glow=backlight)
+    banner.alpha_composite(layer, (int(round(TEXT_LEFT)) - LETTERING_MARGIN, int(round(TEXT_TOP)) - LETTERING_MARGIN))
     return banner
 
 
@@ -199,7 +219,7 @@ def main() -> None:
     old = old_art.old_banner_images()
     if arguments.sample:
         new = build(BADGES[1], FONT_KEY)
-        side_by_side([("旧 传说忍者", old[28]), ("新 宇智波斑", new)], arguments.sample)
+        side_by_side([("旧 传说忍者", old[28]), ("新 宇智波斑 无背光", build(BADGES[1], FONT_KEY, backlight=False)), ("新 宇智波斑 背光", new)], arguments.sample)
         zoom = 14
         sheet = Image.new("RGBA", (59 * zoom + 20, 19 * zoom * 2 + 30), (24, 24, 32, 255))
         for row, image in enumerate((old[28], new)):
