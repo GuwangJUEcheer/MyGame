@@ -3452,7 +3452,6 @@ class OfflineProgressionState:
     tower_return_map_id: int = 0
     tower_return_x: int = 0
     tower_return_y: int = 0
-    fb_use_time_short: int = 0
     claimed_achievements: list[str] = field(default_factory=list)
     notified_achievements: list[str] = field(default_factory=list)
     rewarded_achievements: list[str] = field(default_factory=list)
@@ -4354,7 +4353,6 @@ class SinglePlayerState:
             ),
             tower_return_x=int(raw_progression.get("tower_return_x") or 0),
             tower_return_y=int(raw_progression.get("tower_return_y") or 0),
-            fb_use_time_short=max(0, int(raw_progression.get("fb_use_time_short") or 0)),
             claimed_achievements=[str(value) for value in (raw_progression.get("claimed_achievements") or [])],
             notified_achievements=[
                 str(value)
