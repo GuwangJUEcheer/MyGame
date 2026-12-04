@@ -160,13 +160,16 @@ def platforms(game_map) -> list[tuple[int, int, int]]:
     return found
 
 
+PORTAL_SPOT_STEP, PORTAL_SPOT_MARGIN = 100, 80      # candidate spots lie every 100 pixels along a wide platform, 80 pixels in from its ends
+
+
 def free_portal_spot(game_map) -> tuple[int, int]:
-    """The middle of the wide platform that is farthest from every portal already in the map."""
+    """The spot on a wide platform that is farthest from every portal already in the map (each new portal therefore goes to a spot of its own)."""
     portals = [(fields(p)['x'], fields(p)['y']) for p in fields(fields(game_map)['portal']).values()]
-    candidates = [(left, right, y) for left, right, y in platforms(game_map) if right - left >= 300]
-    best = max(candidates, key=lambda c: min(((c[0] + c[1]) // 2 - x) ** 2 + (c[2] - PLATFORM_PORTAL_RISE - py) ** 2 for x, py in portals))
-    left, right, y = best
-    return (left + right) // 2, y - PLATFORM_PORTAL_RISE
+    spots = [(x, y - PLATFORM_PORTAL_RISE)
+             for left, right, y in platforms(game_map) if right - left >= 300
+             for x in range(left + PORTAL_SPOT_MARGIN, right - PORTAL_SPOT_MARGIN + 1, PORTAL_SPOT_STEP)]
+    return max(spots, key=lambda spot: min((spot[0] - x) ** 2 + (spot[1] - py) ** 2 for x, py in portals))
 
 
 def add_entrance(root) -> None:
