@@ -1,0 +1,47 @@
+{
+  "2100245": {
+    "worldBossId": 2100023,
+    "level": 120,
+    "special": 9518,
+    "x": 2081,
+    "copyId": 30002,
+    "mapId": 117010000,
+    "name": "【BOSS】兰克"
+  },
+  "2100246": {
+    "worldBossId": 2100024,
+    "level": 140,
+    "special": 9506,
+    "x": 2173,
+    "copyId": 30003,
+    "mapId": 118010000,
+    "name": "【BOSS】鬼胎"
+  },
+  "2100247": {
+    "worldBossId": 2100024,
+    "level": 140,
+    "special": 9510,
+    "x": 2539,
+    "copyId": 30004,
+    "mapId": 119010000,
+    "name": "【BOSS】阿玛鲁·零尾附身"
+  },
+  "2100248": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9522,
+    "x": 1624,
+    "copyId": 30005,
+    "mapId": 120010000,
+    "name": "【BOSS】壹"
+  },
+  "2100249": {
+    "worldBossId": 2100024,
+    "level": 140,
+    "special": 9506,
+    "x": 1899,
+    "copyId": 30006,
+    "mapId": 121010000,
+    "name": "【BOSS】安禄山·蜘蛛傀儡"
+  }
+}
