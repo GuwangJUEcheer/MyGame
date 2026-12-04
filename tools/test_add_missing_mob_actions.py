@@ -7,7 +7,7 @@ from content_patches import add_missing_mob_actions as actions
 
 LIVE_MANIFEST = json.loads((actions.LIVE / "nya211-gamedata-authority.json").read_text(encoding="utf-8"))
 RAW = (actions.LIVE / "dat/GameData.dat").read_bytes()
-ITEMS = [item for item in actions.packages() if item.marker not in LIVE_MANIFEST["projectOverlays"]]
+ITEMS = [item for item in actions.packages() if item.marker(item.records[0]) not in LIVE_MANIFEST["projectOverlays"]]
 
 
 @unittest.skipUnless(ITEMS, "every sample package is already in the live data")

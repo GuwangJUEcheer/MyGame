@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PIL import Image
@@ -34,6 +34,7 @@ class Sample:
     delay_ms: int
     keys: dict[int, str]               # frame number -> pose description
     inbetweens: dict[int, tuple[int, int, str]]   # frame number -> (from key, to key, how far along it is)
+    records: tuple[str, ...] = ()      # the Mob records that get this action (they share the art); empty = just mob_id
 
     @property
     def folder(self) -> Path:
@@ -71,6 +72,9 @@ SAMPLES = {
         {1: (0, 3, "one third of the way"), 2: (0, 3, "two thirds of the way"), 4: (3, 5, "halfway")}),
 }
 
+SAMPLES["1000062"] = replace(SAMPLES["1000062"], records=("1000062", "1000070"))      # Mob_1000062 is the art of both
+SAMPLES["1000077"] = replace(SAMPLES["1000077"], records=("1000069", "1000077"))      # Mob_1000069 is the art of both
+
 STYLE = ("Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. "
          "Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. "
          "Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.")
@@ -97,7 +101,7 @@ def call(sample: Sample, step: str, model: str, prompt: str, references: list[Pa
     return path
 
 
-def extract_sources(sample: Sample) -> None:
+def extract_sources(sample: Sample) -> dict:
     """The Mob record's own attack1 and stand frames as PNGs, plus a table of their canvas, origin and delay (read-only on the game files)."""
     import extract_mob_refs
     import anim_package
@@ -114,7 +118,26 @@ def extract_sources(sample: Sample) -> None:
             images = swfs.setdefault(swf, extract_mob_refs.frames_of(anim_package.story.LIVE / "swf" / "Mob" / f"{swf}.swf"))
             name = frame["value"]["className"]
             images[name].save(folder / f"{name}.png")
-            print(action, key, name, images[name].size, "origin", frame["origin"], "delay", frame.get("delay"), "lt", frame["lt"], "rb", frame["rb"], "head", frame["head"])
+            if action == "attack1" and key == "0":
+                first = {"canvas": images[name].width, "origin": (frame["origin"]["x"], frame["origin"]["y"]), "delay": int(frame.get("delay") or 80)}
+    first["frames"] = len(anim_package.fields(record["attack1"]))
+    return first
+
+
+def plan(mob_id: str, action: str, look: str, poses: tuple[str, str, str], records: tuple[str, ...]) -> Sample:
+    """A Sample for a gap group: the geometry comes from the Mob's own attack1 (canvas, origin, delay, frame count), the key poses are the three given ones."""
+    first = extract_sources(Sample(mob_id, action, look, 0, (0, 0), 80, {}, {}))
+    count = first["frames"]
+    positions = (0, count // 2, count - 1)
+    keys = dict(zip(positions, poses))
+    inbetweens = {}
+    for frame in range(count):
+        if frame in keys:
+            continue
+        start = max(p for p in positions if p < frame)
+        end = min(p for p in positions if p > frame)
+        inbetweens[frame] = (start, end, f"{round(100 * (frame - start) / (end - start))} percent of the way")
+    return Sample(mob_id, action, look, first["canvas"], first["origin"], first["delay"], keys, inbetweens, records)
 
 
 def original_reference(sample: Sample, name: str) -> Path:

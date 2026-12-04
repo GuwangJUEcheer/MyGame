@@ -42,6 +42,7 @@ def build(sample: anim_samples.Sample) -> Path:
                                    "lt": {"x": row["lt"][0], "y": row["lt"][1]}, "rb": {"x": row["rb"][0], "y": row["rb"][1]}, "head": {"x": row["head"][0], "y": row["head"][1]}}
                for row in table}
     (sample.folder / "package" / f"mob_{sample.action}_section.json").write_text(json.dumps(section, indent=2), encoding="utf-8")
+    (sample.folder / "package" / "records.json").write_text(json.dumps(list(sample.records) or [sample.mob_id]), encoding="utf-8")
     return target
 
 

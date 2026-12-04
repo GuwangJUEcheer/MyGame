@@ -35,10 +35,10 @@ class Package:
     section: dict
     swf_name: str
     swf_path: Path
+    records: tuple[str, ...]          # every Mob record that gets the section; they all point at the one swf
 
-    @property
-    def marker(self) -> str:
-        return f"mob-action-{self.mob_id}-{self.action}-v1"
+    def marker(self, record_id: str) -> str:
+        return f"mob-action-{record_id}-{self.action}-v1"
 
 
 def packages(root: Path = SAMPLES) -> list[Package]:
@@ -46,13 +46,20 @@ def packages(root: Path = SAMPLES) -> list[Package]:
     for folder in sorted(root.glob("*_*/package")):
         mob_id, action = folder.parent.name.split("_", 1)
         section = json.loads((folder / f"mob_{action}_section.json").read_text(encoding="utf-8"))
+        records_file = folder / "records.json"
+        records = tuple(json.loads(records_file.read_text(encoding="utf-8"))) if records_file.exists() else (mob_id,)
         swf_name = f"Mob_{mob_id}_{action}"
-        found.append(Package(mob_id, action, section, swf_name, folder / "swf" / "Mob" / f"{swf_name}.swf"))
+        found.append(Package(mob_id, action, section, swf_name, folder / "swf" / "Mob" / f"{swf_name}.swf", records))
     return found
 
 
 def frame_node(frame: dict):
     return obj(value=obj(**frame["value"]), origin=obj(**frame["origin"]), delay=frame["delay"], lt=obj(**frame["lt"]), rb=obj(**frame["rb"]), head=obj(**frame["head"]))
+
+
+def art_of(record) -> str:
+    """The swf of a record's attack1 pictures: records with the same art draw the same monster."""
+    return str(fields(fields(fields(fields(record)["attack1"])["0"])["value"])["swfName"])
 
 
 def patch(raw: bytes, manifest: dict, items: list[Package]):
@@ -61,17 +68,21 @@ def patch(raw: bytes, manifest: dict, items: list[Package]):
     mobs = fields(fields(node)["Mob"])
     swfs, markers = {}, []
     for item in items:
-        if item.marker in manifest.get("projectOverlays", ()):
-            raise ValueError(f"{item.marker} is already installed")
-        record = unpack(mobs[item.mob_id])
-        if item.action in fields(record):
-            raise ValueError(f"Mob {item.mob_id} already has {item.action}")
         if set(item.section) != {str(n) for n in range(len(item.section))}:
             raise ValueError(f"{item.mob_id}/{item.action}: frames are not numbered 0..{len(item.section) - 1}")
-        put(record, item.action, obj(**{number: frame_node(frame) for number, frame in item.section.items()}))
-        put(fields(node)["Mob"], item.mob_id, story.pack(record))
+        art = art_of(unpack(mobs[item.records[0]]))
+        for record_id in item.records:
+            if item.marker(record_id) in manifest.get("projectOverlays", ()):
+                raise ValueError(f"{item.marker(record_id)} is already installed")
+            record = unpack(mobs[record_id])
+            if item.action in fields(record):
+                raise ValueError(f"Mob {record_id} already has {item.action}")
+            if art_of(record) != art:
+                raise ValueError(f"Mob {record_id} does not use the art {art} of {item.records[0]}")
+            put(record, item.action, obj(**{number: frame_node(frame) for number, frame in item.section.items()}))
+            put(fields(node)["Mob"], record_id, story.pack(record))
+            markers.append(item.marker(record_id))
         swfs[f"swf/Mob/{item.swf_name}.swf"] = item.swf_path.read_bytes()
-        markers.append(item.marker)
     data = story.amf.write(node)
     result = json.loads(json.dumps(manifest))
     result["runtimeGameDataSha256"] = hashlib.sha256(data).hexdigest()
@@ -94,31 +105,32 @@ def read_back_problems(directory: Path, before: bytes, items: list[Package]) -> 
         problems.append("GameData sha256 differs from the manifest")
     old = fields(fields(story.amf.Parser(before).value())["Mob"])
     new = fields(fields(story.amf.Parser(data).value())["Mob"])
-    touched = {item.mob_id for item in items}
+    touched = {record_id for item in items for record_id in item.records}
     if set(old) != set(new):
         problems.append("the set of Mob ids changed")
     for mob_id in old:
         if mob_id not in touched and old[mob_id] != new[mob_id]:
             problems.append(f"Mob {mob_id} changed but is not in a package")
+    classes: dict[str, set] = {}
     for item in items:
-        record = fields(unpack(new[item.mob_id]))
-        before_record = fields(unpack(old[item.mob_id]))
-        for name in before_record:
-            if plain(before_record[name]) != plain(record[name]):
-                problems.append(f"Mob {item.mob_id}: {name} changed")
-        if set(record) - set(before_record) != {item.action}:
-            problems.append(f"Mob {item.mob_id}: sections added besides {item.action}: {sorted(set(record) - set(before_record))}")
-        frames = fields(record[item.action])
-        classes: dict[str, set] = {}
-        if len(frames) != len(item.section):
-            problems.append(f"Mob {item.mob_id}/{item.action}: {len(frames)} frames read back, {len(item.section)} written")
-        for number, frame in frames.items():
-            value = fields(fields(frame)["value"])
-            swf_file = directory / "swf" / "Mob" / f"{value['swfName']}.swf"
-            if not swf_file.exists():
-                problems.append(f"{item.mob_id}/{item.action}/{number}: {swf_file.name} is missing")
-            elif value["className"] not in classes.setdefault(swf_file.name, set(extract_mob_refs.frames_of(swf_file))):
-                problems.append(f"{item.mob_id}/{item.action}/{number}: class {value['className']} is not in {swf_file.name}")
+        for record_id in item.records:
+            record = fields(unpack(new[record_id]))
+            before_record = fields(unpack(old[record_id]))
+            for name in before_record:
+                if plain(before_record[name]) != plain(record[name]):
+                    problems.append(f"Mob {record_id}: {name} changed")
+            if set(record) - set(before_record) != {item.action}:
+                problems.append(f"Mob {record_id}: sections added besides {item.action}: {sorted(set(record) - set(before_record))}")
+            frames = fields(record[item.action])
+            if len(frames) != len(item.section):
+                problems.append(f"Mob {record_id}/{item.action}: {len(frames)} frames read back, {len(item.section)} written")
+            for number, frame in frames.items():
+                value = fields(fields(frame)["value"])
+                swf_file = directory / "swf" / "Mob" / f"{value['swfName']}.swf"
+                if not swf_file.exists():
+                    problems.append(f"{record_id}/{item.action}/{number}: {swf_file.name} is missing")
+                elif value["className"] not in classes.setdefault(swf_file.name, set(extract_mob_refs.frames_of(swf_file))):
+                    problems.append(f"{record_id}/{item.action}/{number}: class {value['className']} is not in {swf_file.name}")
     return problems
 
 
@@ -131,7 +143,7 @@ def main() -> None:
     raw = (LIVE / "dat/GameData.dat").read_bytes()
     items = packages()
     data, manifest, swfs = patch(raw, json.loads(manifest_path.read_text(encoding="utf-8")), items)
-    print("sha256", manifest["runtimeGameDataSha256"], "|", ", ".join(f"{i.mob_id}/{i.action}" for i in items), "|", len(swfs), "swfs")
+    print("sha256", manifest["runtimeGameDataSha256"], "|", ", ".join(f"{r}/{i.action}" for i in items for r in i.records), "|", len(swfs), "swfs")
     if arguments.copy_to:
         target = arguments.copy_to
         (target / "dat").mkdir(parents=True, exist_ok=True)
