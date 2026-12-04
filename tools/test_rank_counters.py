@@ -43,5 +43,20 @@ class RankingValueTests(unittest.TestCase):
         self.assertEqual(values, {"SPIRIT_EATEN": 11, "YUANBAO_SPENT": 22, "MONSTER_KILLS": 33, "TOWER_TOP": 44, "HIDDEN_BOSS": 55})
 
 
+class MilestoneRankingDataTests(unittest.TestCase):
+    TITLES = {"SPIRIT_EATEN": "宇智波斑", "YUANBAO_SPENT": "千两豪掷", "MONSTER_KILLS": "青春之忍", "TOWER_TOP": "登峰仙忍", "HIDDEN_BOSS": "黄粱一梦"}
+    MINIMUMS = {"SPIRIT_EATEN": 100, "YUANBAO_SPENT": 10_000, "MONSTER_KILLS": 3_000, "TOWER_TOP": 10, "HIDDEN_BOSS": 5}
+
+    def test_each_ranking_is_defined_with_its_minimum(self):
+        definitions = {row["valueType"]: row for row in game.GAME_DATA_CATALOG.paihang_definitions()}
+        self.assertEqual({kind: definitions[kind]["requiredValue"] for kind in self.TITLES}, self.MINIMUMS)
+
+    def test_each_badge_symbol_exists_in_the_effect_swf(self):
+        from content_patches.build_byakugan_rank_title import SWF, read_swf, symbols
+        known = symbols(read_swf(SWF.read_bytes())[1])
+        icons = {row["iconLink"] for row in game.GAME_DATA_CATALOG.paihang_definitions() if row["valueType"] in self.TITLES}
+        self.assertEqual(icons - set(known), set())
+
+
 if __name__ == "__main__":
     unittest.main()

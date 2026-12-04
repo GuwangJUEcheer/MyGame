@@ -35,10 +35,10 @@ GLOW = (190, 90, 255)
 FEATHER = 4                       # pixels over which the cleared area fades back into the cloud glow
 
 
-def cloud_banner() -> Image.Image:
+def cloud_banner(source_bitmap: int = CLOUD_SOURCE_BITMAP) -> Image.Image:
     _, tags = read_swf(SWF.read_bytes())
     for code, payload in tags:
-        if code == JPEG3 and struct.unpack_from('<H', payload)[0] == CLOUD_SOURCE_BITMAP:
+        if code == JPEG3 and struct.unpack_from('<H', payload)[0] == source_bitmap:
             length = struct.unpack_from('<I', payload, 2)[0]
             return Image.open(io.BytesIO(payload[6:6 + length])).convert('RGBA')
     raise ValueError('cloud source bitmap not found')
@@ -118,12 +118,12 @@ def with_id(payload: bytes, old: int, new: int) -> bytes:
     return struct.pack('<H', new) + payload[2:] if struct.unpack_from('<H', payload)[0] == old else payload
 
 
-def add_symbol(data: bytes, banner: Image.Image) -> bytes:
+def add_symbol(data: bytes, banner: Image.Image, symbol: str = SYMBOL) -> bytes:
     """Append the banner as a new bitmap + shape + sprite symbol of the effect swf."""
     header, tags = read_swf(data)
     known = symbols(tags)
-    if SYMBOL in known:
-        raise ValueError(f'{SYMBOL} already exists; restore the swf backup first')
+    if symbol in known:
+        raise ValueError(f'{symbol} already exists; restore the swf backup first')
     template_sprite = known[TEMPLATE_SYMBOL]
     template_shape, template_bitmap = template_sprite - 1, template_sprite - 2
     first_free = max(known.values()) + 1
@@ -145,7 +145,7 @@ def add_symbol(data: bytes, banner: Image.Image) -> bytes:
     rebuilt = []
     for code, payload in tags:
         if code == SYMBOL_CLASS:
-            payload = struct.pack('<H', len(known) + 1) + payload[2:] + struct.pack('<H', sprite_id) + SYMBOL.encode() + bytes([0])
+            payload = struct.pack('<H', len(known) + 1) + payload[2:] + struct.pack('<H', sprite_id) + symbol.encode() + bytes([0])
         rebuilt.append((code, payload))
     last_art = max(index for index, (code, _) in enumerate(rebuilt) if code in (JPEG3, SHAPE, SPRITE))
     rebuilt[last_art + 1:last_art + 1] = [(JPEG3, bitmap), (SHAPE, shape), (SPRITE, sprite)]
