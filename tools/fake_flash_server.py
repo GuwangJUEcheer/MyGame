@@ -61631,6 +61631,7 @@ class FakeFlashSession:
         return False
 
     PURPLE_APTITUDE = 4
+    QUICK_SALE_MAX_STRENGTH = 20          # 一键出售 sells purple and below up to +20; anything stronger is kept
 
     def _quick_sale_extra_category(
         self,
@@ -61696,7 +61697,7 @@ class FakeFlashSession:
                         continue
                     if item.aptitude > maximum_aptitude:
                         continue
-                    if item.strength_level > maximum_strength or item.strength_level >= 7:
+                    if item.strength_level > min(maximum_strength, self.QUICK_SALE_MAX_STRENGTH):
                         continue
                     if item.inlays:
                         continue
@@ -61914,7 +61915,7 @@ class FakeFlashSession:
         rows.append(f"出售玉链（不含紫色、不含镶嵌）&{self.QUICK_SELL_MENU_BASE + self.QUICK_SELL_MENU_JADE}")
         rows.append(f"离开&{op(NpcMenuAction.LEAVE)}")
         self._send_npc_dialog(
-            "选择要出售的范围。强化 7 星以上、镶嵌了宝石的装备不会被卖，卖出后不可撤销。",
+            "选择要出售的范围。强化 +20 以上、镶嵌了宝石的装备不会被卖，卖出后不可撤销。",
             npc.template_id,
             "@".join(rows),
         )
@@ -61922,13 +61923,13 @@ class FakeFlashSession:
     def _quick_sell_from_menu(self, npc: NpcState, choice: int) -> None:
         if choice == self.QUICK_SELL_MENU_JADE:
             count, gold = self._sell_matching_equipment(
-                maximum_aptitude=self.PURPLE_APTITUDE, maximum_strength=6,
+                maximum_aptitude=self.PURPLE_APTITUDE, maximum_strength=self.QUICK_SALE_MAX_STRENGTH,
                 sell_flags=4, announce_in_shop=False,
             )
             label = "玉链"
         elif 1 <= choice <= 4:
             count, gold = self._sell_matching_equipment(
-                maximum_aptitude=choice, maximum_strength=6, sell_flags=1, announce_in_shop=False,
+                maximum_aptitude=choice, maximum_strength=self.QUICK_SALE_MAX_STRENGTH, sell_flags=1, announce_in_shop=False,
             )
             label = f"{('白', '绿', '蓝', '紫')[choice - 1]}品及以下装备"
         else:
