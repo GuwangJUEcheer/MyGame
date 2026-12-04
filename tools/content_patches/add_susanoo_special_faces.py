@@ -4,8 +4,9 @@
   face 10000301  须佐二阶段特殊2   the purple torso               (special2)
   face 10000302  须佐一阶段赤红    the red skeleton               (skeleton)
 
-Each face is a copy of the 二阶 face record (every animation, frame count and delay is kept) whose frames are the one painted picture, swayed and shifted
-for the moving poses. The painted picture keeps its own colours: the black background is keyed to transparent and the glow fades out with it.
+Each face is a copy of the 二阶 face record (every animation, frame count and delay is kept) whose frames are the painted poses
+(<form>-<pose>.png from generate_susanoo_special_poses.py); a pose that was not painted is the standing picture swayed and shifted. Running it again refreshes
+the faces that already exist. The painted picture keeps its own colours: the black background is keyed to transparent and the glow fades out with it.
 Placement: a face's `origin` is the pixel of the picture that lands on the caster's feet. The standing figure is FIGURE_HEIGHT pixels tall (about three
 player heights, a player is 113) and the caster's feet sit ANCHOR_DEPTH of the way down it, so the figure rises around the player instead of
 hanging far below the ground or covering the map.
@@ -83,21 +84,19 @@ def preview(target: Path) -> None:
 
 
 def patch(raw: bytes, manifest: dict):
-    if MARKER in manifest.get("projectOverlays", ()):
-        raise ValueError("Already added")
     node = story_amf(raw)
     faces = fields(node)["M_Char"]
     swfs = {}
     for form, face in FACES.items():
-        if str(face) in fields(faces):
-            raise ValueError(f"face {face} is already occupied")
-        record = redraw.story.clone(unpack(fields(faces)[str(SOURCE_FACE)]))
+        existing = fields(faces).get(str(face))
+        record = unpack(existing) if existing is not None else redraw.story.clone(unpack(fields(faces)[str(SOURCE_FACE)]))
         swfs[f"swf/Char/Char_{face}.swf"] = redraw.paint_face(record, form, f"Char_{face}")
         put(faces, str(face), redraw.story.pack(record))
     data = redraw.story.amf.write(node)
     result = json.loads(json.dumps(manifest))
     result["runtimeGameDataSha256"] = hashlib.sha256(data).hexdigest()
-    result["projectOverlays"].append(MARKER)
+    if MARKER not in result["projectOverlays"]:
+        result["projectOverlays"].append(MARKER)
     return data, result, swfs
 
 
