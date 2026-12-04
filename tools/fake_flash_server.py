@@ -42493,11 +42493,12 @@ class FakeFlashSession:
         amount: int,
     ) -> None:
         """Persist pet experience and emit the original level-up/update packets."""
-        if pet.level >= PET_MAX_LEVEL:
-            return                                                  # a full pet gathers nothing more
+        level_cap = min(PET_MAX_LEVEL, self.character.level)       # a pet never outgrows its owner
+        if pet.level >= level_cap:
+            return                                                  # a pet at the cap gathers nothing more
         leveled = False
         pet.experience = min(INT32_MAX, pet.experience + max(0, amount))
-        while pet.experience >= pet.level * 100 and pet.level < PET_MAX_LEVEL:
+        while pet.experience >= pet.level * 100 and pet.level < level_cap:
             pet.experience -= pet.level * 100
             pet.level += 1
             leveled = True
