@@ -15,6 +15,7 @@ def session_at(stage):
     result.character.ling_face = 0
     result.store.state.progression.effect_xielunyan_stage = FOLLOW_ACTUAL
     result.store.state.progression.susanoo_slanted = False
+    result.store.state.progression.susanoo_variant = 0
     result._send_effect_switch_state = Mock()
     result._broadcast_xielunyan_status = Mock()
     result._send_character_look = Mock()
@@ -95,5 +96,41 @@ class MenuTests(unittest.TestCase):
         result._send_effect_switch_state(1)
         menu = result.send_text.call_args.args[0].split(":")[-1]
         labels = [entry.split("|")[1] for entry in menu.split("@")]
-        self.assertEqual(labels[-4:], ["须佐·骷髅", "须佐·二阶", "完全体·平视", "完全体·斜视"])
+        self.assertEqual(labels[-7:-3], ["须佐·骷髅", "须佐·二阶", "完全体·平视", "完全体·斜视"])
         self.assertEqual(sum("完全体" in label for label in labels), 2)
+
+
+SPECIAL_1, SPECIAL_2, RED_BONES = (game.SUSANOO_VARIANTS[option][0] for option in (2_001, 2_002, 2_003))
+
+
+class SpecialVariantTests(unittest.TestCase):
+    def test_picking_a_second_stage_special_shows_its_own_face(self):
+        result = session_at(8)
+        pick_effect_stage(result, 2_002)
+        self.assertEqual(shown_face(result), SPECIAL_2)
+
+    def test_picking_a_stage_afterwards_drops_the_special(self):
+        result = session_at(8)
+        pick_effect_stage(result, 2_001)
+        pick_effect_stage(result, 8)
+        self.assertEqual(shown_face(result), COMPLETE)
+
+    def test_a_second_stage_special_is_refused_before_the_second_stage(self):
+        result = session_at(6)
+        pick_effect_stage(result, 2_001)
+        self.assertEqual(shown_face(result), BONES)
+
+    def test_the_red_skeleton_unlocks_with_the_first_susanoo_stage(self):
+        result = session_at(6)
+        pick_effect_stage(result, 2_003)
+        self.assertEqual(shown_face(result), RED_BONES)
+
+    def test_the_menu_offers_the_specials_the_stage_has_unlocked(self):
+        result = session_at(8)
+        result._send_effect_switch_state = game.FakeFlashSession._send_effect_switch_state.__get__(result)
+        result.wire_mode = "text"
+        result.send_text = Mock()
+        result._send_effect_switch_state(1)
+        menu = result.send_text.call_args.args[0].split(":")[-1]
+        labels = [entry.split("|")[1] for entry in menu.split("@")]
+        self.assertEqual(labels[-3:], ["须佐二阶段特殊1", "须佐二阶段特殊2", "须佐一阶段赤红"])

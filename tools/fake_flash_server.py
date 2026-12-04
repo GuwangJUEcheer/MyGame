@@ -159,6 +159,12 @@ SUSANOO_FIRST_STAGE = 6
 SUSANOO_COMPLETE_STAGE = SUSANOO_FIRST_STAGE + len(SUSANOO_FACES) - 1
 SUSANOO_SLANT_FACE = 10_000_093          # the complete 须佐 seen slanting from above; the default one stands level
 SLANT_OPTION = 1_000 + SUSANOO_COMPLETE_STAGE     # its value in the effect switch (not a stage: the client never sees it as one)
+# Painted 须佐 variants the player picks in the 写轮眼 effect switch: option value -> (effect face, menu label, 写轮眼 stage that unlocks it).
+SUSANOO_VARIANTS = {
+    2_001: (10_000_300, "须佐二阶段特殊1", SUSANOO_FIRST_STAGE + 1),
+    2_002: (10_000_301, "须佐二阶段特殊2", SUSANOO_FIRST_STAGE + 1),
+    2_003: (10_000_302, "须佐一阶段赤红", SUSANOO_FIRST_STAGE),
+}
 
 
 SUSANOO_FORM_NAMES = ("骷髅", "二阶", "完全体")
@@ -189,6 +195,7 @@ def resolve_ling_face(
     sharingan_stage: int,
     shown_stage: int | None = None,
     slanted: bool = False,
+    variant: int = 0,
 ) -> int:
     """The avatar's effect face: Kusanagi's, an equipped 十拳剑's, else the stage's 须佐 (the complete one level, or slanting when the player picked that)."""
     selected_face = max(0, selected_face)
@@ -200,6 +207,8 @@ def resolve_ling_face(
         return selected_face if owns_kusanagi else 0
     if ling_item_id in TOTSUKA_BLADE_FORMS:
         return selected_face or GAME_DATA_CATALOG.ling_qi_advance_face(ling_item_id)
+    if variant in SUSANOO_VARIANTS and sharingan_stage >= SUSANOO_VARIANTS[variant][2]:
+        return SUSANOO_VARIANTS[variant][0]
     return susanoo_face_for_stage(sharingan_stage if shown_stage is None else shown_stage, slanted)
 
 
@@ -3478,6 +3487,7 @@ class OfflineProgressionState:
     # Display-only effect selections; they never alter authored attributes.
     effect_xielunyan_stage: int = 0
     susanoo_slanted: bool = False
+    susanoo_variant: int = 0
     effect_skill_jingjie: int = -1
     arena_return_map_id: int = 0
     arena_return_x: int = 0
@@ -4329,6 +4339,7 @@ class SinglePlayerState:
                 0, int(raw_progression.get("effect_xielunyan_stage") or 0)
             ),
             susanoo_slanted=bool(raw_progression.get("susanoo_slanted")),
+            susanoo_variant=int(raw_progression.get("susanoo_variant") or 0),
             effect_skill_jingjie=int(
                 raw_progression.get("effect_skill_jingjie")
                 if raw_progression.get("effect_skill_jingjie") is not None
@@ -18999,6 +19010,7 @@ class FakeFlashSession:
             int(self.store.state.progression.stages.get("写轮眼", 0)),
             self._shown_xielunyan_stage(),
             self.store.state.progression.susanoo_slanted,
+            self.store.state.progression.susanoo_variant,
         )
 
     def _shown_xielunyan_stage(self) -> int:
@@ -29105,7 +29117,14 @@ class FakeFlashSession:
                 names[SLANT_OPTION] = "完全体·斜视"           # the menu is 120 px wide: six characters and the ▶ fit
                 names[SUSANOO_COMPLETE_STAGE] = "完全体·平视"
                 options.append(SLANT_OPTION)
-            current = SLANT_OPTION if progression.susanoo_slanted else 0 if follow else value
+            for option, (_, label, needed_stage) in SUSANOO_VARIANTS.items():
+                if actual >= needed_stage:
+                    names[option] = label
+                    options.append(option)
+            current = (
+                progression.susanoo_variant if progression.susanoo_variant in names and progression.susanoo_variant in SUSANOO_VARIANTS
+                else SLANT_OPTION if progression.susanoo_slanted else 0 if follow else value
+            )
             names[current] = f"▶{names[current]}"
         elif effect_type == 2:
             actual = self._skill_jingjie_realm()
@@ -29147,9 +29166,11 @@ class FakeFlashSession:
             if effect_type == 1:
                 actual = max(1, progression.stages.get("写轮眼", 1))
                 slanted = value == SLANT_OPTION and actual >= SUSANOO_COMPLETE_STAGE
-                value = SUSANOO_COMPLETE_STAGE if slanted else value
+                variant = value if value in SUSANOO_VARIANTS and actual >= SUSANOO_VARIANTS[value][2] else 0
+                value = SUSANOO_VARIANTS[variant][2] if variant else SUSANOO_COMPLETE_STAGE if slanted else value
                 progression.effect_xielunyan_stage = 0 if value == 0 else max(1, min(actual, value))
                 progression.susanoo_slanted = slanted
+                progression.susanoo_variant = variant
             elif effect_type == 2:
                 actual = self._skill_jingjie_realm()
                 progression.effect_skill_jingjie = -1 if value < 0 else max(0, min(actual, value))
@@ -31217,6 +31238,7 @@ class FakeFlashSession:
             int(state.progression.stages.get("写轮眼", 0)),
             state.progression.effect_xielunyan_stage or int(state.progression.stages.get("写轮眼", 0)),
             state.progression.susanoo_slanted,
+            state.progression.susanoo_variant,
         )
         equipped_look = tuple(
             (item.slot, item.item_id)
