@@ -3009,7 +3009,6 @@ def migrate_level_attribute_rules(
 
 PURPLE_APTITUDE, ORANGE_APTITUDE = 4, 5
 PLUS_ATTRIBUTES_OF_TOP_QUALITY = {PURPLE_APTITUDE: 5, ORANGE_APTITUDE: 6}
-TOP_QUALITY_MIN_STAGE = 10          # 超影 and above have the six candidate rows (add_super_shadow_attribute_rows.py)
 
 
 def equipment_plus_attribute_count(aptitude: int, rng: Any) -> int:
@@ -3025,10 +3024,8 @@ def equipment_plus_attribute_count(aptitude: int, rng: Any) -> int:
 
 
 def missing_plus_attributes(aptitude: int, stage: int, current_count: int) -> int:
-    """How many extra attributes a purple or orange piece of 超影 or above still lacks (0 for anything else)."""
+    """How many extra attributes a purple or orange piece still lacks (0 for any other quality); a stage with fewer kinds than lines repeats kinds."""
     wanted = PLUS_ATTRIBUTES_OF_TOP_QUALITY.get(int(aptitude), 0)
-    if stage < TOP_QUALITY_MIN_STAGE:
-        return 0
     return max(0, wanted - current_count)
 
 
@@ -30667,11 +30664,7 @@ class FakeFlashSession:
                 item.aptitude = max(1, min(4, self._safe_int(raw_item.get("aptitude"), 2)))
                 equipment = GAME_DATA_CATALOG.get_equipment_definition(item_id)
                 if equipment is not None and equipment.position != EquipmentPosition.TRANSFORM:
-                    item.plus_attributes = self._generate_plus_attributes(
-                        item,
-                        equipment,
-                        equipment_plus_attribute_count(item.aptitude, self.random),
-                    )
+                    item.plus_attributes = self._roll_drop_plus_attributes(item, equipment)
             inventory_changes.append((item, created))
         self.store.state.money += max(0, self._safe_int(reward.get("goldReward"), 0))
         return inventory_changes
@@ -49686,7 +49679,7 @@ class FakeFlashSession:
         item = InventoryItem(
             item_id=item_id, slot=0, unique_id=int(time.time_ns() % 9_000_000_000) + self.random.randrange(1_000_000), can_trade=True, aptitude=aptitude,
             base_attr_type=definition.base_attr_type, base_attr_value=definition.base_attr_value, max_endure=definition.max_endure, endure=definition.max_endure)
-        item.plus_attributes = self._generate_plus_attributes(item, definition, equipment_plus_attribute_count(aptitude, self.random))
+        item.plus_attributes = self._roll_drop_plus_attributes(item, definition)
         item.strength_level = stars
         item.strength_info = [True] * stars
         item.strength_value = self._equipment_strength_value(item, definition)
@@ -51739,11 +51732,7 @@ class FakeFlashSession:
                     item.aptitude = min(4, max(1, drop.aptitude))
                     equipment = GAME_DATA_CATALOG.get_equipment_definition(drop.item_id)
                     if equipment is not None and equipment.position != EquipmentPosition.TRANSFORM:
-                        item.plus_attributes = self._generate_plus_attributes(
-                            item,
-                            equipment,
-                            equipment_plus_attribute_count(item.aptitude, self.random),
-                        )
+                        item.plus_attributes = self._roll_drop_plus_attributes(item, equipment)
                 self.store.save()
             if created:
                 if GAME_DATA_CATALOG.is_equipment_item(item.item_id):
@@ -60528,9 +60517,12 @@ class FakeFlashSession:
         stage_root = GAME_DATA_CATALOG.get_equipment_system_config("plus").get(f"stage{definition.stage}")
         type_root = stage_root.get(definition.type_name) if isinstance(stage_root, dict) else None
         rows = [row for _, row in sorted(type_root.items()) if isinstance(row, dict)] if isinstance(type_root, dict) else []
-        count = min(equipment_plus_attribute_count(item.aptitude, self.random), len(rows))
+        count = equipment_plus_attribute_count(item.aptitude, self.random)
+        if item.aptitude < PURPLE_APTITUDE:
+            count = min(count, len(rows))
+        shuffled = self.random.sample(rows, len(rows))
         attributes: list[list[int]] = []
-        for row in self.random.sample(rows, count):
+        for row in (shuffled[index % len(shuffled)] for index in range(count)) if shuffled else ():
             attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(row.get("type") or "").lower())
             if attribute is None:
                 continue
@@ -60682,15 +60674,20 @@ class FakeFlashSession:
         if not succeeded:
             self._send_system_chat("秘印刻印失败，原秘印保留。")
 
+    def _roll_drop_plus_attributes(self, item: InventoryItem, definition: EquipmentDefinition) -> list[list[int]]:
+        """The extra attributes of a freshly dropped piece: 5 when purple and 6 when orange (kinds repeat where a stage has fewer rows)."""
+        count = equipment_plus_attribute_count(item.aptitude, self.random)
+        return self._generate_plus_attributes(item, definition, count, repeat_kinds=item.aptitude >= PURPLE_APTITUDE)
+
     def _top_up_plus_attributes(self, item: InventoryItem) -> bool:
-        """Give a purple (5) or orange (6) piece of 超影 or above the extra attributes it lacks, keeping the ones it has."""
+        """Give a purple (5) or orange (6) piece the extra attributes it lacks, keeping the ones it has."""
         definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
         if definition is None:
             return False
         missing = missing_plus_attributes(item.aptitude, definition.stage, len(item.plus_attributes))
         if not missing:
             return False
-        rolled = self._generate_plus_attributes(item, definition, len(item.plus_attributes) + missing)
+        rolled = self._generate_plus_attributes(item, definition, len(item.plus_attributes) + missing, repeat_kinds=True)
         added = rolled[len(item.plus_attributes):]
         item.plus_attributes.extend(added)
         return bool(added)
@@ -60787,8 +60784,10 @@ class FakeFlashSession:
         requested_count: int,
         *,
         maximum: bool = False,
+        repeat_kinds: bool = False,
     ) -> list[list[int]]:
-        """Generate unique original secondary attributes for one equipment stage and type."""
+        """Generate original secondary attributes for one equipment stage and type: unique kinds first, and with repeat_kinds the kinds start
+        over when the stage has fewer rows than lines wanted (a purple piece has five lines and an orange one six, whatever the stage)."""
         plus_root = GAME_DATA_CATALOG.get_equipment_system_config("plus")
         stage_root = plus_root.get(f"stage{definition.stage}")
         type_root = stage_root.get(definition.type_name) if isinstance(stage_root, dict) else None
@@ -60799,8 +60798,8 @@ class FakeFlashSession:
         candidates = [value for _, value in sorted(type_root.items()) if isinstance(value, dict)]
         attributes: list[list[int]] = []
         chosen = candidates[: min(requested_count, len(candidates))]
-        if maximum and candidates:
-            # A stage with fewer kinds than lines (120级 has three or four) repeats them, as the 超影 tables do.
+        if (maximum or repeat_kinds) and candidates:
+            # A stage with fewer kinds than lines (the stages below 超影 have three or four) repeats them, as the 超影 tables do.
             chosen = [candidates[index % len(candidates)] for index in range(requested_count)]
         for config in chosen:
             attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(config.get("type") or "").lower())
