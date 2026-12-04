@@ -32,6 +32,9 @@ WIPE_LEFT, WIPE_RIGHT = 42, 97                                              # co
 # its last two run the other way, orange above and yellow below. Each character gets the colour bands of the same position, six bands from its top to its bottom.
 STYLE_BANNER = 28
 BANDS = 6
+# Orange-red hot spots inside the strokes, measured on 传说忍者 / 十大影忍 / 十大瞳术 (face pixels with R >= 200, G <= 125, B <= 80, mean about 233,113,22):
+# per character position (centre x, centre y as fractions of the character cell, radius x, radius y, strength). They sit mostly in the upper half of the last two characters.
+HOTSPOTS = ((0.46, 0.67, 0.16, 0.16, 0.55), (0.29, 0.82, 0.16, 0.14, 0.50), (0.55, 0.12, 0.26, 0.16, 0.75), (0.62, 0.26, 0.26, 0.20, 0.95))
 FONT_WEIGHT = 800
 OUTLINE_TOP_LEFT, OUTLINE_BOTTOM_RIGHT, OUTLINE_OPACITY = (10, 8, 0), (46, 0, 0), 0.95
 RIM_LIGHT, RIM_LIGHT_LEVEL, RIM_SHADE_LEVEL = (252, 244, 90), 30, 18      # lit top-left rim colour and strength, shaded bottom-right strength (percent)
@@ -46,6 +49,7 @@ FONTS = {
 class Badge:
     text: str
     donor_bitmap: int          # the old banner whose clouds, sparkles and halo colour this badge keeps
+    hot: tuple[int, int, int]  # the orange-red of this badge's hot spots (the old ones are about 233, 113, 22)
 
 
 def wipe_old_lettering(banner: Image.Image) -> Image.Image:
@@ -83,16 +87,21 @@ def sampled_character_bands() -> list[np.ndarray]:
     return positions
 
 
-def fill_gradient(size: tuple[int, int]) -> Image.Image:
-    """Each character cell of the glyph box gets the colour bands the style banner has at that position."""
+def fill_gradient(size: tuple[int, int], hot: tuple[int, int, int]) -> Image.Image:
+    """Each character cell gets the colour bands the style banner has at that position, then its orange-red hot spot in `hot`."""
     width, height = size
     field = np.zeros((height, width, 3))
     bands = sampled_character_bands()
     centres = (np.arange(BANDS) + 0.5) / BANDS * height
+    rows, columns = np.mgrid[0:height, 0:width]
     for index, colours in enumerate(bands):
         left, right = int(round(width * index / 4)), int(round(width * (index + 1) / 4))
         column = np.stack([np.interp(np.arange(height), centres, colours[:, c]) for c in range(3)], axis=1)
         field[:, left:right] = column[:, None, :]
+        centre_x, centre_y, radius_x, radius_y, strength = HOTSPOTS[index]
+        distance = ((columns - (left + centre_x * (right - left))) / (radius_x * (right - left))) ** 2 + ((rows - centre_y * height) / (radius_y * height)) ** 2
+        weight = (strength * np.exp(-distance))[..., None]
+        field = np.where(((columns >= left) & (columns < right))[..., None], field * (1 - weight) + np.array(hot) * weight, field)
     return Image.fromarray(field.astype(np.uint8), "RGB").filter(ImageFilter.GaussianBlur(SUPERSAMPLE // 3)).convert("RGBA")
 
 
@@ -112,7 +121,7 @@ def glyph_mask(text: str, font_key: str) -> Image.Image:
     return mask
 
 
-def lettering_layers(text: str, font_key: str, hue: float) -> Image.Image:
+def lettering_layers(text: str, font_key: str, hue: float, hot: tuple[int, int, int]) -> Image.Image:
     """1 px outline (near-black top/left, dark red-brown bottom/right), face from the sampled colour field with a lit left/top and shaded right/bottom rim, and a faint glow of the cloud's hue."""
     margin = 4
     mask = glyph_mask(text, font_key)
@@ -128,7 +137,7 @@ def lettering_layers(text: str, font_key: str, hue: float) -> Image.Image:
     layer.paste(Image.new("RGBA", big, OUTLINE_TOP_LEFT + (255,)), mask=outline.point(lambda v: int(v * OUTLINE_OPACITY)))
     layer.paste(Image.new("RGBA", big, OUTLINE_BOTTOM_RIGHT + (255,)), mask=ImageChops.multiply(shadow_side, outline).point(lambda v: int(v * OUTLINE_OPACITY)))
     face = Image.new("RGBA", big, (0, 0, 0, 0))
-    face.paste(fill_gradient(mask.size), (margin * SUPERSAMPLE, margin * SUPERSAMPLE))
+    face.paste(fill_gradient(mask.size, hot), (margin * SUPERSAMPLE, margin * SUPERSAMPLE))
     rim = SUPERSAMPLE // 2                                   # the strokes are only ~1.2 px wide at this size, a full-pixel rim would cover them
     lit = ImageChops.subtract(body, ImageChops.offset(body, rim, rim)).point(lambda v: min(255, v))
     shaded = ImageChops.subtract(body, ImageChops.offset(body, -rim, -rim))
@@ -147,7 +156,7 @@ def cloud_hue(banner: Image.Image) -> float:
 def build(badge: Badge, font_key: str) -> Image.Image:
     donor = old_art.old_banner_images()[badge.donor_bitmap]
     banner = wipe_old_lettering(donor)
-    layer = lettering_layers(badge.text, font_key, cloud_hue(donor))
+    layer = lettering_layers(badge.text, font_key, cloud_hue(donor), badge.hot)
     margin = 4
     banner.alpha_composite(layer, (int(round(TEXT_LEFT)) - margin, int(round(TEXT_TOP)) - margin))
     return banner
@@ -167,12 +176,12 @@ def side_by_side(rows: list[tuple[str, Image.Image]], path: Path, zoom: int = 6)
 
 
 BADGES = (
-    Badge("六道后裔", 7),    # blue-lavender cloud
-    Badge("宇智波斑", 37),   # red
-    Badge("千两豪掷", 28),   # gold
-    Badge("青春之忍", 13),   # green
-    Badge("登峰仙忍", 10),   # blue
-    Badge("黄粱一梦", 22),   # purple
+    Badge("六道后裔", 7, (232, 118, 40)),    # blue-lavender cloud, warm orange
+    Badge("宇智波斑", 37, (222, 62, 24)),    # red cloud, red-orange
+    Badge("千两豪掷", 28, (240, 128, 12)),   # gold cloud, amber orange
+    Badge("青春之忍", 13, (236, 104, 14)),   # green cloud, orange
+    Badge("登峰仙忍", 10, (238, 92, 30)),    # blue cloud, orange-red
+    Badge("黄粱一梦", 22, (226, 76, 52)),    # purple cloud, coral
 )
 FONT_KEY = "noto"
 
@@ -189,7 +198,7 @@ def main() -> None:
     arguments = parser.parse_args()
     old = old_art.old_banner_images()
     if arguments.sample:
-        new = build(Badge("宇智波斑", 37), FONT_KEY)
+        new = build(BADGES[1], FONT_KEY)
         side_by_side([("旧 传说忍者", old[28]), ("新 宇智波斑", new)], arguments.sample)
         zoom = 14
         sheet = Image.new("RGBA", (59 * zoom + 20, 19 * zoom * 2 + 30), (24, 24, 32, 255))
