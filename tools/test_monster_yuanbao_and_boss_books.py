@@ -56,10 +56,23 @@ class MonsterYuanbaoAndBossBookTests(unittest.TestCase):
         world, family, forbidden = game.boss_book_pools()
         self.assertEqual((len(world), len(family), len(forbidden), set(forbidden) & (set(world) | set(family))), (18, 11, 14, set()))
 
-    def test_a_boss_rolls_world_and_family_books_at_ten_percent_a_forbidden_book_at_one_and_an_elemental_book_at_eight(self):
+    def test_a_boss_rolls_one_shared_ten_percent_book_and_a_separate_eight_percent_elemental_book(self):
         self.session.random.choice = Mock(side_effect=lambda books: books[0])
         rows = self.session._boss_skill_book_rows()
-        self.assertEqual([row['prob10000'] for row in rows], [1_000, 1_000, 100, 800])
+        self.assertEqual([row['prob10000'] for row in rows], [1_000, 800])
+
+    def test_the_shared_book_is_drawn_from_the_five_kinds_pet_to_special(self):
+        self.session.random.choice = Mock(side_effect=lambda options: options[0])
+        first = self.session._boss_skill_book_rows()[0]['itemId']
+        self.session.random.choice = Mock(side_effect=lambda options: options[-1])
+        last = self.session._boss_skill_book_rows()[0]['itemId']
+        self.assertEqual((first in game.pet_book_pool(), last in game.special_book_pool()), (True, True))
+
+    def test_pet_books_cost_3000_in_the_summoning_tab_of_the_mall(self):
+        book = game.pet_book_pool()[0]
+        listed = CATALOG.cash_shop_item_ids_by_category()[int(game.CashShopCategory.SUMMONING)]
+        price = game.cash_shop_default_price(CATALOG.get_item_definition(book), int(game.CashShopCategory.SUMMONING))
+        self.assertEqual((book in listed, price), (True, 3_000))
 
     def test_every_pooled_book_is_a_skill_book(self):
         books = [book for pool in game.boss_book_pools() for book in pool]

@@ -2366,6 +2366,8 @@ def cash_shop_default_price(definition: Any, category_id: int) -> int:
     most mall-only rows.  The local editor/runtime therefore use a small,
     explicit fallback instead of displaying every missing price as 1.
     """
+    if is_pet_skill_book(definition.item_id):
+        return PET_BOOK_MALL_PRICE
     authored_price = max(0, int(getattr(definition, "price", 0) or 0))
     if authored_price:
         return authored_price
@@ -3052,8 +3054,8 @@ MONSTER_YUANBAO_CHANCE_PER_10K = 500          # an ordinary monster's kill pays 
 MONSTER_YUANBAO_LEVEL_STEP = 15               # every 15 monster levels the payout range moves up by one step
 MONSTER_YUANBAO_STEP = 5                      # 1-15: 1..5, 16-30: 5..10, 31-45: 10..15 ...
 MONSTER_YUANBAO_MUTANT_MULTIPLIER = 5
-BOSS_BOOK_CHANCE_PER_10K = 1_000              # a world / elite-copy Boss drops a 世界忍术 book, and a 家族忍术 book, each at 10%
-BOSS_FORBIDDEN_BOOK_CHANCE_PER_10K = 100      # and an 奥义禁书 at 1%
+BOSS_BOOK_CHANCE_PER_10K = 1_000              # a world / dungeon Boss drops ONE book 10% of the time: a pet, 世界忍术, 家族忍术, 奥义禁书 or 特别忍术 book, the kind drawn evenly
+PET_BOOK_MALL_PRICE = 3_000                   # yuanbao, in the 召唤 tab of the mall
 BOSS_ELEMENTAL_BOOK_CHANCE_PER_10K = 800      # and one of the 26 元素忍术 books (add_elemental_jutsu_books.py) at 8%
 ELEMENTAL_SKILL_IDS = range(9_503, 9_529)
 WORLD_SKILL_IDS = (*range(2_000, 2_015), *range(3_000, 3_008))
@@ -3080,6 +3082,28 @@ def boss_book_pools() -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]
         tuple(book for book in books_of(FAMILY_SKILL_IDS) if book not in forbidden),
         forbidden,
     )
+
+
+def is_pet_skill_book(item_id: int) -> bool:
+    definition = GAME_DATA_CATALOG.get_item_definition(item_id)
+    return definition is not None and definition.section == "JiNengShu" and item_id // 1_000_000 == 7 and definition.skill_id > 0
+
+
+@functools.lru_cache(maxsize=1)
+def pet_book_pool() -> tuple[int, ...]:
+    """The pet skill books (the original 07 JiNengShu rows that teach a pet skill)."""
+    return tuple(item_id for item_id in GAME_DATA_CATALOG.shop_item_ids_by_section().get("JiNengShu", ()) if is_pet_skill_book(item_id))
+
+
+@functools.lru_cache(maxsize=1)
+def special_book_pool() -> tuple[int, ...]:
+    """The skill books of the five 特别技能 (SPECIAL_SKILL_IDS)."""
+    books = []
+    for skill_id in SPECIAL_SKILL_IDS:
+        skill = GAME_DATA_CATALOG.get_skill_definition(skill_id)
+        if skill is not None and skill.book_item_id > 0:
+            books.append(skill.book_item_id)
+    return tuple(books)
 
 
 _SECTIONS: dict[bytes, Any] = {}      # GameData byte node -> its parsed form; GameData.dat never changes while the server runs, the parsed objects are only read
@@ -8363,6 +8387,7 @@ class GameDataCatalog:
             else:
                 continue
             result[int(category)].extend(item_ids)
+        result[int(CashShopCategory.SUMMONING)].extend(pet_book_pool())
         return {
             category_id: tuple(dict.fromkeys(sorted(item_ids)))
             for category_id, item_ids in result.items()
@@ -49786,18 +49811,13 @@ class FakeFlashSession:
         self.send_text(f"{op(ServerOpcode.CHAT_MESSAGE)}:1:512:+{amount}元宝:系统:0:0:-::0:0:0")
 
     def _boss_skill_book_rows(self) -> tuple[dict[str, Any], ...]:
-        """One roll each for a 世界忍术 book, a 家族忍术 book (10% each), an 奥义禁书 (1%) and an 元素忍术 book (8%)."""
-        world, family, forbidden = boss_book_pools()
-        return tuple(
-            {"itemId": self.random.choice(books), "count": 1, "prob10000": chance, "bind": False}
-            for books, chance in (
-                (world, BOSS_BOOK_CHANCE_PER_10K),
-                (family, BOSS_BOOK_CHANCE_PER_10K),
-                (forbidden, BOSS_FORBIDDEN_BOOK_CHANCE_PER_10K),
-                (elemental_book_pool(), BOSS_ELEMENTAL_BOOK_CHANCE_PER_10K),
-            )
-            if books
-        )
+        """One shared roll for ONE book of a drawn kind (pet, 世界忍术, 家族忍术, 奥义禁书, 特别忍术), and a separate roll for an 元素忍术 book."""
+        kinds = [books for books in (pet_book_pool(), *boss_book_pools(), special_book_pool()) if books]
+        rolls = [(self.random.choice(self.random.choice(kinds)), BOSS_BOOK_CHANCE_PER_10K)] if kinds else []
+        elemental = elemental_book_pool()
+        if elemental:
+            rolls.append((self.random.choice(elemental), BOSS_ELEMENTAL_BOOK_CHANCE_PER_10K))
+        return tuple({"itemId": item_id, "count": 1, "prob10000": chance, "bind": False} for item_id, chance in rolls)
 
     def _send_yuanbao_pickup_effect(self) -> None:
         """Make the client play the 元宝光 effect on the character for a moment."""
