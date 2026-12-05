@@ -1034,6 +1034,10 @@ BLESSING_PILL_COUNT = 10
 RANDOM_GIFT_PACK_IDS = (11_010_132, 11_010_044, 11_010_043, 11_010_045, 11_010_131)   # 通灵兽技能, 残卷, 忍术, 奥义残卷, 卡片 随机礼包
 RANDOM_GIFT_PACK_COUNTS = (2, 20)
 MOVIE_COPY_OF_MAP = {map_id: copy_id for copy_id, row in MOVIE_DUNGEONS.items() for map_id in row["portalMaps"]}
+HIDDEN_MAP_FINAL_BOSS_IDS = frozenset(
+    {SNOW_MOVIE_FINAL_BOSS_ID}
+    | {boss for row in MOVIE_DUNGEONS.values() for boss in (row.get("finalBossId"), row.get("hiddenBossId")) if boss}
+)
 MOVIE_PORTAL_OBJECT_BASE = 930_000_000
 BOSS_TURN_DEAD_ZONE_PX = 40               # a Boss turns to its target only once the target is this far to one side of it
 MOVIE_HIDDEN_BOSS_OBJECT_ID = 7_100
@@ -49400,7 +49404,11 @@ class FakeFlashSession:
             )
 
         if not elite_reward_source and self._is_wild_boss(monster, definition):
-            self._roll_imported_transform_card(monster, definition, drop_batch_positions)
+            self._roll_imported_transform_card(monster, imported_transform_cards.drop_per_10k(definition.level), drop_batch_positions)
+        if self.active_copy_id is not None and monster.template_id in HIDDEN_MAP_FINAL_BOSS_IDS:
+            self._roll_imported_transform_card(
+                monster, imported_transform_cards.hidden_map_drop_per_10k(definition.level), drop_batch_positions
+            )
 
         # Original quests can count kills, capture pets, or request an item from this monster.
         for quest_id, progress in tuple(self.store.state.original_quests.items()):
@@ -50152,10 +50160,9 @@ class FakeFlashSession:
         return bags + tuple(self.random.sample(TAIL_BEAST_PRIZE_POOL, TAIL_BEAST_RANDOM_KIND_COUNT))
 
     def _roll_imported_transform_card(
-        self, monster: MonsterState, definition: MonsterDefinition, drop_batch_positions: list[tuple[int, int]]
+        self, monster: MonsterState, chance_per_10k: int, drop_batch_positions: list[tuple[int, int]]
     ) -> None:
-        chance = imported_transform_cards.drop_per_10k(definition.level)
-        if self.random.randrange(10_000) >= chance:
+        if self.random.randrange(10_000) >= chance_per_10k:
             return
         card = self.random.choice(imported_transform_cards.ENHENG_TRANSFORM_CARD_IDS)
         self._spawn_monster_drop_overrides(

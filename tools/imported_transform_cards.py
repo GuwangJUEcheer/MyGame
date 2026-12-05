@@ -21,3 +21,14 @@ def drop_per_10k(boss_level: int) -> int:
     steps = min(boss_level, BOSS_LEVEL_CAP) - BOSS_LEVEL_ABOVE
     span = CHANCE_AT_CAP_PER_10K - CHANCE_AT_FLOOR_PER_10K
     return CHANCE_AT_FLOOR_PER_10K + span * steps // (BOSS_LEVEL_CAP - BOSS_LEVEL_ABOVE)
+
+# The final Boss of a hidden map (a movie dungeon) and the hidden Boss it may raise drop one card of the set: 5% at level 40 rising evenly to 80% at level 170.
+HIDDEN_MAP_LEVEL_FLOOR = 40
+HIDDEN_MAP_LEVEL_CAP = 170
+HIDDEN_MAP_CHANCE_AT_FLOOR_PER_10K, HIDDEN_MAP_CHANCE_AT_CAP_PER_10K = 500, 8_000
+
+
+def hidden_map_drop_per_10k(boss_level: int) -> int:
+    steps = min(max(boss_level, HIDDEN_MAP_LEVEL_FLOOR), HIDDEN_MAP_LEVEL_CAP) - HIDDEN_MAP_LEVEL_FLOOR
+    span = HIDDEN_MAP_CHANCE_AT_CAP_PER_10K - HIDDEN_MAP_CHANCE_AT_FLOOR_PER_10K
+    return HIDDEN_MAP_CHANCE_AT_FLOOR_PER_10K + span * steps // (HIDDEN_MAP_LEVEL_CAP - HIDDEN_MAP_LEVEL_FLOOR)
