@@ -33,7 +33,8 @@ class MovieMapBossDropTests(unittest.TestCase):
     def test_money_bags_hold_level_times_ten_gold_and_their_number_grows_by_map(self):
         bags = {boss: [row["count"] for row in self.rows(boss) if row.get("kind") == "money"] for boss in (FIRST_MAP_BOSS, SECOND_MAP_BOSS, THIRD_MAP_BOSS)}
         self.assertEqual([len(bags[boss]) for boss in bags], [20, 30, 36])
-        self.assertEqual({amount for amounts in bags.values() for amount in amounts}, {1200})
+        self.assertEqual({boss: set(amounts) for boss, amounts in bags.items()},
+                         {boss: {game.GAME_DATA_CATALOG.get_monster_definition(boss).level * game.MOVIE_MAP_BOSS_GOLD_PER_LEVEL} for boss in bags})
 
     def test_certain_items_grow_one_and_a_half_then_one_and_a_fifth_times_by_map(self):
         coupon = game.MOVIE_MAP_BOSS_FIXED_ITEMS[0][0]

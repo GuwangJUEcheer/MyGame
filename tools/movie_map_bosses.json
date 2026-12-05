@@ -1,7 +1,7 @@
 {
   "2100245": {
     "worldBossId": 2100023,
-    "level": 120,
+    "level": 36,
     "special": 9518,
     "x": 2081,
     "copyId": 30002,
@@ -10,7 +10,7 @@
   },
   "2100246": {
     "worldBossId": 2100024,
-    "level": 140,
+    "level": 56,
     "special": 9506,
     "x": 2173,
     "copyId": 30003,
@@ -19,7 +19,7 @@
   },
   "2100247": {
     "worldBossId": 2100024,
-    "level": 140,
+    "level": 96,
     "special": 9510,
     "x": 2539,
     "copyId": 30004,
@@ -28,7 +28,7 @@
   },
   "2100248": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 116,
     "special": 9522,
     "x": 1624,
     "copyId": 30005,
@@ -37,7 +37,7 @@
   },
   "2100249": {
     "worldBossId": 2100024,
-    "level": 140,
+    "level": 76,
     "special": 9506,
     "x": 1899,
     "copyId": 30006,
@@ -46,7 +46,7 @@
   },
   "2100250": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 136,
     "special": 9503,
     "x": 1716,
     "copyId": 30007,
@@ -55,7 +55,7 @@
   },
   "2100251": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 156,
     "special": 9516,
     "x": 1990,
     "copyId": 30008,
@@ -64,7 +64,7 @@
   },
   "2100252": {
     "worldBossId": 2100023,
-    "level": 120,
+    "level": 40,
     "special": 9505,
     "x": 1990,
     "copyId": 30002,
@@ -74,7 +74,7 @@
   },
   "2100253": {
     "worldBossId": 2100023,
-    "level": 120,
+    "level": 44,
     "special": 9510,
     "x": 1899,
     "copyId": 30002,
@@ -84,7 +84,7 @@
   },
   "2100254": {
     "worldBossId": 2100024,
-    "level": 140,
+    "level": 60,
     "special": 9515,
     "x": 1990,
     "copyId": 30003,
@@ -94,7 +94,7 @@
   },
   "2100255": {
     "worldBossId": 2100024,
-    "level": 140,
+    "level": 64,
     "special": 9514,
     "x": 1990,
     "copyId": 30003,
@@ -104,7 +104,7 @@
   },
   "2100256": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 100,
     "special": 9513,
     "x": 1990,
     "copyId": 30004,
@@ -114,7 +114,7 @@
   },
   "2100257": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 104,
     "special": 9522,
     "x": 2447,
     "copyId": 30004,
@@ -124,7 +124,7 @@
   },
   "2100258": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 120,
     "special": 9515,
     "x": 2356,
     "copyId": 30005,
@@ -134,7 +134,7 @@
   },
   "2100259": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 124,
     "special": 9515,
     "x": 1899,
     "copyId": 30005,
@@ -144,7 +144,7 @@
   },
   "2100260": {
     "worldBossId": 2100024,
-    "level": 140,
+    "level": 80,
     "special": 9517,
     "x": 2264,
     "copyId": 30006,
@@ -154,7 +154,7 @@
   },
   "2100261": {
     "worldBossId": 2100024,
-    "level": 140,
+    "level": 84,
     "special": 9517,
     "x": 2356,
     "copyId": 30006,
@@ -164,7 +164,7 @@
   },
   "2100262": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 144,
     "special": 9511,
     "x": 1990,
     "copyId": 30007,
@@ -174,7 +174,7 @@
   },
   "2100263": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 160,
     "special": 9518,
     "x": 1716,
     "copyId": 30008,
@@ -184,7 +184,7 @@
   },
   "2100264": {
     "worldBossId": 2100085,
-    "level": 180,
+    "level": 164,
     "special": 9517,
     "x": 2356,
     "copyId": 30008,

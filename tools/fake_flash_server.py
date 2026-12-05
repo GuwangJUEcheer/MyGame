@@ -1013,7 +1013,7 @@ MOVIE_MAP_BOSSES = load_movie_map_bosses()
 # (shown as one item that adds the whole count when picked up), 精玉灵珠, 进阶符, 通灵潜力符, 通灵祝福丹 and 柔拳祝福丹 (小, 中 or 大 by level) and 2-20 random gift packs. The amounts grow with the
 # Boss's level, and again with the map he stands in: the second map's amounts are 1.5 times the first's, the third's 1.2 times the second's, each rounded down.
 MOVIE_MAP_BOSS_GOLD_PER_LEVEL = 10
-MOVIE_MAP_BOSS_LEVELS = (120, 190)                      # the level range the "grows with the level" amounts run over
+MOVIE_MAP_BOSS_LEVELS = (35, 165)                       # the level range the "grows with the level" amounts run over
 MOVIE_MAP_BOSS_MAP_SCALE = (1.5, 1.2)                   # second map vs first, third map vs second
 MOVIE_MAP_BOSS_FIXED_ITEMS = ((11_000_160, 20), (11_000_161, 20), (11_000_162, 20),     # 10 / 20 / 50 点券
                               (16_000_032, 20), (16_000_036, 20), (16_000_062, 20))     # 手里剑木桩, 手里剑替身木桩, 轮回灵符

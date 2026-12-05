@@ -98,11 +98,15 @@ class DataTests(unittest.TestCase):
         self.assertEqual(sorted(CATALOG.hidden_copy_config(30_001)["maps"][0:1][0]["mapId"] for _ in [0]), [116_010_000])
 
 
+# the painted Q-version Bosses of maps 1-3 have their own frame counts (add_movie_map_bosses.py) and are checked in test_movie_map_boss_drops
+MAP_BOSS_IDS = {int(i) for i in json.loads((Path(__file__).with_name('movie_map_bosses.json')).read_text(encoding='utf-8'))}
+
+
 class MonsterTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.templates = sorted({t for copy_id in COPY_IDS for ts in monsters_of(copy_id).values() for t in ts} |
-                               {row[key] for row in DUNGEONS.values() for key in ("finalBossId", "hiddenBossId")})
+        cls.templates = sorted(({t for copy_id in COPY_IDS for ts in monsters_of(copy_id).values() for t in ts} |
+                                {row[key] for row in DUNGEONS.values() for key in ("finalBossId", "hiddenBossId")}) - MAP_BOSS_IDS)
 
     def test_every_monster_has_a_swf_with_every_animation_and_a_portrait(self):
         for template in self.templates:
@@ -362,7 +366,7 @@ class IdleTests(unittest.TestCase):
         from patch_tsuchikage_model import fields, unpack
         import build_fire_temple_gameplay as story
         mobs = fields(story.amf.Parser((story.LIVE / "dat/GameData.dat").read_bytes()).value())["Mob"]
-        for template in sorted({t for copy_id in COPY_IDS for ts in monsters_of(copy_id).values() for t in ts}):
+        for template in sorted({t for copy_id in COPY_IDS for ts in monsters_of(copy_id).values() for t in ts} - MAP_BOSS_IDS):
             stand = fields(fields(unpack(fields(mobs)[str(template)]))["stand"])
             classes = {dict(dict(frame.dynamic)["value"].dynamic)["className"] for key, frame in stand.items() if key.isdigit()}
             self.assertLessEqual(len(classes), 2, template)
