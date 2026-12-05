@@ -6,7 +6,7 @@
   "authoritativeAmfSha256": "3957118bfc9b433ba05120fc0b5b6130891063877817ea4c348b0b5f7f553983",
   "legacyFieldSource": "F:/NarutoSingleplayer/analysis/gamedata/back_GameData_decoded.dat",
   "legacyFieldSourceSha256": "2177687b4921cebfb723f38f845a4e4951151e4c647a4fa2f5c50813cbc0b136",
-  "runtimeGameDataSha256": "003e904cfc3271adf99ae110ef0b4cd36a06cefaa3c95b7838e6453a5e96366f",
+  "runtimeGameDataSha256": "225b8a7d581fa01f5e328e7be394bb8644fcf4b8daefa813dcc8366af8a5340f",
   "topLevelSections": 56,
   "addedFields": [
     "LiBao/11010063/spec/params/items/0/3/bind",
@@ -275,7 +275,8 @@
     "secret-art-books-v1",
     "secret-art-books-form-v1",
     "special-skills-aoe-v1",
-    "movie-map-bosses-size-v1"
+    "movie-map-bosses-size-v1",
+    "byakugan-bag-use-v1"
   ],
   "missingFromSuppliedNya211ArtPackage": [
     "swf/ZhuangBei/ZhuangBei_01210316_info.swf",

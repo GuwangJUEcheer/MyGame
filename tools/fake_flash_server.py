@@ -439,6 +439,7 @@ SOFT_FIST_BAND_DROPS = ((100, 120, 15_033_009), (120, 140, 15_033_010), (140, 18
 SOFT_FIST_BAND_DROP_PER_10K = 600
 SIX_PATHS_ESSENCE_ID = 15_022_015                                # 六道精华: fills the 转生眼 stage of the 白眼
 BASIC_ESSENCE_ID = 15_022_016                                    # 基础精华: fills the first stage of the 白眼
+BYAKUGAN_ESSENCE_IDS = frozenset((BASIC_ESSENCE_ID, SIX_PATHS_ESSENCE_ID))
 NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388
     11_000_375, 11_000_486, 11_000_154, 11_000_463, 11_000_160, 11_000_155, 11_000_527, 11_000_148, 11_000_161, 11_000_149,
     11_000_493, 11_000_464, 11_000_162, 11_000_150, 11_000_499, 11_000_163, 11_000_169, 11_000_484, 11_000_405, 11_000_156,
@@ -577,6 +578,7 @@ KAGE_BONUS_CARD_COUNT = 20
 # through to with 轮回灵符 and filled with 六道精华. A full 白眼 multiplies the 柔拳 bonuses and strengthens 八卦空掌.
 BYAKUGAN_CONFIG, BYAKUGAN_STATE_KEY, BYAKUGAN_OPEN_STAGE = "Byakugan", "白眼", 1
 BYAKUGAN_TENSEIGAN_STAGE, BYAKUGAN_BLESSING_KEY = 2, "白眼:祝福"
+BYAKUGAN_OPEN_ROUQUAN_STAGE = 3                                  # 柔拳-八卦宗掌波: the 柔拳 stage from which the 白眼 can be opened
 BYAKUGAN_FIST_BONUS_MULTIPLIER = 5
 BYAKUGAN_PALM_DAMAGE_MULTIPLIER = 2
 EIGHT_TRIGRAMS_PALM_SKILL_ID = 3_110
@@ -55323,6 +55325,9 @@ class FakeFlashSession:
                     f"{op(ClientOpcode.ITEM_MOVE)}:0:{slot}:{op(equipment.position)}"
                 )
             return
+        if requested_item_id in BYAKUGAN_ESSENCE_IDS:
+            self._use_byakugan_essence(requested_item_id, consume_count)
+            return
         if definition.use_type.lower() == "rouquan" or self._is_rouquan_progress_item(
             requested_item_id
         ):
@@ -57963,6 +57968,9 @@ class FakeFlashSession:
         if self._byakugan_stage() >= BYAKUGAN_OPEN_STAGE:
             self._send_system_chat("白眼已经激活。")
             return
+        if self._cultivation_stage("柔拳", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan")) < BYAKUGAN_OPEN_ROUQUAN_STAGE:
+            self._send_system_chat("激活白眼需要柔拳达到八卦宗掌波以上。")
+            return
         cost = self._byakugan_stage_config("stageUp", BYAKUGAN_OPEN_STAGE)
         item_id, item_count = self._safe_int(cost.get("needItemId"), 0), self._safe_int(cost.get("needItemCnt"), 0)
         if self._inventory_item_quantity(item_id) < item_count:
@@ -57981,7 +57989,20 @@ class FakeFlashSession:
         )
 
     def _feed_byakugan(self) -> None:
-        """Pour as many of the stage's material (叛忍精魄, then 六道精华) as the bar still takes into the 白眼."""
+        """Pour as many of the stage's material (基础精华, then 六道精华) as the bar still takes into the 白眼."""
+        material_id = self._safe_int(self._byakugan_stage_config("levelUp").get("itemId"), 0)
+        self._pour_into_byakugan(material_id, self._inventory_item_quantity(material_id))
+
+    def _use_byakugan_essence(self, item_id: int, count: int) -> None:
+        """Using a 基础精华 or 六道精华 from the bag feeds the 白眼 the way using a 精魄 feeds the 写轮眼."""
+        material_id = self._safe_int(self._byakugan_stage_config("levelUp").get("itemId"), 0)
+        if self._byakugan_stage() >= BYAKUGAN_OPEN_STAGE and item_id != material_id:
+            self._send_system_chat(f"当前白眼阶段需要使用{self._item_display_name(material_id, '对应阶段的精华')}。")
+            return
+        self._pour_into_byakugan(item_id, min(count, self._inventory_item_quantity(item_id)))
+        self._send_byakugan_state()
+
+    def _pour_into_byakugan(self, spirit_id: int, available: int) -> None:
         if self._byakugan_stage() < BYAKUGAN_OPEN_STAGE:
             self._send_system_chat("请先激活白眼。")
             return
@@ -57989,8 +58010,7 @@ class FakeFlashSession:
         if room <= 0:
             self._send_system_chat("白眼修炼已经圆满，可以突破转生眼了。" if self._byakugan_stage() < BYAKUGAN_TENSEIGAN_STAGE else "转生眼修炼已经圆满。")
             return
-        spirit_id = self._safe_int(self._byakugan_stage_config("levelUp").get("itemId"), 0)
-        used = min(room, self._inventory_item_quantity(spirit_id))
+        used = min(room, available)
         if used <= 0:
             self._send_system_chat(f"背包里没有{self._item_display_name(spirit_id, '修炼材料')}。")
             return

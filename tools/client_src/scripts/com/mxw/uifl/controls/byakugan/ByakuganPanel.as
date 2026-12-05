@@ -43,8 +43,6 @@ package com.mxw.uifl.controls.byakugan
 
       private var _openButton:MButton3;
 
-      private var _feedButton:MButton3;
-
       private var _stage:int;
 
       private var _count:int;
@@ -78,7 +76,6 @@ package com.mxw.uifl.controls.byakugan
          this._descField.setPosition(15,304);
          addChild(this._descField);
          this._openButton = this.createButton("激活白眼",-1,312);
-         this._feedButton = this.createButton("注入精魄",ByakuganProcessor.FEED,334);
          this._openButton.addEventListener(MouseEvent.CLICK,this.onMainButton);
          this.showStatus(ByakuganManager.getInstance().stage,ByakuganManager.getInstance().count,ByakuganManager.getInstance().blessing);
       }
@@ -107,8 +104,6 @@ package com.mxw.uifl.controls.byakugan
          this._descField.htmlText = this.descriptionText();
          this._openButton.text = param1 < 1 ? "激活白眼" : (param1 == 1 ? "突破转生眼" : "转生眼");
          this._openButton.enabled = param1 < 1 || param1 == 1 && param2 >= _loc4_;
-         this._feedButton.text = param1 >= 2 ? "注入六道精华" : "注入精魄";
-         this._feedButton.enabled = param1 >= 1 && param2 < _loc4_;
       }
 
       private function showBanner() : void
@@ -177,11 +172,11 @@ package com.mxw.uifl.controls.byakugan
          var _loc4_:String = "";
          if(this._stage < 2 && _loc1_)
          {
-            _loc4_ += "激活：" + StringTool.getItemString(int(_loc1_["needItemId"])) + "×" + _loc1_["needItemCnt"] + "<br/>";
+            _loc4_ += "激活：柔拳达到八卦宗掌波以上，" + StringTool.getItemString(int(_loc1_["needItemId"])) + "×" + _loc1_["needItemCnt"] + "<br/>";
          }
          if(_loc2_)
          {
-            _loc4_ += "修炼：" + StringTool.getItemString(int(_loc2_["itemId"])) + "×" + _loc2_["maxItemCnt"] + "<br/>";
+            _loc4_ += "修炼：在背包中使用" + StringTool.getItemString(int(_loc2_["itemId"])) + "×" + _loc2_["maxItemCnt"] + "<br/>";
          }
          if(this._stage < 2 && _loc3_)
          {

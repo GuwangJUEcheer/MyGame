@@ -12,7 +12,8 @@ import fake_flash_server as game
 
 LIVE_DATA = Path(__file__).resolve().parents[1] / 'www/act_web_nya_208_isolated/dat/GameData.dat'
 ROUQUAN_TALISMAN, REBEL_NINJA_SPIRIT = 16000057, 15022016     # the first stage is filled with 基础精华
-TALISMANS_NEEDED, SPIRITS_NEEDED = 1_000, 600
+TALISMANS_NEEDED, SPIRITS_NEEDED = 100, 600
+SIX_PATHS_ESSENCE = 15022015
 FULL_STATS = {'maxhp': 300_000, 'atk': 200_000, 'def': 100_000, 'damage_reduce': 10,      # the 800万 budget (docs/数值方案2); avd and bsk are per mille
               'damage_reflect': 10, 'avd': 200, 'bsk': 100, 'atkspeed': 300}
 
@@ -54,6 +55,9 @@ class ByakuganCase(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.session.handle_byakugan(f'{game.op(game.ClientOpcode.BYAKUGAN_ACTION)}:{game.op(action)}')
 
+    def set_rouquan_stage(self, stage):
+        self.store.state.progression.stages['柔拳'] = stage
+
     def set_state(self, stage, progress=0):
         self.store.state.progression.stages[game.BYAKUGAN_STATE_KEY] = stage
         self.store.state.progression.stage_progress[game.BYAKUGAN_STATE_KEY] = progress
@@ -64,15 +68,36 @@ class ByakuganTests(ByakuganCase):
         self.assertEqual(self.catalog.cultivation_max_stage(game.BYAKUGAN_CONFIG), 2)
         self.assertEqual(self.catalog.cultivation_progress_requirement(game.BYAKUGAN_CONFIG, 1), SPIRITS_NEEDED)
 
-    def test_a_thousand_talismans_open_the_byakugan(self):
+    def test_a_hundred_talismans_open_the_byakugan(self):
+        self.set_rouquan_stage(game.BYAKUGAN_OPEN_ROUQUAN_STAGE)
         self.session._add_inventory_item(ROUQUAN_TALISMAN, TALISMANS_NEEDED)
         self.request(game.ByakuganRequest.OPEN)
         self.assertEqual(self.session._byakugan_stage(), game.BYAKUGAN_OPEN_STAGE)
 
-    def test_nine_hundred_ninety_nine_talismans_do_not(self):
+    def test_ninety_nine_talismans_do_not(self):
+        self.set_rouquan_stage(game.BYAKUGAN_OPEN_ROUQUAN_STAGE)
         self.session._add_inventory_item(ROUQUAN_TALISMAN, TALISMANS_NEEDED - 1)
         self.request(game.ByakuganRequest.OPEN)
         self.assertEqual(self.session._byakugan_stage(), 0)
+
+    def test_a_fist_below_the_eight_trigrams_palm_wave_cannot_open_the_byakugan(self):
+        self.set_rouquan_stage(game.BYAKUGAN_OPEN_ROUQUAN_STAGE - 1)
+        self.session._add_inventory_item(ROUQUAN_TALISMAN, TALISMANS_NEEDED)
+        self.request(game.ByakuganRequest.OPEN)
+        self.assertEqual(self.session._byakugan_stage(), 0)
+
+    def test_using_a_basic_essence_from_the_bag_fills_the_bar(self):
+        self.set_state(game.BYAKUGAN_OPEN_STAGE)
+        self.session._add_inventory_item(REBEL_NINJA_SPIRIT, 50)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.session._use_byakugan_essence(REBEL_NINJA_SPIRIT, 50)
+        self.assertEqual(self.session._byakugan_progress(), 50)
+
+    def test_the_six_paths_essence_is_refused_in_the_first_stage(self):
+        self.set_state(game.BYAKUGAN_OPEN_STAGE)
+        self.session._add_inventory_item(SIX_PATHS_ESSENCE, 5)
+        self.session._use_byakugan_essence(SIX_PATHS_ESSENCE, 5)
+        self.assertEqual(self.session._byakugan_progress(), 0)
 
     def test_spirits_fill_the_bar(self):
         self.set_state(game.BYAKUGAN_OPEN_STAGE)
