@@ -1,6 +1,8 @@
 """The 变身卡 imported from the 嗯哼 package are real cards with models, and public world Bosses above level 100 drop them, more often the higher they are."""
 from pathlib import Path
 import random
+import socket
+import tempfile
 import unittest
 from unittest.mock import Mock
 
@@ -47,6 +49,31 @@ class ImportedCardsTests(unittest.TestCase):
     def test_the_final_and_hidden_bosses_of_every_movie_dungeon_are_listed_as_hidden_map_final_bosses(self):
         wanted = {boss for row in game.MOVIE_DUNGEONS.values() for boss in (row["finalBossId"], row["hiddenBossId"])}
         self.assertEqual(wanted | {game.SNOW_MOVIE_FINAL_BOSS_ID}, set(game.HIDDEN_MAP_FINAL_BOSS_IDS))
+
+
+class WearingImportedCardsTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="imported-cards-")
+        self.connection = socket.socket()
+        self.connection.bind(("127.0.0.1", 0))
+        self.store = game.SinglePlayerStore(Path(self.temp.name) / "test.json")
+        self.session = game.FakeFlashSession(self.connection, ("127.0.0.1", 0), "127.0.0.1", store=self.store)
+
+    def tearDown(self):
+        self.store.flush_background_writes()
+        self.connection.close()
+        self.temp.cleanup()
+
+    def test_wearing_any_imported_card_gives_the_character_the_cards_own_face_and_its_bonuses_add_up(self):
+        slot = game.op(game.EquipmentPosition.TRANSFORM)
+        wrong = []
+        for card in imported.ENHENG_TRANSFORM_CARD_IDS:
+            self.store.state.inventory[slot] = game.InventoryItem(slot=slot, item_id=card)
+            face = self.session._current_character_face()
+            bonus = self.session._equipped_attribute_bonus(game.EquipmentAttribute.ATTACK)
+            if face != CATALOG.get_equipment_definition(card).face or bonus < 0:
+                wrong.append((card, face, bonus))
+        self.assertEqual(wrong, [])
 
 
 if __name__ == "__main__":
