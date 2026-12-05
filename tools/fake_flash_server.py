@@ -1031,6 +1031,7 @@ MOVIE_COPY_OF_MAP = {map_id: copy_id for copy_id, row in MOVIE_DUNGEONS.items() 
 MOVIE_PORTAL_OBJECT_BASE = 930_000_000
 BOSS_TURN_DEAD_ZONE_PX = 40               # a Boss turns to its target only once the target is this far to one side of it
 MOVIE_HIDDEN_BOSS_OBJECT_ID = 7_100
+MOVIE_HIDDEN_BOSS_PATROL = 260        # the hidden Boss walks this far either side of where the final Boss fell (a copy-spawned monster has no map range of its own)
 HIDDEN_PORTAL_COPY_IDS = frozenset({MICE_BOSS_COPY_ID, SNOW_MOVIE_COPY_ID, *MOVIE_DUNGEONS})
 ENHANCE_BEAD_ID = 16_000_016               # 强化灵珠
 EXPERIENCE_SCROLL_ID = 15_012_003          # 修炼灵符（大）: 100,000 experience
@@ -20979,6 +20980,7 @@ class FakeFlashSession:
         immobile: bool = False,
         copy_affinity: int = -1,
         copy_invincible: bool = False,
+        patrol_radius: int = 0,
     ) -> MonsterState | None:
         if template_id <= 0:
             return None
@@ -21006,6 +21008,8 @@ class FakeFlashSession:
             copy_invincible=copy_invincible,
             copy_spawned_at=time.monotonic(),
         )
+        if patrol_radius:
+            monster.patrol_left, monster.patrol_right = x - patrol_radius, x + patrol_radius
         self._configure_monster_variant(monster, definition)
         self.monsters[object_id] = monster
         self._send_visible(self._monster_spawn_payload(monster))
@@ -47887,7 +47891,8 @@ class FakeFlashSession:
             return
         if (killed_monster.template_id == dungeon.get("finalBossId") and dungeon.get("hiddenBossId")
                 and self.random.randrange(10_000) < int(dungeon.get("hiddenChancePer10k", 0))):
-            hidden = self._spawn_copy_monster(MOVIE_HIDDEN_BOSS_OBJECT_ID, int(dungeon["hiddenBossId"]), killed_monster.x, killed_monster.y, killed_monster.foothold)
+            hidden = self._spawn_copy_monster(MOVIE_HIDDEN_BOSS_OBJECT_ID, int(dungeon["hiddenBossId"]), killed_monster.x, killed_monster.y, killed_monster.foothold,
+                                              patrol_radius=MOVIE_HIDDEN_BOSS_PATROL)
             if hidden is not None:
                 for member in self._active_copy_members():
                     member._send_system_chat("地面震动，隐藏的首领现身了！")

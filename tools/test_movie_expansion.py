@@ -270,6 +270,17 @@ class RunTests(unittest.TestCase):
         result._record_movie_kill(self.kill(row["finalBossId"]))
         self.assertEqual((result.active_copy_finished, result._spawn_copy_monster.call_args[0][1]), (False, row["hiddenBossId"]))
 
+    def test_the_hidden_boss_patrols_around_where_the_final_boss_fell(self):
+        result, row = self.finished_session(10_000)
+        result._record_movie_kill(self.kill(row["finalBossId"]))
+        self.assertEqual(result._spawn_copy_monster.call_args.kwargs, {"patrol_radius": game.MOVIE_HIDDEN_BOSS_PATROL})
+
+    def test_a_copy_monster_given_a_patrol_radius_walks_either_side_of_its_spot(self):
+        result = session_in(CATALOG.hidden_copy_config(30_002)["maps"][-1]["mapId"])
+        result.current_map, result._send_visible, result._assign_monster_control = None, Mock(), Mock()
+        monster = result._spawn_copy_monster(7_100, DUNGEONS[30_002]["hiddenBossId"], 900, 400, 2, patrol_radius=260)
+        self.assertEqual((monster.patrol_left, monster.patrol_right), (monster.x - 260, monster.x + 260))
+
     def test_the_hidden_boss_falling_ends_the_run(self):
         result, row = self.finished_session(10_000)
         result._record_movie_kill(self.kill(row["hiddenBossId"]))
