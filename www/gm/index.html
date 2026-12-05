@@ -24,11 +24,15 @@
       height: 56px; display: flex; align-items: center; justify-content: space-between;
       padding: 0 20px; border-bottom: 1px solid var(--panel-border);
       background: linear-gradient(180deg, #1c2022 0%, #161a1c 100%);
+      position: relative; z-index: 50;       /* above the login overlay (40), so the password box in the bar stays usable */
     }
     header h1 { margin: 0; font-size: 18px; letter-spacing: 0; color: var(--accent); font-weight: 700; }
     header nav { display: flex; gap: 8px; align-items: center; }
     .status { color: #6ec48a; font-size: 13px; }
     .status.offline { color: #c76b6b; }
+    .password-box { display: flex; gap: 6px; align-items: center; }
+    .password-box input { width: 150px; min-height: 30px; }
+    .password-box button { min-height: 30px; }
     .layout { display: grid; grid-template-columns: minmax(300px, 360px) 1fr; min-height: calc(100vh - 56px); }
     aside { border-right: 1px solid var(--panel-border); background: #131719; min-width: 0; }
     main { min-width: 0; }
@@ -204,7 +208,11 @@
 <body>
   <header>
     <h1>火影世界 GM 后台</h1>
-    <nav><span class="status" id="server-status">未连接</span><button id="refresh-button">刷新</button></nav>
+    <nav>
+      <span class="status" id="server-status">未连接</span>
+      <span class="password-box" id="password-box"><input id="gm-password-top" type="password" placeholder="GM 密码" autocomplete="current-password"><button id="connect-button">连接</button></span>
+      <button id="refresh-button">刷新</button>
+    </nav>
   </header>
   <div class="layout">
     <aside>
@@ -728,7 +736,7 @@
   </div>
   <script>
     const app = {
-      password: "",
+      password: sessionStorage.getItem("gm-password") || "",
       data: null,
       selectedId: 0,
       selectedItem: null,
@@ -920,6 +928,7 @@
         $("server-status").textContent = app.isOperations ? "已连接 · 日常运维" : "已连接";
         $("login-overlay").style.display = "none";
         setLoginError("");
+        if (!app.isOperations) sessionStorage.setItem("gm-password", app.password);
         if (!app.selectedId && data.players.length) app.selectedId = data.players[0].characterId;
         renderCatalog(); renderPlayers(); renderSelected(); renderSimulatedPlayers();
       } catch (error) {
@@ -927,7 +936,9 @@
         const authError = /口令|未授权|unauthorized/i.test(error.message);
         if (authError && !app.isOperations) {
           app.password = "";
+          sessionStorage.removeItem("gm-password");
           $("gm-password").value = "";
+          $("gm-password-top").value = "";
           $("login-overlay").style.display = "grid";
           setLoginError("GM 密码错误，请重新输入。");
           $("gm-password").focus();
@@ -944,9 +955,12 @@
     }
     document.querySelectorAll("[data-tab]").forEach(button => button.onclick = () => { document.querySelectorAll("[data-tab]").forEach(node => node.classList.toggle("active", node === button)); document.querySelectorAll(".panel").forEach(panel => panel.classList.toggle("active", panel.id === `panel-${button.dataset.tab}`)); });
     $("player-search").oninput = renderPlayers; $("refresh-button").onclick = loadStatus;
+    $("connect-button").onclick = () => { app.password = $("gm-password-top").value; $("gm-password").value = app.password; loadStatus(); };
+    $("gm-password-top").onkeydown = event => { if (event.key === "Enter") $("connect-button").click(); };
     $("login-submit").onclick = async () => {
       const button = $("login-submit");
       app.password = $("gm-password").value;
+      $("gm-password-top").value = app.password;
       setLoginError("");
       button.disabled = true;
       try { await loadStatus(); } finally { button.disabled = false; }
@@ -1476,7 +1490,9 @@
         header.addEventListener("click", () => section.classList.toggle("collapsed"));
       });
     } catch (e) { /* 卡片化失败直接用原布局 */ }
-    if (app.isOperations) {
+    $("password-box").style.display = app.isOperations ? "none" : "";
+    $("gm-password-top").value = app.password;
+    if (app.isOperations || app.password) {
       loadStatus();
     } else {
       $("login-overlay").style.display = "grid";
