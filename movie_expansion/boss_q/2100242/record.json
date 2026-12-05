@@ -509,5 +509,17 @@
     "estimated_usd": 0.044,
     "status": "ok",
     "output": "boss_q\\2100242\\inbetween\\die1_3.png"
+  },
+  {
+    "step": "attack1_inter6_single",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "One pose of the animation 'attack1' of the Q-version character in the pictures (the first picture is the strike at its farthest reach, the second is the character's design). Draw the very next moment: the arm is still stretched forward but already relaxing, the body just beginning to straighten up, as a smooth step of the same movement. The character: a tall man with long straight black hair with long side locks, pale skin, calm stern eyes, a huge high-collared dark grey cloak lined with dark purple, and a high-necked brown and gold shirt with a zip; in this powered-up form dark energy crackles around him. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100242\\keys\\attack1_5.png",
+      "boss_q\\2100242\\design.png"
+    ],
+    "estimated_usd": 0.036,
+    "status": "ok",
+    "output": "boss_q\\2100242\\inbetween\\attack1_6.png"
   }
 ]

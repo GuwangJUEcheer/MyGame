@@ -5,9 +5,9 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 25.397,
-  "calls": 656,
-  "images": 627,
+  "total_usd": 25.433,
+  "calls": 657,
+  "images": 628,
   "failures": 29,
   "cache_hits": 24,
   "entries": [
@@ -7882,6 +7882,18 @@
       "error": "",
       "seconds": 15.3,
       "path": "cache\\boss_2100242_die1_inter3-11bec4e1b7ce7b6d.png"
+    },
+    {
+      "name": "boss_2100242_attack1_inter6_single",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1024x1024",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 19.6,
+      "path": "cache\\boss_2100242_attack1_inter6_single-3eb720bfa5287beb.png"
     }
   ]
 }
