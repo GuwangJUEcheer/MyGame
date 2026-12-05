@@ -35,6 +35,11 @@ EDGE_FADE = 0.06
 HEAD_FEATHER = 0.18                               # the back part of the head (this share of its width) fades into the painted wake instead of ending in an edge
 
 
+def turn_files(name: str) -> list[Path]:
+    """The frames painted before the charge (the beast faces the viewer and turns to the direction it flies), if there are any."""
+    return sorted((wake.OUT / name).glob("turn_*.png"))
+
+
 def canvas_edge_fade(size: tuple[int, int]) -> Image.Image:
     """1 inside, falling to 0 over the outer EDGE_FADE of each side, so the painting never ends in a hard line at the canvas border."""
     ramp = lambda length: np.clip(np.minimum(np.arange(length), np.arange(length)[::-1]) / (length * EDGE_FADE), 0, 1)
@@ -58,8 +63,8 @@ def composed(name: str) -> tuple[list[Image.Image], tuple[int, int, int, int], t
     head = pasted_head(name)
     position = wake.head_position(head)
     frames = []
-    for index in range(wake.FRAME_COUNT):
-        frame = wake.keyed(Image.open(wake.OUT / name / f"raw_{index:02d}.png"), *WAKE_KEY)
+    for path in turn_files(name) + [wake.OUT / name / f"raw_{index:02d}.png" for index in range(wake.FRAME_COUNT)]:
+        frame = wake.keyed(Image.open(path), *WAKE_KEY)
         frame.putalpha(ImageChops.multiply(frame.getchannel("A"), canvas_edge_fade(frame.size)))
         if PASTE_HEAD[name]:
             frame.alpha_composite(head, position)
@@ -73,10 +78,11 @@ def composed(name: str) -> tuple[list[Image.Image], tuple[int, int, int, int], t
 def frames_of(skill_id: int) -> list[tuple[Image.Image, tuple[int, int]]]:
     """(picture, origin) of every frame."""
     sources, _box, centre = composed(SKILLS[skill_id])
+    turning = len(turn_files(SKILLS[skill_id]))
     factor = HEAD_ON_SCREEN[skill_id] / wake.HEAD_WIDTH
     result = []
     for index, source in enumerate(sources):
-        distance, size, opacity = arts.travel(index)
+        distance, size, opacity = (arts.FIRST_DISTANCE, 0.6, 1.0) if index < turning else arts.travel(index - turning)     # turning on the spot, then the usual flight
         scale = factor * size
         picture = source.resize((round(source.width * scale), round(source.height * scale)), Image.Resampling.LANCZOS)
         picture.putalpha(picture.getchannel("A").point(lambda value: round(value * opacity)))

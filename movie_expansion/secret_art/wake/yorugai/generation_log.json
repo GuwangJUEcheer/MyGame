@@ -201,5 +201,73 @@
     ],
     "cache": "wake_yorugai_11-6ec349888c58ac7c.png",
     "file": "raw_11.png"
+  },
+  {
+    "frame": "turn_0",
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "The reference pictures are six frames of one animation of a translucent red energy dragon: take from them ONLY the way the dragon is drawn (not the people, ground, sky or background): a dragon whose body is a translucent red glow outlined with fine bright-red contour lines, rows of overlapping scale-like feather strokes, big jagged teeth, curling whiskers and horns, one glowing orange eye. Paint this dragon on the right third of the canvas, as the first part of a turn-and-charge animation. This picture: the dragon head seen exactly from the FRONT, facing the viewer, symmetrical, mouth open and roaring, both eyes glowing orange, the red scale strokes radiating out around the head like a mane, no fan behind it yet; the head is the same size as the profile head will be. The same line style, colours and size in every picture. No people, no ground, no sky, no text, no frame. Pure black background.",
+    "references": [
+      "gif_00.png",
+      "gif_04.png",
+      "gif_08.png",
+      "gif_19.png",
+      "gif_23.png",
+      "gif_27.png"
+    ],
+    "cache": "wake_yorugai_turn_00-f128874ae35c3011.png",
+    "file": "turn_00.png"
+  },
+  {
+    "frame": "turn_1",
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "The reference pictures are six frames of one animation of a translucent red energy dragon: take from them ONLY the way the dragon is drawn (not the people, ground, sky or background): a dragon whose body is a translucent red glow outlined with fine bright-red contour lines, rows of overlapping scale-like feather strokes, big jagged teeth, curling whiskers and horns, one glowing orange eye. Paint this dragon on the right third of the canvas, as the first part of a turn-and-charge animation. This picture: the head turning to its right: a three-quarter view from the front, the snout swinging towards the right, the scale strokes beginning to sweep back to the left. The same line style, colours and size in every picture. No people, no ground, no sky, no text, no frame. Pure black background.",
+    "references": [
+      "gif_00.png",
+      "gif_04.png",
+      "gif_08.png",
+      "gif_19.png",
+      "gif_23.png",
+      "gif_27.png",
+      "turn_00.png"
+    ],
+    "cache": "wake_yorugai_turn_01-8c8ba92ddb50f252.png",
+    "file": "turn_01.png"
+  },
+  {
+    "frame": "turn_2",
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "The reference pictures are six frames of one animation of a translucent red energy dragon: take from them ONLY the way the dragon is drawn (not the people, ground, sky or background): a dragon whose body is a translucent red glow outlined with fine bright-red contour lines, rows of overlapping scale-like feather strokes, big jagged teeth, curling whiskers and horns, one glowing orange eye. Paint this dragon on the right third of the canvas, as the first part of a turn-and-charge animation. This picture: the head almost in profile facing right, the body and scale strokes sweeping back to the left, the fan just beginning. The same line style, colours and size in every picture. No people, no ground, no sky, no text, no frame. Pure black background.",
+    "references": [
+      "gif_00.png",
+      "gif_04.png",
+      "gif_08.png",
+      "gif_19.png",
+      "gif_23.png",
+      "gif_27.png",
+      "turn_01.png"
+    ],
+    "cache": "wake_yorugai_turn_02-941787fd577cbe95.png",
+    "file": "turn_02.png"
+  },
+  {
+    "frame": "turn_3",
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "The reference pictures are six frames of one animation of a translucent red energy dragon: take from them ONLY the way the dragon is drawn (not the people, ground, sky or background): a dragon whose body is a translucent red glow outlined with fine bright-red contour lines, rows of overlapping scale-like feather strokes, big jagged teeth, curling whiskers and horns, one glowing orange eye. Paint this dragon on the right third of the canvas, as the first part of a turn-and-charge animation. This picture: the head in full profile facing right, exactly the pose and size of the first picture of the charge in the last reference picture, the fan still narrow. The same line style, colours and size in every picture. No people, no ground, no sky, no text, no frame. Pure black background.",
+    "references": [
+      "gif_00.png",
+      "gif_04.png",
+      "gif_08.png",
+      "gif_19.png",
+      "gif_23.png",
+      "gif_27.png",
+      "turn_02.png",
+      "raw_00.png"
+    ],
+    "cache": "wake_yorugai_turn_03-f8aa2fd22a522320.png",
+    "file": "turn_03.png"
   }
 ]

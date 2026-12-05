@@ -10,7 +10,7 @@ wake keeps its shape and advances. The unchanged head sprite is then pasted over
 Writes movie_expansion/secret_art/wake/<name>/ : head_canvas.png (the model's reference), raw_NN.png (the model's frames), generation_log.json (model, prompts, files).
 The files the game uses are not touched; tools/content_patches/redraw_secret_art_wakes.py packages the frames.
 
-    python secret_art_wake_frames.py [hirudora|yorugai] [--force]
+    python secret_art_wake_frames.py [hirudora|yorugai] [--force] [--turn]
 """
 from __future__ import annotations
 
@@ -52,6 +52,10 @@ ARTS = {
                 "it the body sweeping back to the left and spreading wide into a fan of scale strokes and layered arcs, with a faint pale pressure ring around the head, a few speed streaks and "
                 "small rock fragments. The silhouette says: a dragon head charging forward, a fan of red air trailing behind. Keep the same line style and colours in every frame. No people, no "
                 "ground, no sky, no text, no frame or panel. Pure black background."),
+        turn=("the dragon head seen exactly from the FRONT, facing the viewer, symmetrical, mouth open and roaring, both eyes glowing orange, the red scale strokes radiating out around the head like a mane, no fan behind it yet; the head is the same size as the profile head will be",
+              "the head turning to its right: a three-quarter view from the front, the snout swinging towards the right, the scale strokes beginning to sweep back to the left",
+              "the head almost in profile facing right, the body and scale strokes sweeping back to the left, the fan just beginning",
+              "the head in full profile facing right, exactly the pose and size of the first picture of the charge in the last reference picture, the fan still narrow"),
         spread=("the dragon has just launched: the head is surging forward, the fan behind it is still narrow and short",) * 4 + ("the fan has opened wide behind the head, many scale strokes",) * 4
         + ("the fan is fully open and huge, its outer edges beginning to dissolve into streaks",) * 4),
 }
@@ -108,11 +112,37 @@ def paint(name: str, force: bool, log: dict, lock: threading.Lock) -> None:
         print(name, index, "ok", flush=True)
 
 
+def paint_turn(name: str, force: bool, log: dict, lock: threading.Lock) -> None:
+    """Frames that come before the charge: the dragon faces the viewer and turns to the direction it flies."""
+    art, folder = ARTS[name], OUT / name
+    gif = [seedream.ROOT / "secret_art" / "wake" / path for path in art["extra_references"]]
+    previous = None
+    for index, stage in enumerate(art["turn"]):
+        prompt = (art["prompt"].split(" Paint that dragon")[0] + " Paint this dragon on the right third of the canvas, as the first part of a turn-and-charge animation. This picture: " + stage
+                  + ". The same line style, colours and size in every picture. No people, no ground, no sky, no text, no frame. Pure black background.")
+        references = list(gif)
+        if previous is not None:
+            references.append(previous)
+        if index == len(art["turn"]) - 1:
+            references.append(folder / "raw_00.png")
+        result = seedream.generate(f"wake_{name}_turn_{index:02d}", prompt, SIZE, references, force=force)
+        target = folder / f"turn_{index:02d}.png"
+        Image.open(result).convert("RGB").save(target)
+        previous = target
+        with lock:
+            log[name].append({"frame": f"turn_{index}", "model": seedream.MODEL, "size": f"{SIZE[0]}x{SIZE[1]}", "prompt": prompt, "references": [p.name for p in references], "cache": result.name, "file": target.name})
+        print(name, "turn", index, "ok", flush=True)
+
+
 def main() -> None:
     names = [name for name in sys.argv[1:] if not name.startswith("--")] or list(ARTS)
     force = "--force" in sys.argv
+    turning = "--turn" in sys.argv                    # only the turn frames; their records are added to the existing log
     log, lock = {name: [] for name in names}, threading.Lock()
-    threads = [threading.Thread(target=paint, args=(name, force, log, lock)) for name in names]
+    if turning:
+        for name in names:
+            log[name] = json.loads((OUT / name / "generation_log.json").read_text(encoding="utf-8"))
+    threads = [threading.Thread(target=paint_turn if turning else paint, args=(name, force, log, lock)) for name in names]
     for thread in threads:
         thread.start()
     for thread in threads:
