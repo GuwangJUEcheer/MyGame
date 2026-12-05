@@ -61,5 +61,135 @@
     "copyId": 30008,
     "mapId": 123010000,
     "name": "【BOSS】迪达拉·爆遁"
+  },
+  "2100252": {
+    "worldBossId": 2100023,
+    "level": 120,
+    "special": 9505,
+    "x": 1990,
+    "copyId": 30002,
+    "mapId": 117020000,
+    "mapNumber": 2,
+    "name": "【BOSS】卡米拉"
+  },
+  "2100253": {
+    "worldBossId": 2100023,
+    "level": 120,
+    "special": 9510,
+    "x": 1899,
+    "copyId": 30002,
+    "mapId": 117030000,
+    "mapNumber": 3,
+    "name": "【BOSS】芙盖"
+  },
+  "2100254": {
+    "worldBossId": 2100024,
+    "level": 140,
+    "special": 9515,
+    "x": 1990,
+    "copyId": 30003,
+    "mapId": 118020000,
+    "mapNumber": 2,
+    "name": "【BOSS】枸橘"
+  },
+  "2100255": {
+    "worldBossId": 2100024,
+    "level": 140,
+    "special": 9514,
+    "x": 1990,
+    "copyId": 30003,
+    "mapId": 118030000,
+    "mapNumber": 3,
+    "name": "【BOSS】黄泉"
+  },
+  "2100256": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9513,
+    "x": 1990,
+    "copyId": 30004,
+    "mapId": 119020000,
+    "mapNumber": 2,
+    "name": "【BOSS】空忍干部"
+  },
+  "2100257": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9522,
+    "x": 2447,
+    "copyId": 30004,
+    "mapId": 119030000,
+    "mapNumber": 3,
+    "name": "【BOSS】浮空要塞·安克尔万提安"
+  },
+  "2100258": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9515,
+    "x": 2356,
+    "copyId": 30005,
+    "mapId": 120020000,
+    "mapNumber": 2,
+    "name": "【BOSS】参"
+  },
+  "2100259": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9515,
+    "x": 1899,
+    "copyId": 30005,
+    "mapId": 120030000,
+    "mapNumber": 3,
+    "name": "【BOSS】贰"
+  },
+  "2100260": {
+    "worldBossId": 2100024,
+    "level": 140,
+    "special": 9517,
+    "x": 2264,
+    "copyId": 30006,
+    "mapId": 121020000,
+    "mapNumber": 2,
+    "name": "【BOSS】傀儡部队长"
+  },
+  "2100261": {
+    "worldBossId": 2100024,
+    "level": 140,
+    "special": 9517,
+    "x": 2356,
+    "copyId": 30006,
+    "mapId": 121030000,
+    "mapNumber": 3,
+    "name": "【BOSS】面具傀儡忍"
+  },
+  "2100262": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9511,
+    "x": 1990,
+    "copyId": 30007,
+    "mapId": 122030000,
+    "mapNumber": 3,
+    "name": "【BOSS】无垢"
+  },
+  "2100263": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9518,
+    "x": 1716,
+    "copyId": 30008,
+    "mapId": 123020000,
+    "mapNumber": 2,
+    "name": "【BOSS】角都·地怨虞"
+  },
+  "2100264": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9517,
+    "x": 2356,
+    "copyId": 30008,
+    "mapId": 123030000,
+    "mapNumber": 3,
+    "name": "【BOSS】飞段·邪神教徒"
   }
 }

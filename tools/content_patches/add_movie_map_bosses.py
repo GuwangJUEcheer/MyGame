@@ -33,7 +33,7 @@ import swf_writer                               # noqa: E402
 from patch_tsuchikage_model import fields, obj, put, unpack  # noqa: E402
 
 LIVE = story.LIVE
-MARKER = "movie-map-bosses-v2"
+MARKER = "movie-map-bosses-v3"
 EARLIER_MARKER = "movie-map-bosses-v1"      # the first pass (30002-30006); a second pass adds the Bosses that were missing then
 ART = GAME / "movie_expansion" / "boss_q"
 CONFIG = GAME / "tools" / "movie_map_bosses.json"
@@ -44,6 +44,8 @@ BOSS_WALK = 260
 FRAME_ACTIONS = ("stand", "move", "attack1", "attack2", "hit1", "die1")
 FIRST_MAP = 117_010_000
 MAP_STEP_PER_MOVIE = 1_000_000
+MAP_STEP_WITHIN_MOVIE = 10_000
+LEVEL_POSITION_IN_RANGE = {1: 0.5, 2: 0.75, 3: 1.0}      # the further in, the higher in the movie's level range
 
 
 @dataclass(frozen=True)
@@ -54,10 +56,11 @@ class NewBoss:
     name: str
     levels: tuple[int, int]           # the movie's level range
     model_of: int | None = None       # a Boss with no art of its own wears this existing Boss's model (its record and swfs are reused)
+    map_number: int = 1               # which of the movie's maps he stands in (1, 2 or 3; the 4th has the movie's final Boss)
 
     @property
     def map_id(self) -> int:
-        return FIRST_MAP + (self.copy_id - 30_002) * MAP_STEP_PER_MOVIE
+        return FIRST_MAP + (self.copy_id - 30_002) * MAP_STEP_PER_MOVIE + (self.map_number - 1) * MAP_STEP_WITHIN_MOVIE
 
     @property
     def folder(self) -> Path:
@@ -65,9 +68,11 @@ class NewBoss:
 
     @property
     def level_to_match(self) -> int:
-        return (self.levels[0] + self.levels[1]) // 2
+        low, high = self.levels
+        return round(low + (high - low) * LEVEL_POSITION_IN_RANGE[self.map_number])
 
 
+HIDDEN_BOSS_OF_MOVIE = {30_002: 2_100_233, 30_003: 2_100_235, 30_004: 2_100_237, 30_005: 2_100_239, 30_006: 2_100_231, 30_007: 2_100_242, 30_008: 2_100_244}
 NEW_BOSSES = (
     NewBoss(30_002, 2_100_233, 2_100_245, "【BOSS】兰克", (110, 130)),
     NewBoss(30_003, 2_100_235, 2_100_246, "【BOSS】鬼胎", (130, 150)),
@@ -76,6 +81,20 @@ NEW_BOSSES = (
     NewBoss(30_006, 2_100_231, 2_100_249, "【BOSS】安禄山·蜘蛛傀儡", (140, 160)),
     NewBoss(30_007, 2_100_242, 2_100_250, "【BOSS】无为·狱主", (170, 190)),
     NewBoss(30_008, 2_100_244, 2_100_251, "【BOSS】迪达拉·爆遁", (190, 200), model_of=2_100_006),
+    # maps 2 and 3 (art: the other characters of the reference pictures; a Boss whose pictures the image model refused wears a world Boss's model instead)
+    NewBoss(30_002, 2_100_252, 2_100_252, "【BOSS】卡米拉", (110, 130), map_number=2),
+    NewBoss(30_002, 2_100_253, 2_100_253, "【BOSS】芙盖", (110, 130), map_number=3),
+    NewBoss(30_003, 2_100_254, 2_100_254, "【BOSS】枸橘", (130, 150), map_number=2),
+    NewBoss(30_003, 2_100_255, 2_100_255, "【BOSS】黄泉", (130, 150), map_number=3),
+    NewBoss(30_004, 2_100_256, 2_100_256, "【BOSS】空忍干部", (150, 170), map_number=2),
+    NewBoss(30_004, 2_100_257, 2_100_257, "【BOSS】浮空要塞·安克尔万提安", (150, 170), map_number=3),
+    NewBoss(30_005, 2_100_258, 2_100_258, "【BOSS】参", (160, 180), map_number=2),
+    NewBoss(30_005, 2_100_259, 2_100_259, "【BOSS】贰", (160, 180), map_number=3),
+    NewBoss(30_006, 2_100_260, 2_100_260, "【BOSS】傀儡部队长", (140, 160), model_of=2_100_052, map_number=2),
+    NewBoss(30_006, 2_100_261, 2_100_261, "【BOSS】面具傀儡忍", (140, 160), map_number=3),
+    NewBoss(30_007, 2_100_262, 2_100_262, "【BOSS】无垢", (170, 190), map_number=3),
+    NewBoss(30_008, 2_100_263, 2_100_263, "【BOSS】角都·地怨虞", (190, 200), model_of=2_100_025, map_number=2),
+    NewBoss(30_008, 2_100_264, 2_100_264, "【BOSS】飞段·邪神教徒", (190, 200), model_of=2_100_026, map_number=3),
 )
 
 
@@ -145,7 +164,7 @@ def add_boss(root, boss: NewBoss, catalog) -> tuple[dict[str, bytes], dict]:
     if str(boss.boss_id) in mobs:
         raise ValueError(f"Monster id {boss.boss_id} already used")
     world_id, world_info = world_boss_for(boss.level_to_match, mobs, catalog)
-    record = story.clone(unpack(mobs[str(boss.model_of or boss.art_id)]))      # the hidden Boss of the same movie (every action, a portrait and a jump), or the Boss whose model is reused
+    record = story.clone(unpack(mobs[str(boss.model_of or HIDDEN_BOSS_OF_MOVIE[boss.copy_id])]))      # the Boss whose model is reused, or the movie's hidden Boss (it has every action, a portrait and a jump)
     info = fields(record)["info"]
     for key in ("maxHP", "atk", "def", "exp", "eva", "bsk", "speed", "level"):
         if key in world_info:
@@ -196,7 +215,7 @@ def patch(raw: bytes, manifest: dict):
         boss_swfs, facts = add_boss(root, boss, catalog)
         swfs.update(boss_swfs)
         facts["x"] = add_to_map(root, boss)
-        facts.update(copyId=boss.copy_id, mapId=boss.map_id, name=boss.name)
+        facts.update(copyId=boss.copy_id, mapId=boss.map_id, mapNumber=boss.map_number, name=boss.name)
         config[str(boss.boss_id)] = facts
         names[boss.boss_id] = dict(name=boss.name)
     story.add_names(root, "Mob", names)
