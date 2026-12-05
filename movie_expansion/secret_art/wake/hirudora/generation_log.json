@@ -1,0 +1,145 @@
+[
+  {
+    "frame": 0,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background.",
+    "references": [
+      "head_canvas.png"
+    ],
+    "cache": "wake_hirudora_00-193c3acb7c586021.png",
+    "file": "raw_00.png"
+  },
+  {
+    "frame": 1,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 2 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_00.png"
+    ],
+    "cache": "wake_hirudora_01-adf0407f4fcc628b.png",
+    "file": "raw_01.png"
+  },
+  {
+    "frame": 2,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 3 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_01.png"
+    ],
+    "cache": "wake_hirudora_02-61b3d22d6db1ab93.png",
+    "file": "raw_02.png"
+  },
+  {
+    "frame": 3,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 4 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_02.png"
+    ],
+    "cache": "wake_hirudora_03-70c44f54fa76f79d.png",
+    "file": "raw_03.png"
+  },
+  {
+    "frame": 4,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 5 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_03.png"
+    ],
+    "cache": "wake_hirudora_04-3b749500d7dbf282.png",
+    "file": "raw_04.png"
+  },
+  {
+    "frame": 5,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 6 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_04.png"
+    ],
+    "cache": "wake_hirudora_05-ff4dd344545e14a1.png",
+    "file": "raw_05.png"
+  },
+  {
+    "frame": 6,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 7 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_05.png"
+    ],
+    "cache": "wake_hirudora_06-0571d9f4aec1e623.png",
+    "file": "raw_06.png"
+  },
+  {
+    "frame": 7,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 8 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_06.png"
+    ],
+    "cache": "wake_hirudora_07-0cf9eb4519b64c6b.png",
+    "file": "raw_07.png"
+  },
+  {
+    "frame": 8,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 9 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_07.png"
+    ],
+    "cache": "wake_hirudora_08-56324ece68b65cf2.png",
+    "file": "raw_08.png"
+  },
+  {
+    "frame": 9,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 10 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_08.png"
+    ],
+    "cache": "wake_hirudora_09-b6d7470dcc3b82f5.png",
+    "file": "raw_09.png"
+  },
+  {
+    "frame": 10,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 11 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_09.png"
+    ],
+    "cache": "wake_hirudora_10-3123e5bfef7be8a0.png",
+    "file": "raw_10.png"
+  },
+  {
+    "frame": 11,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 12 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_10.png"
+    ],
+    "cache": "wake_hirudora_11-2214c06af1229302.png",
+    "file": "raw_11.png"
+  }
+]

@@ -1,0 +1,145 @@
+[
+  {
+    "frame": 0,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background.",
+    "references": [
+      "head_canvas.png"
+    ],
+    "cache": "wake_yorugai_00-850b741181fa3cf9.png",
+    "file": "raw_00.png"
+  },
+  {
+    "frame": 1,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 2 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_00.png"
+    ],
+    "cache": "wake_yorugai_01-321caa4bc9281864.png",
+    "file": "raw_01.png"
+  },
+  {
+    "frame": 2,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 3 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_01.png"
+    ],
+    "cache": "wake_yorugai_02-640364d22b65a97d.png",
+    "file": "raw_02.png"
+  },
+  {
+    "frame": 3,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 4 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_02.png"
+    ],
+    "cache": "wake_yorugai_03-3acdcf4f6174a14f.png",
+    "file": "raw_03.png"
+  },
+  {
+    "frame": 4,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 5 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_03.png"
+    ],
+    "cache": "wake_yorugai_04-156656240f86a683.png",
+    "file": "raw_04.png"
+  },
+  {
+    "frame": 5,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 6 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_04.png"
+    ],
+    "cache": "wake_yorugai_05-feff52420c2658f8.png",
+    "file": "raw_05.png"
+  },
+  {
+    "frame": 6,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 7 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_05.png"
+    ],
+    "cache": "wake_yorugai_06-5f1c76eaa26f60ea.png",
+    "file": "raw_06.png"
+  },
+  {
+    "frame": 7,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 8 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_06.png"
+    ],
+    "cache": "wake_yorugai_07-3569dc9bd929ca09.png",
+    "file": "raw_07.png"
+  },
+  {
+    "frame": 8,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 9 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_07.png"
+    ],
+    "cache": "wake_yorugai_08-af2a23cf23036c5a.png",
+    "file": "raw_08.png"
+  },
+  {
+    "frame": 9,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 10 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_08.png"
+    ],
+    "cache": "wake_yorugai_09-17a17cc876ba5238.png",
+    "file": "raw_09.png"
+  },
+  {
+    "frame": 10,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 11 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_09.png"
+    ],
+    "cache": "wake_yorugai_10-3cdf3053a319643e.png",
+    "file": "raw_10.png"
+  },
+  {
+    "frame": 11,
+    "model": "dola-seedream-5-5-261028",
+    "size": "2048x1024",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 12 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "references": [
+      "head_canvas.png",
+      "raw_10.png"
+    ],
+    "cache": "wake_yorugai_11-3f5c836237cffcd7.png",
+    "file": "raw_11.png"
+  }
+]
