@@ -434,6 +434,9 @@ def boss_behavior(template_id: int) -> BossBehavior:
 CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
 CONSECRATION_HAMMER_MALL_PRICE = 9_000                    # yuanbao, in the 召唤 tab of the mall
 SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘笈 ... 空天秘笈: each adds progress to one 柔拳 stage
+# The three scrolls of the stages after 空天 are not in the ordinary rare-book roll: a normal monster of these levels drops one on top of its other drops, 6 times in 100.
+SOFT_FIST_BAND_DROPS = ((100, 120, 15_033_009), (120, 140, 15_033_010), (140, 180, 15_033_011))   # level from, level to, scroll
+SOFT_FIST_BAND_DROP_PER_10K = 600
 NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388
     11_000_375, 11_000_486, 11_000_154, 11_000_463, 11_000_160, 11_000_155, 11_000_527, 11_000_148, 11_000_161, 11_000_149,
     11_000_493, 11_000_464, 11_000_162, 11_000_150, 11_000_499, 11_000_163, 11_000_169, 11_000_484, 11_000_405, 11_000_156,
@@ -5254,7 +5257,7 @@ class SinglePlayerState:
         """Remove old stage-up mutations before bonuses become derived from saved stages."""
         systems = (
             ("结印", "JieYin", 12),
-            ("柔拳", "RouQuan", 8),
+            ("柔拳", "RouQuan", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan")),
             (
                 "写轮眼",
                 "XieLunYan",
@@ -49248,6 +49251,8 @@ class FakeFlashSession:
             )
         if monster.template_id in MOVIE_MAP_BOSSES:
             self._spawn_monster_drop_overrides(monster, self._movie_map_boss_rows(definition), drop_batch_positions)
+        if not boss_reward_source and not definition.boss:
+            self._spawn_monster_drop_overrides(monster, self._soft_fist_band_rows(definition.level), drop_batch_positions)
         if monster.summoned_by_boss_reel:
             self._spawn_monster_drop_overrides(
                 monster, self._boss_reel_card_rows(), drop_batch_positions,
@@ -50483,6 +50488,14 @@ class FakeFlashSession:
         """One 元宝袋 holding the Boss's level x 20 yuanbao."""
         amount = definition.level * WORLD_BOSS_YUANBAO_PER_LEVEL
         return ({"itemId": YUANBAO_BAG_ID, "count": 1, "yuanbao": amount, "prob10000": 10_000, "bind": False},)
+
+    @staticmethod
+    def _soft_fist_band_rows(level: int) -> tuple[dict[str, Any], ...]:
+        """The 柔拳 scroll of the monster's level band, at SOFT_FIST_BAND_DROP_PER_10K."""
+        for first, last, scroll_id in SOFT_FIST_BAND_DROPS:
+            if first <= level <= last:
+                return ({"itemId": scroll_id, "count": 1, "prob10000": SOFT_FIST_BAND_DROP_PER_10K, "bind": False},)
+        return ()
 
     @staticmethod
     def spirit_jade_bead_count(level: int) -> int:
@@ -53108,7 +53121,7 @@ class FakeFlashSession:
         self._merge_growth_attributes(bonuses, self._passive_skill_attribute_bonuses())
         for state_key, config_name, maximum_stage in (
             ("结印", "JieYin", 12),
-            ("柔拳", "RouQuan", 8),
+            ("柔拳", "RouQuan", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan")),
             (
                 "写轮眼",
                 "XieLunYan",
@@ -58157,7 +58170,7 @@ class FakeFlashSession:
         return item_id == self._safe_int(level_up.get("itemId"), 0)
 
     def _is_rouquan_progress_item(self, item_id: int) -> bool:
-        stage = self._cultivation_stage("柔拳", 8)
+        stage = self._cultivation_stage("柔拳", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan"))
         stage_data = GAME_DATA_CATALOG.get_cultivation_stage("RouQuan", stage)
         level_up = (
             stage_data.get("levelUp")
@@ -58170,7 +58183,7 @@ class FakeFlashSession:
         self, slot: int, item_id: int, consume_count: int = 1
     ) -> None:
         """Consume the current-stage manual and apply its authored random progress."""
-        stage = self._cultivation_stage("柔拳", 8)
+        stage = self._cultivation_stage("柔拳", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan"))
         stage_data = GAME_DATA_CATALOG.get_cultivation_stage("RouQuan", stage)
         level_up = (
             stage_data.get("levelUp")
