@@ -1,4 +1,4 @@
-"""昼虎 and 夜凯 fly across the screen as a whole animal, not a head: the effect frames are made from the full-body paintings (movie_expansion/tools/secret_art_fullbody.py,
+"""昼虎 and 夜凯 fly across the screen as a whole animal, not a head: the effect frames are made from the full-body paintings (movie_expansion/tools/secret_art_fullbody.py: a leaping tiger, and a compact dragon-shaped bullet,
 extended from the head paintings add_secret_arts.py used) the same way as before: the beast leaves the caster, grows while leaving, and fades over the last frames.
 
 Only the effect changes (swf/Skill/Skill_000_skill_<id>_effect.swf and the `effect` frames of the skill records); the icons, numbers and everything else stay.
@@ -22,12 +22,13 @@ from patch_tsuchikage_model import fields, obj, put, unpack
 
 MARKER = "secret-art-full-bodies-v1"
 PAINTINGS = {9533: "hirudora_full", 9534: "yorugai_full"}
-BEAST_WIDTH = 900                       # pixels on the screen, the whole animal (the head paintings were 640 and 620 wide)
+BEAST_WIDTH = {9533: 900, 9534: 800}       # pixels on the screen, the whole animal (the head paintings were 640 and 620 wide)
 
 
 def frames_of(skill_id: int) -> list[tuple[Image.Image, tuple[int, int]]]:
     sprite = arts.keyed(Image.open(arts.PAINTINGS / f"{PAINTINGS[skill_id]}.png"))
-    base = sprite.resize((BEAST_WIDTH, round(sprite.height * BEAST_WIDTH / sprite.width)), Image.Resampling.LANCZOS)
+    width = BEAST_WIDTH[skill_id]
+    base = sprite.resize((width, round(sprite.height * width / sprite.width)), Image.Resampling.LANCZOS)
     result = []
     for index in range(arts.FRAME_COUNT):
         distance, size, opacity = arts.travel(index)

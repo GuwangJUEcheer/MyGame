@@ -2,7 +2,7 @@
 head, colours and style stay, on pure black. The beast faces right (its head leads) and the body trails to the left.
 
   hirudora_full   a leaping tiger of compressed air: head, torso, four legs with claws, tail
-  yorugai_full    a dragon of blood-red chakra: head, a long continuous coiling body, tail
+  yorugai_full    a compact dragon-shaped bullet of blood-red chakra: head, a short body, a streaming tail
 
     python secret_art_fullbody.py [hirudora|yorugai] [--force]
 """
@@ -26,11 +26,11 @@ ARTS = {
                 "tail. Compact, one single animal made of compressed air, nothing cropped at the edges. No outlines, no text, no people, no ground, nothing else. Pure black background.")),
     "yorugai": dict(
         source="yorugai.png",
-        prompt=("Extend the head of the first reference picture into a complete serpentine dragon seen from the side, facing right, keeping exactly the same head, the same painting style, the "
-                "same blood-red and crimson chakra colours, the same glowing yellow eyes and horns. The whole dragon must be visible and complete: the roaring head at the right, then a long "
-                "continuous sinuous body with clear bends and scales rolling back to the left, small clawed legs along the body, and a tapering tail with a flame-like tip at the far left, with some "
-                "trailing red streaks and embers. One single dragon, the body clearly outlined and not hidden by glow, nothing cropped at the edges. No text, no people, no ground, nothing else. "
-                "Pure black background.")),
+        prompt=("Turn the head of the first reference picture into a compact dragon-shaped energy bullet flying to the right, keeping exactly the same head, the same painting style, the same "
+                "blood-red and crimson chakra colours, the same glowing yellow eyes and horns. The roaring dragon head leads at the right; behind it only a short thick neck and a short curved "
+                "body that quickly tapers into a streaming comet-like tail of red flame and air currents trailing to the left, so the whole shape is a dense, compact, rounded projectile "
+                "about one and a half times as long as the head is tall, not a long serpent. Clear head silhouette, a few small curled claws, short tail streaks and embers. Nothing cropped "
+                "at the edges. No text, no people, no ground, nothing else. Pure black background.")),
 }
 
 
