@@ -136,6 +136,17 @@ class InsideTheDungeonTests(unittest.TestCase):
             each._active_gain_item_rate = lambda kind: 0
         self.assertEqual((game.FakeFlashSession._monster_experience_reward(result, 500), game.FakeFlashSession._monster_experience_reward(outside, 500)), (1000, 500))
 
+    def test_the_run_is_ended_once_440_minutes_have_passed_since_going_in_and_not_before(self):
+        result = self.inside()
+        result._leave_active_copy = Mock()
+        result._send_system_chat = Mock()
+        result.active_copy_started_at = 1_000.0
+        result.active_copy_finished = False
+        result._tick_copy_objectives(1_000.0 + game.HIDDEN_MAP_TIME_LIMIT_SECONDS - 1)
+        left_early = result._leave_active_copy.called
+        result._tick_copy_objectives(1_000.0 + game.HIDDEN_MAP_TIME_LIMIT_SECONDS)
+        self.assertEqual((game.HIDDEN_MAP_TIME_LIMIT_SECONDS, left_early, result._leave_active_copy.called), (26_400, False, True))
+
     def test_every_monster_may_drop_enhance_beads_an_experience_scroll_and_a_gift_pack(self):
         result = self.inside()
         rows = result._snow_movie_drop_rows(monster(MOB_IDS[0]), CATALOG.get_monster_definition(MOB_IDS[0]))

@@ -1034,6 +1034,8 @@ BLESSING_PILL_COUNT = 10
 RANDOM_GIFT_PACK_IDS = (11_010_132, 11_010_044, 11_010_043, 11_010_045, 11_010_131)   # 通灵兽技能, 残卷, 忍术, 奥义残卷, 卡片 随机礼包
 RANDOM_GIFT_PACK_COUNTS = (2, 20)
 MOVIE_COPY_OF_MAP = {map_id: copy_id for copy_id, row in MOVIE_DUNGEONS.items() for map_id in row["portalMaps"]}
+HIDDEN_MAP_COPY_IDS = frozenset({SNOW_MOVIE_COPY_ID, *MOVIE_DUNGEONS})
+HIDDEN_MAP_TIME_LIMIT_SECONDS = 440 * 60                  # a run is ended and everyone sent back this long after going in
 HIDDEN_MAP_FINAL_BOSS_IDS = frozenset(
     {SNOW_MOVIE_FINAL_BOSS_ID}
     | {boss for row in MOVIE_DUNGEONS.values() for boss in (row.get("finalBossId"), row.get("hiddenBossId")) if boss}
@@ -38060,6 +38062,11 @@ class FakeFlashSession:
             and now >= self.active_copy_exit_at
         ):
             for member in members:
+                member._leave_active_copy()
+            return
+        if self.active_copy_id in HIDDEN_MAP_COPY_IDS and now - self.active_copy_started_at >= HIDDEN_MAP_TIME_LIMIT_SECONDS:
+            for member in members:
+                member._send_system_chat("在隐藏地图里停留的时间到了，已被传送出去。")
                 member._leave_active_copy()
             return
         if (
