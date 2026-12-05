@@ -33,7 +33,8 @@ import swf_writer                               # noqa: E402
 from patch_tsuchikage_model import fields, obj, put, unpack  # noqa: E402
 
 LIVE = story.LIVE
-MARKER = "movie-map-bosses-v1"
+MARKER = "movie-map-bosses-v2"
+EARLIER_MARKER = "movie-map-bosses-v1"      # the first pass (30002-30006); a second pass adds the Bosses that were missing then
 ART = GAME / "movie_expansion" / "boss_q"
 CONFIG = GAME / "tools" / "movie_map_bosses.json"
 BASIC_HIT, BASIC_RATE, JUTSU_RATE = 8000, 100, 80
@@ -52,6 +53,7 @@ class NewBoss:
     boss_id: int
     name: str
     levels: tuple[int, int]           # the movie's level range
+    model_of: int | None = None       # a Boss with no art of its own wears this existing Boss's model (its record and swfs are reused)
 
     @property
     def map_id(self) -> int:
@@ -73,13 +75,15 @@ NEW_BOSSES = (
     NewBoss(30_005, 2_100_239, 2_100_248, "【BOSS】壹", (160, 180)),
     NewBoss(30_006, 2_100_231, 2_100_249, "【BOSS】安禄山·蜘蛛傀儡", (140, 160)),
     NewBoss(30_007, 2_100_242, 2_100_250, "【BOSS】无为·狱主", (170, 190)),
-    NewBoss(30_008, 2_100_244, 2_100_251, "【BOSS】迪达拉", (190, 200)),
+    NewBoss(30_008, 2_100_244, 2_100_251, "【BOSS】迪达拉·爆遁", (190, 200), model_of=2_100_006),
 )
 
 
 def ready(boss: NewBoss) -> bool:
     """Whether the Boss's frames were painted: a Boss the image model refused has no frame table and is left out."""
     table = boss.folder / "frame_table.json"
+    if boss.model_of is not None:
+        return True
     return table.exists() and all((boss.folder / "frames" / f"{boss.art_id}_{action}_0.png").exists() for action in FRAME_ACTIONS)
 
 
@@ -141,7 +145,7 @@ def add_boss(root, boss: NewBoss, catalog) -> tuple[dict[str, bytes], dict]:
     if str(boss.boss_id) in mobs:
         raise ValueError(f"Monster id {boss.boss_id} already used")
     world_id, world_info = world_boss_for(boss.level_to_match, mobs, catalog)
-    record = story.clone(unpack(mobs[str(boss.art_id)]))      # the hidden Boss of the same movie: it has every action, a portrait and a jump
+    record = story.clone(unpack(mobs[str(boss.model_of or boss.art_id)]))      # the hidden Boss of the same movie (every action, a portrait and a jump), or the Boss whose model is reused
     info = fields(record)["info"]
     for key in ("maxHP", "atk", "def", "exp", "eva", "bsk", "speed", "level"):
         if key in world_info:
@@ -150,7 +154,7 @@ def add_boss(root, boss: NewBoss, catalog) -> tuple[dict[str, bytes], dict]:
     put(info, "bianyi", obj())
     special = special_skill(boss, catalog)
     put(info, "skill", skill_rows(int(world_info["level"]), special))
-    swfs = dress(record, boss)
+    swfs = {} if boss.model_of is not None else dress(record, boss)
     put(root["Mob"], str(boss.boss_id), story.pack(record))
     return swfs, {"worldBossId": world_id, "level": int(world_info["level"]), "special": special}
 
@@ -178,11 +182,14 @@ def patch(raw: bytes, manifest: dict):
     import fake_flash_server as game
     if MARKER in manifest.get("projectOverlays", ()):
         raise ValueError("Already added")
+    already = json.loads(CONFIG.read_text(encoding="utf-8")) if CONFIG.exists() else {}
     node = story.amf.Parser(raw).value()
     root = fields(node)
     catalog = game.GAME_DATA_CATALOG
     swfs, config, names, skipped = {}, {}, {}, []
     for boss in NEW_BOSSES:
+        if str(boss.boss_id) in already:
+            continue
         if not ready(boss):
             skipped.append(boss.boss_id)
             continue
@@ -197,7 +204,7 @@ def patch(raw: bytes, manifest: dict):
     result = json.loads(json.dumps(manifest))
     result["runtimeGameDataSha256"] = hashlib.sha256(data).hexdigest()
     result["projectOverlays"].append(MARKER)
-    return data, result, swfs, config, skipped
+    return data, result, swfs, {**already, **config}, skipped
 
 
 def read_back_problems(directory: Path, config: dict) -> list[str]:
@@ -211,15 +218,17 @@ def read_back_problems(directory: Path, config: dict) -> list[str]:
     root = fields(story.amf.Parser(data).value())
     for boss_id, facts in config.items():
         record = fields(unpack(fields(root["Mob"])[boss_id]))
-        classes = set(extract_mob_refs.frames_of(directory / "swf" / "Mob" / f"Mob_{boss_id}.swf"))
-        for action in FRAME_ACTIONS:
-            for number, frame in fields(record[action]).items():
-                name = fields(fields(frame)["value"])["className"]
-                if name not in classes:
-                    problems.append(f"{boss_id}/{action}/{number}: class {name} is not in the swf")
-        counts = {action: len(fields(record[action])) for action in FRAME_ACTIONS}
-        if counts != {"stand": 4, "move": 6, "attack1": 8, "attack2": 8, "hit1": 2, "die1": 5}:
-            problems.append(f"{boss_id}: frame counts {counts}")
+        own_swf = directory / "swf" / "Mob" / f"Mob_{boss_id}.swf"
+        if own_swf.exists():
+            classes = set(extract_mob_refs.frames_of(own_swf))
+            for action in FRAME_ACTIONS:
+                for number, frame in fields(record[action]).items():
+                    name = fields(fields(frame)["value"])["className"]
+                    if name not in classes:
+                        problems.append(f"{boss_id}/{action}/{number}: class {name} is not in the swf")
+            counts = {action: len(fields(record[action])) for action in FRAME_ACTIONS}
+            if counts != {"stand": 4, "move": 6, "attack1": 8, "attack2": 8, "hit1": 2, "die1": 5}:
+                problems.append(f"{boss_id}: frame counts {counts}")
         skills = [fields(row)["skill"] for row in fields(fields(record["info"])["skill"]).values()]
         if sorted(skills) != sorted([BASIC_HIT, CLOSE_SKILL, facts["special"], SEAL_SKILL, NEEDLE_SKILL]):
             problems.append(f"{boss_id}: skills {skills}")

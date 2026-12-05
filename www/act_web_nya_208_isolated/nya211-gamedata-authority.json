@@ -6,7 +6,7 @@
   "authoritativeAmfSha256": "3957118bfc9b433ba05120fc0b5b6130891063877817ea4c348b0b5f7f553983",
   "legacyFieldSource": "F:/NarutoSingleplayer/analysis/gamedata/back_GameData_decoded.dat",
   "legacyFieldSourceSha256": "2177687b4921cebfb723f38f845a4e4951151e4c647a4fa2f5c50813cbc0b136",
-  "runtimeGameDataSha256": "8ab6262626e86c3fe4f6380f4cf8d26147659a2c536dbe33122227c1399d4da2",
+  "runtimeGameDataSha256": "ad46503dc2b6a0db756a9f767719fbb83662e0043846f8b33dd39d823caf4758",
   "topLevelSections": 56,
   "addedFields": [
     "LiBao/11010063/spec/params/items/0/3/bind",
@@ -263,7 +263,8 @@
     "eight-gates-original-values-v1",
     "eight-gates-late-lists-v1",
     "true-eight-gates-v1",
-    "movie-map-bosses-v1"
+    "movie-map-bosses-v1",
+    "movie-map-bosses-v2"
   ],
   "missingFromSuppliedNya211ArtPackage": [
     "swf/ZhuangBei/ZhuangBei_01210316_info.swf",

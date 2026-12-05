@@ -43,5 +43,23 @@
     "copyId": 30006,
     "mapId": 121010000,
     "name": "【BOSS】安禄山·蜘蛛傀儡"
+  },
+  "2100250": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9503,
+    "x": 1716,
+    "copyId": 30007,
+    "mapId": 122010000,
+    "name": "【BOSS】无为·狱主"
+  },
+  "2100251": {
+    "worldBossId": 2100085,
+    "level": 180,
+    "special": 9516,
+    "x": 1990,
+    "copyId": 30008,
+    "mapId": 123010000,
+    "name": "【BOSS】迪达拉·爆遁"
   }
 }
