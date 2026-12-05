@@ -2,6 +2,7 @@
 import socket
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -107,9 +108,11 @@ class SwordWarTests(unittest.TestCase):
     def test_the_countdown_is_started_once_by_whatever_calls_it_in_the_last_thirty_seconds(self):
         holder = self.sessions[0]
         holder.send_text.reset_mock()
+        holder._send_system_chat = Mock()
         for seconds_left in (3_000, 31, 30, 29):
-            holder._show_warfield_clock_when_due(seconds_left)
-        self.assertEqual([call.args[0] for call in holder.send_text.call_args_list], [f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30'])
+            holder._show_warfield_clock_when_due(seconds_left, '神器战场')
+        self.assertEqual(([call.args[0] for call in holder.send_text.call_args_list], holder._send_system_chat.call_args_list),
+                         ([f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30'], [unittest.mock.call('神器战场即将关闭，30秒后将被传送出去。')]))
 
     def test_when_the_war_ends_the_holder_keeps_the_sword_for_seven_days(self):
         holder = self.sessions[0]

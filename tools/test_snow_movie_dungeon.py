@@ -161,7 +161,9 @@ class InsideTheDungeonTests(unittest.TestCase):
         result._tick_copy_objectives(end - 31)
         before = result.send_text.call_count
         result._tick_copy_objectives(end - 29.5)
-        self.assertEqual((before, [call.args[0] for call in result.send_text.call_args_list][-1:]), (0, [f"{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30"]))
+        name = CATALOG.hidden_copy_config(game.SNOW_MOVIE_COPY_ID)["name"]
+        self.assertEqual((before, [call.args[0] for call in result.send_text.call_args_list][-1:], result._send_system_chat.call_args.args[0]),
+                         (0, [f"{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30"], f"「{name}」即将关闭，30秒后将被传送出去。"))
 
     def test_after_the_last_boss_the_countdown_follows_the_pick_up_minute_when_that_ends_sooner(self):
         result = self.inside()

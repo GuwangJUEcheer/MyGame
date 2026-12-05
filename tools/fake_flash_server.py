@@ -38081,8 +38081,9 @@ class FakeFlashSession:
                     member._send_system_chat("在隐藏地图里停留的时间到了，已被传送出去。")
                     member._leave_active_copy()
                 return
+            place = (GAME_DATA_CATALOG.hidden_copy_config(self.active_copy_id) or {}).get("name", "隐藏地图")
             for member in members:
-                member._show_warfield_clock_when_due(math.ceil(seconds_left))
+                member._show_warfield_clock_when_due(math.ceil(seconds_left), f"「{place}」")
         if (
             self.active_copy_id == 9
             and not self.active_copy_finished
@@ -57111,11 +57112,14 @@ class FakeFlashSession:
         self.warfield_clock_started = False
         self.pvp_mode = 1
 
-    def _show_warfield_clock_when_due(self, seconds_left: int) -> None:
-        """The countdown the client shows over the player's head, started once for the last WARFIELD_CLOCK_SECONDS before a battlefield or a hidden map ends."""
+    def _show_warfield_clock_when_due(self, seconds_left: int, place: str) -> None:
+        """The countdown the client shows over the player's head ("即将关闭，倒计时：N"), started once for the last WARFIELD_CLOCK_SECONDS before a battlefield or a hidden map
+        ends, together with a chat line that names the place."""
         if seconds_left <= WARFIELD_CLOCK_SECONDS and not self.warfield_clock_started:
             self.warfield_clock_started = True
-            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{max(1, seconds_left)}")
+            seconds = max(1, seconds_left)
+            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{seconds}")
+            self._send_system_chat(f"{place}即将关闭，{seconds}秒后将被传送出去。")
 
     def _enter_scheduled_warfield(self, section_name: str, label: str) -> bool:
         """Validate and enter one GameData-authored recurring battlefield."""
@@ -57281,7 +57285,7 @@ class FakeFlashSession:
             self.scheduled_warfield_return_position = None
             self.pvp_mode = 5
             self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:9:0:-:{remaining}")
-        self._show_warfield_clock_when_due(remaining)
+        self._show_warfield_clock_when_due(remaining, label)
 
     def _enter_artifact_warfield(self) -> None:
         """Enter the 神器战场 while it is open; anyone of level may go in and the bosses drop the swords."""
@@ -57400,7 +57404,7 @@ class FakeFlashSession:
             with self.hub.lock:
                 self._prepare_artifact_war_season_locked(season_key, phase)
         if phase == "open":
-            self._show_warfield_clock_when_due(remaining)
+            self._show_warfield_clock_when_due(remaining, "神器战场")
             self._sync_artifact_war_drop()
             if time.monotonic() - self.artifact_war_last_exp_at >= 30:
                 self.artifact_war_last_exp_at = time.monotonic()
