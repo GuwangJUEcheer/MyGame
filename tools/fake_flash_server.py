@@ -525,7 +525,7 @@ BELL_EXCHANGE = (
 ARTIFACT_WAR_EVENT_KEY = "artifact-war"
 ARTIFACT_WAR_START_SECONDS = 20 * 3600
 ARTIFACT_WAR_MINUTES = 60
-ARTIFACT_WAR_CLOCK_SECONDS = 30                      # the countdown over the head starts this many seconds before the war ends
+WARFIELD_CLOCK_SECONDS = 30                          # the countdown over the head (battlefields, hidden maps) starts this many seconds before the end
 ARTIFACT_OWNERSHIP_SECONDS = 7 * 24 * 60 * 60
 # Two swords, one of each on the whole server: each drops from its own boss, is lost when its holder dies, logs off or leaves the map,
 # and stays with whoever holds it when the war ends: the 草薙剑 for seven days, the 真•草薙剑 until the evening before the next war.
@@ -12841,7 +12841,7 @@ class FakeFlashSession:
         self.scheduled_warfield_return_map_id: int | None = None
         self.scheduled_warfield_return_position: tuple[int, int] | None = None
         self.artifact_war_last_exp_at = 0.0
-        self.artifact_war_clock_started = False
+        self.warfield_clock_started = False
         self.chunin_active = False
         self.chunin_return_map_id: int | None = None
         self.chunin_return_position: tuple[int, int] | None = None
@@ -21127,6 +21127,7 @@ class FakeFlashSession:
             self._send_visible(f"{op(ServerOpcode.ATTACK_COLOR)}:{self.character.character_id}:0")
         self.active_copy_id = None
         self.copy_instance_id = 0
+        self.warfield_clock_started = False
         self.active_copy_return_map_id = None
         self.active_copy_return_position = None
         self.active_copy_started_at = 0.0
@@ -38051,6 +38052,13 @@ class FakeFlashSession:
             self.xiulian_last_push_at = now
             self._send_xiulian_action(1, self._xiulian_stats(now))
 
+    def _hidden_map_seconds_left(self, now: float) -> float:
+        """Until the run is ended: the time limit, or the pick-up minute after the last Boss fell when that comes first."""
+        left = HIDDEN_MAP_TIME_LIMIT_SECONDS - (now - self.active_copy_started_at)
+        if self.active_copy_finished and self.active_copy_exit_at:
+            left = min(left, self.active_copy_exit_at - now)
+        return left
+
     def _tick_copy_objectives(self, now: float) -> None:
         """Advance server-owned defence failures and hidden treasure completion."""
         members = self._active_copy_members()
@@ -38066,11 +38074,15 @@ class FakeFlashSession:
             for member in members:
                 member._leave_active_copy()
             return
-        if self.active_copy_id in HIDDEN_MAP_COPY_IDS and now - self.active_copy_started_at >= HIDDEN_MAP_TIME_LIMIT_SECONDS:
+        if self.active_copy_id in HIDDEN_MAP_COPY_IDS:
+            seconds_left = self._hidden_map_seconds_left(now)
+            if seconds_left <= 0:
+                for member in members:
+                    member._send_system_chat("在隐藏地图里停留的时间到了，已被传送出去。")
+                    member._leave_active_copy()
+                return
             for member in members:
-                member._send_system_chat("在隐藏地图里停留的时间到了，已被传送出去。")
-                member._leave_active_copy()
-            return
+                member._show_warfield_clock_when_due(math.ceil(seconds_left))
         if (
             self.active_copy_id == 9
             and not self.active_copy_finished
@@ -57096,13 +57108,14 @@ class FakeFlashSession:
         self.scheduled_warfield_section = ""
         self.scheduled_warfield_return_map_id = None
         self.scheduled_warfield_return_position = None
-        self.artifact_war_clock_started = False
+        self.warfield_clock_started = False
         self.pvp_mode = 1
 
-    def _send_warfield_clock(self, section_name: str, remaining: int) -> None:
-        """The countdown the client shows over the player's head. The 神器战场 starts it only for the last seconds (_tick_artifact_war)."""
-        if section_name != "warfield":
-            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
+    def _show_warfield_clock_when_due(self, seconds_left: int) -> None:
+        """The countdown the client shows over the player's head, started once for the last WARFIELD_CLOCK_SECONDS before a battlefield or a hidden map ends."""
+        if seconds_left <= WARFIELD_CLOCK_SECONDS and not self.warfield_clock_started:
+            self.warfield_clock_started = True
+            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{max(1, seconds_left)}")
 
     def _enter_scheduled_warfield(self, section_name: str, label: str) -> bool:
         """Validate and enter one GameData-authored recurring battlefield."""
@@ -57152,7 +57165,6 @@ class FakeFlashSession:
         self.scheduled_warfield_section = section_name
         self.pvp_mode = 5
         self._warp_to_map(map_id)
-        self._send_warfield_clock(section_name, remaining)
         self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:9:0:-:{remaining}")
         self._send_native_server_message(
             f"已进入{label}，活动结束后将自动返回。", 16
@@ -57268,8 +57280,8 @@ class FakeFlashSession:
             self.scheduled_warfield_return_map_id = DEFAULT_MAP_ID
             self.scheduled_warfield_return_position = None
             self.pvp_mode = 5
-            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
             self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:9:0:-:{remaining}")
+        self._show_warfield_clock_when_due(remaining)
 
     def _enter_artifact_warfield(self) -> None:
         """Enter the 神器战场 while it is open; anyone of level may go in and the bosses drop the swords."""
@@ -57388,9 +57400,7 @@ class FakeFlashSession:
             with self.hub.lock:
                 self._prepare_artifact_war_season_locked(season_key, phase)
         if phase == "open":
-            if remaining <= ARTIFACT_WAR_CLOCK_SECONDS and not self.artifact_war_clock_started:
-                self.artifact_war_clock_started = True
-                self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
+            self._show_warfield_clock_when_due(remaining)
             self._sync_artifact_war_drop()
             if time.monotonic() - self.artifact_war_last_exp_at >= 30:
                 self.artifact_war_last_exp_at = time.monotonic()

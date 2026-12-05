@@ -136,16 +136,39 @@ class InsideTheDungeonTests(unittest.TestCase):
             each._active_gain_item_rate = lambda kind: 0
         self.assertEqual((game.FakeFlashSession._monster_experience_reward(result, 500), game.FakeFlashSession._monster_experience_reward(outside, 500)), (1000, 500))
 
-    def test_the_run_is_ended_once_40 minutes_have_passed_since_going_in_and_not_before(self):
+    def test_the_run_is_ended_once_40_minutes_have_passed_since_going_in_and_not_before(self):
         result = self.inside()
         result._leave_active_copy = Mock()
         result._send_system_chat = Mock()
         result.active_copy_started_at = 1_000.0
         result.active_copy_finished = False
+        result.warfield_clock_started = False
+        result.send_text = Mock()
         result._tick_copy_objectives(1_000.0 + game.HIDDEN_MAP_TIME_LIMIT_SECONDS - 1)
         left_early = result._leave_active_copy.called
         result._tick_copy_objectives(1_000.0 + game.HIDDEN_MAP_TIME_LIMIT_SECONDS)
         self.assertEqual((game.HIDDEN_MAP_TIME_LIMIT_SECONDS, left_early, result._leave_active_copy.called), (2_400, False, True))
+
+    def test_the_countdown_over_the_head_starts_thirty_seconds_before_the_end_of_the_run(self):
+        result = self.inside()
+        result._leave_active_copy = Mock()
+        result._send_system_chat = Mock()
+        result.send_text = Mock()
+        result.active_copy_started_at = 1_000.0
+        result.active_copy_finished = False
+        result.warfield_clock_started = False
+        end = 1_000.0 + game.HIDDEN_MAP_TIME_LIMIT_SECONDS
+        result._tick_copy_objectives(end - 31)
+        before = result.send_text.call_count
+        result._tick_copy_objectives(end - 29.5)
+        self.assertEqual((before, [call.args[0] for call in result.send_text.call_args_list][-1:]), (0, [f"{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30"]))
+
+    def test_after_the_last_boss_the_countdown_follows_the_pick_up_minute_when_that_ends_sooner(self):
+        result = self.inside()
+        result.active_copy_started_at = 1_000.0
+        result.active_copy_finished = True
+        result.active_copy_exit_at = 1_100.0
+        self.assertEqual(result._hidden_map_seconds_left(1_070.0), 30.0)
 
     def test_every_monster_may_drop_enhance_beads_an_experience_scroll_and_a_gift_pack(self):
         result = self.inside()

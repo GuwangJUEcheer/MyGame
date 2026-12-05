@@ -98,18 +98,18 @@ class SwordWarTests(unittest.TestCase):
         return [call.args[0] for call in holder.send_text.call_args_list if call.args[0].startswith(clock)]
 
     def test_the_countdown_over_the_head_waits_until_the_last_thirty_seconds(self):
-        self.assertEqual(self.clock_packets_after_tick_with(game.ARTIFACT_WAR_CLOCK_SECONDS + 1), [])
+        self.assertEqual(self.clock_packets_after_tick_with(game.WARFIELD_CLOCK_SECONDS + 1), [])
 
     def test_the_countdown_starts_once_with_the_seconds_left_when_thirty_remain(self):
-        packets = self.clock_packets_after_tick_with(game.ARTIFACT_WAR_CLOCK_SECONDS, ticks=3)
+        packets = self.clock_packets_after_tick_with(game.WARFIELD_CLOCK_SECONDS, ticks=3)
         self.assertEqual(packets, [f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30'])
 
-    def test_going_into_the_artifact_war_sends_no_countdown_but_the_bell_war_still_does(self):
+    def test_the_countdown_is_started_once_by_whatever_calls_it_in_the_last_thirty_seconds(self):
         holder = self.sessions[0]
         holder.send_text.reset_mock()
-        holder._send_warfield_clock('warfield', 3_000)
-        holder._send_warfield_clock('pvp_warfield', 3_000)
-        self.assertEqual([call.args[0] for call in holder.send_text.call_args_list], [f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:3000'])
+        for seconds_left in (3_000, 31, 30, 29):
+            holder._show_warfield_clock_when_due(seconds_left)
+        self.assertEqual([call.args[0] for call in holder.send_text.call_args_list], [f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30'])
 
     def test_when_the_war_ends_the_holder_keeps_the_sword_for_seven_days(self):
         holder = self.sessions[0]
