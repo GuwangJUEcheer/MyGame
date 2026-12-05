@@ -25,7 +25,7 @@ from patch_tsuchikage_model import fields, obj, put, unpack
 sys.path.insert(0, str(arts.GAME / "movie_expansion" / "tools"))
 import secret_art_wake_frames as wake  # noqa: E402
 
-PASTE_HEAD = {"hirudora": False, "yorugai": True}   # the tiger keeps the head the model painted with its wave (the wave rolls around the head, so the original small head would show as a second face)
+PASTE_HEAD = {"hirudora": False, "yorugai": False}   # both beasts keep the head the model painted with the wave: the tiger's wave rolls around its head, and the dragon follows the reference gif entirely
 MARKER = "secret-art-wakes-v1"
 SKILLS = {9533: "hirudora", 9534: "yorugai"}
 HEAD_ON_SCREEN = {9533: 640, 9534: 620}           # the widths of the heads in the game before

@@ -43,15 +43,17 @@ ARTS = {
         spread=("the wave has only just started to roll up around the head, still compact, 2 arc layers",) * 4 + ("the wave has swelled and fanned out, 3 to 4 arc layers, curling around the head",) * 4
         + ("the wave is at full size, huge and thick, 5 arc layers, its far edges beginning to dissolve into fragments",) * 4),
     "yorugai": dict(
-        head="a roaring dragon head of blood-red chakra with glowing yellow eyes",
-        prompt=KEEP_HEAD + ("Paint only what follows behind the head, to its left: a fan-shaped shock wave of air spreading backwards, a high-speed impact wave. It joins the back of the head "
-                            "narrowly and opens gradually towards the left and rear into 3 to 5 smooth layered CRESCENT arcs, flat like a 2D side-view illustration, each crescent bulging towards the left "
-                            "(the flight trail), the later ones larger and fainter, with speed streaks along the edges. NOT a 3D cone or funnel or megaphone, no ellipses or rings seen in perspective, "
-                            "no dark holes. The edges are light, translucent, with a red energy glow; inside the fan keep a few thin dragon-shaped flame streamlines so that head and wave read as one whole. Not a solid triangle, not a round halo, not a "
-                            "cloud of smoke, not a thin long dragon body: the silhouette says a dragon head charging forward with a fan of air trailing behind it. The glow must not cover the head. "
-                            "No text, no people, no ground, nothing else. Pure black background."),
-        spread=("the fan has only just begun to open: still narrow and short, 3 layers",) * 4 + ("the fan has opened wider, 4 layers of arcs",) * 4
-        + ("the fan is fully open and wide, 5 layers of arcs, its outer edges beginning to dissolve and thin out",) * 4),
+        head="a red energy dragon in the style of the reference pictures",
+        bare=True,                                   # no head reference: the whole dragon is painted in the style of the gif frames
+        extra_references=[f"yorugai_gif_frames/gif_{i:02d}.png" for i in (0, 4, 8, 19, 23, 27)],
+        prompt=("The reference pictures are six frames of one animation of a translucent red energy dragon: take from them ONLY the way the dragon is drawn (not the people, ground, sky or "
+                "background): a dragon whose body is a translucent red glow outlined with fine bright-red contour lines, rows of overlapping scale-like feather strokes, big jagged teeth, curling "
+                "whiskers and horns, one glowing orange eye. Paint that dragon charging to the right as a high-speed shock wave: the roaring head at the right third of the canvas, and behind "
+                "it the body sweeping back to the left and spreading wide into a fan of scale strokes and layered arcs, with a faint pale pressure ring around the head, a few speed streaks and "
+                "small rock fragments. The silhouette says: a dragon head charging forward, a fan of red air trailing behind. Keep the same line style and colours in every frame. No people, no "
+                "ground, no sky, no text, no frame or panel. Pure black background."),
+        spread=("the dragon has just launched: the head is surging forward, the fan behind it is still narrow and short",) * 4 + ("the fan has opened wide behind the head, many scale strokes",) * 4
+        + ("the fan is fully open and huge, its outer edges beginning to dissolve into streaks",) * 4),
 }
 
 
@@ -83,16 +85,19 @@ def paint(name: str, force: bool, log: dict, lock: threading.Lock) -> None:
     art, folder = ARTS[name], OUT / name
     folder.mkdir(parents=True, exist_ok=True)
     reference = folder / "head_canvas.png"
-    head_canvas(name).save(reference)
+    if not art.get("bare"):
+        head_canvas(name).save(reference)
     previous = None
     for index in range(FRAME_COUNT):
         prompt = art["prompt"]
-        references = [reference]
+        references = [] if art.get("bare") else [reference]
+        references += [seedream.ROOT / "secret_art" / "wake" / name for name in art.get("extra_references", [])]
         if "spread" in art:
             prompt += f" Stage of the animation: {art['spread'][index]}."
         if previous is not None:
             references.append(previous)
-            prompt += (f" This is frame {index + 1} of {FRAME_COUNT} of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, "
+            prompt += (f" This is frame {index + 1} of {FRAME_COUNT} of an animation: keep the shape, colours and size of the dragon and the wave in the "
+                       f"{'last' if art.get('bare') else 'second'} reference picture, "
                        "with the ripples and trails advanced slightly along the flight direction.")
         result = seedream.generate(f"wake_{name}_{index:02d}", prompt, SIZE, references, force=force)
         target = folder / f"raw_{index:02d}.png"
