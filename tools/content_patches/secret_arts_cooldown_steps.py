@@ -1,4 +1,4 @@
-"""昼虎 and 夜凯 cool down faster with every level: 300 s at level 1, 2 s less per level, never under FLOOR_SECONDS (昼虎 0.5 s, 夜凯 10 s).
+"""昼虎 and 夜凯 cool down faster with every level: 300 s at level 1, 2 s less per level, never under FLOOR_SECONDS (both 0.5 s).
 
 The skill records get one cool_down entry per level (the client reads cool_down[level] first and falls back to cdBase; the server's cooldown_seconds table is the same). The 查克拉精华 cost
 (1000 and 10000, whatever the level) is in the server (SECRET_ART_ZQ_COST) and in the client's SkillDataTool.getSkillConsumeZQ (patch_secret_art_zq_cost.py).
@@ -16,8 +16,8 @@ from patch_tsuchikage_model import fields, put, unpack
 
 LIVE = story.LIVE
 MARKER = "secret-arts-cooldown-steps-v1"
-FLOOR_SECONDS = {"0009533": 0.5, "0009534": 10}
-BASE_SECONDS, STEP_SECONDS, MAX_LEVEL = 300, 2, 151      # 昼虎 reaches 0.5 s at level 151, 夜凯 10 s at 146; skill levels past 100 exist
+FLOOR_SECONDS = {"0009533": 0.5, "0009534": 0.5}
+BASE_SECONDS, STEP_SECONDS, MAX_LEVEL = 300, 2, 151      # both reach 0.5 s at level 151; skill levels past 100 exist
 
 
 def cooldown_at(key: str, level: int) -> float:

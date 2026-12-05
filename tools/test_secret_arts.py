@@ -76,9 +76,9 @@ class SecretArtTests(unittest.TestCase):
         cooldowns = {level: self.catalog.get_skill_definition(TIGER).cooldown_ms(level) for level in (1, 2, 50)}
         self.assertEqual(cooldowns, {1: 300_000, 2: 298_000, 50: 202_000})
 
-    def test_the_cooldown_floors_are_half_a_second_for_the_tiger_and_ten_for_the_night_gai(self):
-        floors = [self.catalog.get_skill_definition(skill).cooldown_ms(level) for skill, level in ((TIGER, 151), (TIGER, 200), (NIGHT_GAI, 146), (NIGHT_GAI, 200))]
-        self.assertEqual(floors, [500, 500, 10_000, 10_000])
+    def test_the_cooldown_floor_is_half_a_second_for_both(self):
+        floors = [self.catalog.get_skill_definition(skill).cooldown_ms(level) for skill, level in ((TIGER, 151), (TIGER, 200), (NIGHT_GAI, 151), (NIGHT_GAI, 200))]
+        self.assertEqual(floors, [500, 500, 500, 500])
 
     def test_the_chakra_essence_cost_is_fixed_at_1000_and_10000(self):
         costs = [(self.catalog.get_skill_definition(skill).zq_cost(1), self.catalog.get_skill_definition(skill).zq_cost(40)) for skill in (TIGER, NIGHT_GAI)]
