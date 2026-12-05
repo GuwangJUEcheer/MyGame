@@ -9,6 +9,8 @@ package com.mxw.uifl.controls.byakugan
 
       public var count:int;
 
+      public var blessing:int;
+
       private var _panel:ByakuganPanel;
 
       public function ByakuganManager()
@@ -30,13 +32,14 @@ package com.mxw.uifl.controls.byakugan
          return this._panel;
       }
 
-      public function onStatus(param1:int, param2:int) : void
+      public function onStatus(param1:int, param2:int, param3:int) : void
       {
          this.stage = param1;
          this.count = param2;
+         this.blessing = param3;
          if(this._panel != null)
          {
-            this._panel.showStatus(param1,param2);
+            this._panel.showStatus(param1,param2,param3);
          }
       }
    }

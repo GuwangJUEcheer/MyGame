@@ -17,6 +17,8 @@ package com.mxw.net.client.handlers.channel
 
       public static const FEED:int = 2;
 
+      public static const BREAKTHROUGH:int = 3;
+
       private static var _instance:ByakuganProcessor;
 
       public function ByakuganProcessor()
@@ -45,6 +47,7 @@ package com.mxw.net.client.handlers.channel
          var command:int = 0;
          var stage:int = 0;
          var count:int = 0;
+         var blessing:int = 0;
          var bytes:ByteArray = param1;
          try
          {
@@ -53,6 +56,7 @@ package com.mxw.net.client.handlers.channel
             {
                stage = bytes.readInt();
                count = bytes.readInt();
+               blessing = bytes.readInt();
             }
          }
          catch(e:Error)
@@ -62,7 +66,7 @@ package com.mxw.net.client.handlers.channel
          }
          if(command == STATUS)
          {
-            ByakuganManager.getInstance().onStatus(stage,count);
+            ByakuganManager.getInstance().onStatus(stage,count,blessing);
          }
       }
 

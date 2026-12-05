@@ -5,11 +5,11 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 39.913,
-  "calls": 1005,
-  "images": 972,
+  "total_usd": 39.941,
+  "calls": 1006,
+  "images": 973,
   "failures": 33,
-  "cache_hits": 27,
+  "cache_hits": 28,
   "entries": [
     {
       "name": "lanran_puppet_soldier",
@@ -12070,6 +12070,18 @@
       "error": "",
       "seconds": 12.1,
       "path": "cache\\boss_2100262_die1_inter3-c3c9000ab3fdbb44.png"
+    },
+    {
+      "name": "essence_icon_15022015",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1024x1024",
+      "references": 1,
+      "estimated_usd": 0.028,
+      "charged_usd": 0.028,
+      "status": "ok",
+      "error": "",
+      "seconds": 13.6,
+      "path": "cache\\essence_icon_15022015-bb074f77837b56cb.png"
     }
   ]
 }
