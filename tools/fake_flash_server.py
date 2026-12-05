@@ -525,6 +525,7 @@ BELL_EXCHANGE = (
 ARTIFACT_WAR_EVENT_KEY = "artifact-war"
 ARTIFACT_WAR_START_SECONDS = 20 * 3600
 ARTIFACT_WAR_MINUTES = 60
+ARTIFACT_WAR_CLOCK_SECONDS = 30                      # the countdown over the head starts this many seconds before the war ends
 ARTIFACT_OWNERSHIP_SECONDS = 7 * 24 * 60 * 60
 # Two swords, one of each on the whole server: each drops from its own boss, is lost when its holder dies, logs off or leaves the map,
 # and stays with whoever holds it when the war ends: the 草薙剑 for seven days, the 真•草薙剑 until the evening before the next war.
@@ -1035,7 +1036,7 @@ RANDOM_GIFT_PACK_IDS = (11_010_132, 11_010_044, 11_010_043, 11_010_045, 11_010_1
 RANDOM_GIFT_PACK_COUNTS = (2, 20)
 MOVIE_COPY_OF_MAP = {map_id: copy_id for copy_id, row in MOVIE_DUNGEONS.items() for map_id in row["portalMaps"]}
 HIDDEN_MAP_COPY_IDS = frozenset({SNOW_MOVIE_COPY_ID, *MOVIE_DUNGEONS})
-HIDDEN_MAP_TIME_LIMIT_SECONDS = 440 * 60                  # a run is ended and everyone sent back this long after going in
+HIDDEN_MAP_TIME_LIMIT_SECONDS = 40 * 60                   # a run is ended and everyone sent back this long after going in
 HIDDEN_MAP_FINAL_BOSS_IDS = frozenset(
     {SNOW_MOVIE_FINAL_BOSS_ID}
     | {boss for row in MOVIE_DUNGEONS.values() for boss in (row.get("finalBossId"), row.get("hiddenBossId")) if boss}
@@ -12840,6 +12841,7 @@ class FakeFlashSession:
         self.scheduled_warfield_return_map_id: int | None = None
         self.scheduled_warfield_return_position: tuple[int, int] | None = None
         self.artifact_war_last_exp_at = 0.0
+        self.artifact_war_clock_started = False
         self.chunin_active = False
         self.chunin_return_map_id: int | None = None
         self.chunin_return_position: tuple[int, int] | None = None
@@ -57094,7 +57096,13 @@ class FakeFlashSession:
         self.scheduled_warfield_section = ""
         self.scheduled_warfield_return_map_id = None
         self.scheduled_warfield_return_position = None
+        self.artifact_war_clock_started = False
         self.pvp_mode = 1
+
+    def _send_warfield_clock(self, section_name: str, remaining: int) -> None:
+        """The countdown the client shows over the player's head. The 神器战场 starts it only for the last seconds (_tick_artifact_war)."""
+        if section_name != "warfield":
+            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
 
     def _enter_scheduled_warfield(self, section_name: str, label: str) -> bool:
         """Validate and enter one GameData-authored recurring battlefield."""
@@ -57144,7 +57152,7 @@ class FakeFlashSession:
         self.scheduled_warfield_section = section_name
         self.pvp_mode = 5
         self._warp_to_map(map_id)
-        self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
+        self._send_warfield_clock(section_name, remaining)
         self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:9:0:-:{remaining}")
         self._send_native_server_message(
             f"已进入{label}，活动结束后将自动返回。", 16
@@ -57373,13 +57381,16 @@ class FakeFlashSession:
             )
 
     def _tick_artifact_war(self) -> None:
-        phase, _, season_key = self._artifact_war_phase()
+        phase, remaining, season_key = self._artifact_war_phase()
         if phase != "open":
             self._settle_artifact_war()                   # before the season changes under the holder
         if self.hub is not None:
             with self.hub.lock:
                 self._prepare_artifact_war_season_locked(season_key, phase)
         if phase == "open":
+            if remaining <= ARTIFACT_WAR_CLOCK_SECONDS and not self.artifact_war_clock_started:
+                self.artifact_war_clock_started = True
+                self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
             self._sync_artifact_war_drop()
             if time.monotonic() - self.artifact_war_last_exp_at >= 30:
                 self.artifact_war_last_exp_at = time.monotonic()

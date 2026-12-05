@@ -86,6 +86,31 @@ class SwordWarTests(unittest.TestCase):
         state = self.hub.artifact_wars[KUSANAGI]
         self.assertEqual((state.holder_id, bool(state.ground_drop_id), self.holds(holder, KUSANAGI)), (0, True, False))
 
+    def clock_packets_after_tick_with(self, seconds_left, ticks=1):
+        holder = self.sessions[0]
+        season_key = game.FakeFlashSession._artifact_war_phase()[2]
+        holder.artifact_war_last_exp_at = game.time.monotonic()
+        holder.send_text.reset_mock()
+        with patch.object(game.FakeFlashSession, '_artifact_war_phase', staticmethod(lambda now=None: ('open', seconds_left, season_key))):
+            for _ in range(ticks):
+                holder._tick_artifact_war()
+        clock = f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:'
+        return [call.args[0] for call in holder.send_text.call_args_list if call.args[0].startswith(clock)]
+
+    def test_the_countdown_over_the_head_waits_until_the_last_thirty_seconds(self):
+        self.assertEqual(self.clock_packets_after_tick_with(game.ARTIFACT_WAR_CLOCK_SECONDS + 1), [])
+
+    def test_the_countdown_starts_once_with_the_seconds_left_when_thirty_remain(self):
+        packets = self.clock_packets_after_tick_with(game.ARTIFACT_WAR_CLOCK_SECONDS, ticks=3)
+        self.assertEqual(packets, [f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30'])
+
+    def test_going_into_the_artifact_war_sends_no_countdown_but_the_bell_war_still_does(self):
+        holder = self.sessions[0]
+        holder.send_text.reset_mock()
+        holder._send_warfield_clock('warfield', 3_000)
+        holder._send_warfield_clock('pvp_warfield', 3_000)
+        self.assertEqual([call.args[0] for call in holder.send_text.call_args_list], [f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:3000'])
+
     def test_when_the_war_ends_the_holder_keeps_the_sword_for_seven_days(self):
         holder = self.sessions[0]
         self.kill(holder, SWORD_BOSS_OF[KUSANAGI])
