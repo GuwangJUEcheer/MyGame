@@ -3,143 +3,143 @@
     "frame": 0,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave has only just started to roll up around the head, still compact, 2 arc layers.",
     "references": [
       "head_canvas.png"
     ],
-    "cache": "wake_hirudora_00-193c3acb7c586021.png",
+    "cache": "wake_hirudora_00-31055c6a461534c8.png",
     "file": "raw_00.png"
   },
   {
     "frame": 1,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 2 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave has only just started to roll up around the head, still compact, 2 arc layers. This is frame 2 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_00.png"
     ],
-    "cache": "wake_hirudora_01-adf0407f4fcc628b.png",
+    "cache": "wake_hirudora_01-1d1f012b8ff03f95.png",
     "file": "raw_01.png"
   },
   {
     "frame": 2,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 3 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave has only just started to roll up around the head, still compact, 2 arc layers. This is frame 3 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_01.png"
     ],
-    "cache": "wake_hirudora_02-61b3d22d6db1ab93.png",
+    "cache": "wake_hirudora_02-176a9e97d57a132d.png",
     "file": "raw_02.png"
   },
   {
     "frame": 3,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 4 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave has only just started to roll up around the head, still compact, 2 arc layers. This is frame 4 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_02.png"
     ],
-    "cache": "wake_hirudora_03-70c44f54fa76f79d.png",
+    "cache": "wake_hirudora_03-7c237ccec9684568.png",
     "file": "raw_03.png"
   },
   {
     "frame": 4,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 5 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave has swelled and fanned out, 3 to 4 arc layers, curling around the head. This is frame 5 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_03.png"
     ],
-    "cache": "wake_hirudora_04-3b749500d7dbf282.png",
+    "cache": "wake_hirudora_04-1aaab829d828c1bf.png",
     "file": "raw_04.png"
   },
   {
     "frame": 5,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 6 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave has swelled and fanned out, 3 to 4 arc layers, curling around the head. This is frame 6 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_04.png"
     ],
-    "cache": "wake_hirudora_05-ff4dd344545e14a1.png",
+    "cache": "wake_hirudora_05-d1bc05044b482e49.png",
     "file": "raw_05.png"
   },
   {
     "frame": 6,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 7 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave has swelled and fanned out, 3 to 4 arc layers, curling around the head. This is frame 7 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_05.png"
     ],
-    "cache": "wake_hirudora_06-0571d9f4aec1e623.png",
+    "cache": "wake_hirudora_06-55c1460de700a0fe.png",
     "file": "raw_06.png"
   },
   {
     "frame": 7,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 8 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave has swelled and fanned out, 3 to 4 arc layers, curling around the head. This is frame 8 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_06.png"
     ],
-    "cache": "wake_hirudora_07-0cf9eb4519b64c6b.png",
+    "cache": "wake_hirudora_07-8eea9a83be83a057.png",
     "file": "raw_07.png"
   },
   {
     "frame": 8,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 9 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave is at full size, huge and thick, 5 arc layers, its far edges beginning to dissolve into fragments. This is frame 9 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_07.png"
     ],
-    "cache": "wake_hirudora_08-56324ece68b65cf2.png",
+    "cache": "wake_hirudora_08-e5d5b70c6ce9bb09.png",
     "file": "raw_08.png"
   },
   {
     "frame": 9,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 10 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave is at full size, huge and thick, 5 arc layers, its far edges beginning to dissolve into fragments. This is frame 10 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_08.png"
     ],
-    "cache": "wake_hirudora_09-b6d7470dcc3b82f5.png",
+    "cache": "wake_hirudora_09-f633bc5564e1d03c.png",
     "file": "raw_09.png"
   },
   {
     "frame": 10,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 11 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave is at full size, huge and thick, 5 arc layers, its far edges beginning to dissolve into fragments. This is frame 11 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_09.png"
     ],
-    "cache": "wake_hirudora_10-3123e5bfef7be8a0.png",
+    "cache": "wake_hirudora_10-5bc6ab7a855154a5.png",
     "file": "raw_10.png"
   },
   {
     "frame": 11,
     "model": "dola-seedream-5-5-261028",
     "size": "2048x1024",
-    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. No text, no people, no ground, nothing else. Pure black background. This is frame 12 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
+    "prompt": "Keep the head of the first reference picture exactly as it is: the same size, the same position, the same colours, the same direction, the same painting style; do not redraw, move, enlarge or cover it. Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, no background scenery. The glow must not hide the head. Pure black background. Stage of the animation: the wave is at full size, huge and thick, 5 arc layers, its far edges beginning to dissolve into fragments. This is frame 12 of 12 of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, with the ripples and trails advanced slightly along the flight direction.",
     "references": [
       "head_canvas.png",
       "raw_10.png"
     ],
-    "cache": "wake_hirudora_11-2214c06af1229302.png",
+    "cache": "wake_hirudora_11-9f6d856825dd177e.png",
     "file": "raw_11.png"
   }
 ]

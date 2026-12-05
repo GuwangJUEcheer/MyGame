@@ -34,21 +34,30 @@ KEEP_HEAD = ("Keep the head of the first reference picture exactly as it is: the
 ARTS = {
     "hirudora": dict(
         head="a roaring tiger head of compressed air, white and pale blue",
-        prompt=KEEP_HEAD + ("Paint only what follows behind the head, to its left: a compact, rounded, slightly elongated body of dense compressed air, white and pale blue and grey-blue, "
-                            "which the head leads like a fired air bullet, with a few curved arc-shaped ripple waves spreading out along the flight direction and short speed trails streaking back "
-                            "to the left. Do not draw a tiger body, legs or tail, and do not make it a plain ball: it is a tiger-headed air bullet. Nothing may cover the head. "
-                            "No text, no people, no ground, nothing else. Pure black background.")),
+        prompt=KEEP_HEAD + ("Around and behind that head paint a huge, thick, forward-driving tiger-shaped shock wave of compressed air that rushes towards the viewer: the air rolls and curls outwards "
+                            "around the head and spreads behind it into a wide fan-shaped pressure wave with several layers of flowing arc ripples, drawn in strong perspective, large and heavy near the head "
+                            "and shrinking away to the left, so it feels like an enormous tiger-headed wave of air charging at you. Colours: pure white and cold blue-white with pale cyan shading, "
+                            "thin electric-blue rim light on the edges, grey-blue shadows; the swirling air lines follow the facial planes of a tiger (broad muzzle, ridged brow, jagged teeth, an amber-orange "
+                            "eye), the same as the head. A few radial speed lines and small rock fragments flying out. Not an isolated head, not a realistic tiger body, no comic panel, no text, "
+                            "no background scenery. The glow must not hide the head. Pure black background."),
+        spread=("the wave has only just started to roll up around the head, still compact, 2 arc layers",) * 4 + ("the wave has swelled and fanned out, 3 to 4 arc layers, curling around the head",) * 4
+        + ("the wave is at full size, huge and thick, 5 arc layers, its far edges beginning to dissolve into fragments",) * 4),
     "yorugai": dict(
         head="a roaring dragon head of blood-red chakra with glowing yellow eyes",
-        prompt=KEEP_HEAD + ("Paint only what follows behind the head, to its left: one continuous, smoothly curving wake of red and crimson energy that winds back from the head as a flowing ribbon, "
-                            "made of flowing air currents, curved ripple arcs and speed streaks that thin out into trailing lines. It is energy, not a realistic dragon body: no scales, no legs, no "
-                            "claws. The glow must not cover the head. No text, no people, no ground, nothing else. Pure black background.")),
+        prompt=KEEP_HEAD + ("Paint only what follows behind the head, to its left: a fan-shaped shock wave of air spreading backwards, a high-speed impact wave. It joins the back of the head "
+                            "narrowly and opens gradually towards the left and rear into 3 to 5 smooth layered CRESCENT arcs, flat like a 2D side-view illustration, each crescent bulging towards the left "
+                            "(the flight trail), the later ones larger and fainter, with speed streaks along the edges. NOT a 3D cone or funnel or megaphone, no ellipses or rings seen in perspective, "
+                            "no dark holes. The edges are light, translucent, with a red energy glow; inside the fan keep a few thin dragon-shaped flame streamlines so that head and wave read as one whole. Not a solid triangle, not a round halo, not a "
+                            "cloud of smoke, not a thin long dragon body: the silhouette says a dragon head charging forward with a fan of air trailing behind it. The glow must not cover the head. "
+                            "No text, no people, no ground, nothing else. Pure black background."),
+        spread=("the fan has only just begun to open: still narrow and short, 3 layers",) * 4 + ("the fan has opened wider, 4 layers of arcs",) * 4
+        + ("the fan is fully open and wide, 5 layers of arcs, its outer edges beginning to dissolve and thin out",) * 4),
 }
 
 
-def keyed(picture: Image.Image) -> Image.Image:
+def keyed(picture: Image.Image, floor: float = KEY_FLOOR, span: float = KEY_RANGE) -> Image.Image:
     pixels = np.asarray(picture.convert("RGB"), dtype=np.float32) / 255
-    alpha = np.clip((pixels.max(axis=2) - KEY_FLOOR) / KEY_RANGE, 0, 1)
+    alpha = np.clip((pixels.max(axis=2) - floor) / span, 0, 1)
     colour = np.clip(pixels / np.maximum(alpha, 0.35)[..., None], 0, 1)
     return Image.fromarray((np.dstack([colour, alpha]) * 255).round().astype(np.uint8), "RGBA")
 
@@ -79,6 +88,8 @@ def paint(name: str, force: bool, log: dict, lock: threading.Lock) -> None:
     for index in range(FRAME_COUNT):
         prompt = art["prompt"]
         references = [reference]
+        if "spread" in art:
+            prompt += f" Stage of the animation: {art['spread'][index]}."
         if previous is not None:
             references.append(previous)
             prompt += (f" This is frame {index + 1} of {FRAME_COUNT} of an animation: keep the shape, colours and size of what is behind the head in the second reference picture, "

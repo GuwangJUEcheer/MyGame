@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 import add_secret_arts as arts
 import build_fire_temple_gameplay as story
@@ -25,11 +25,20 @@ from patch_tsuchikage_model import fields, obj, put, unpack
 sys.path.insert(0, str(arts.GAME / "movie_expansion" / "tools"))
 import secret_art_wake_frames as wake  # noqa: E402
 
+PASTE_HEAD = "--model-head" not in sys.argv     # --model-head: keep the head the model painted with the wake instead of pasting the original over it
 MARKER = "secret-art-wakes-v1"
 SKILLS = {9533: "hirudora", 9534: "yorugai"}
 HEAD_ON_SCREEN = {9533: 640, 9534: 620}           # the widths of the heads in the game before
 HEAD_BACKDROP_FLOOR = {"hirudora": (0.30, 0.25), "yorugai": (0.04, 0.10)}   # brightness (floor, range) below which the head painting's own dark backdrop is not pasted over the wake
+WAKE_KEY = (0.10, 0.30)                          # a higher floor than the head sprite's, so the model's faint background grain is not kept
+EDGE_FADE = 0.06
 HEAD_FEATHER = 0.18                               # the back part of the head (this share of its width) fades into the painted wake instead of ending in an edge
+
+
+def canvas_edge_fade(size: tuple[int, int]) -> Image.Image:
+    """1 inside, falling to 0 over the outer EDGE_FADE of each side, so the painting never ends in a hard line at the canvas border."""
+    ramp = lambda length: np.clip(np.minimum(np.arange(length), np.arange(length)[::-1]) / (length * EDGE_FADE), 0, 1)
+    return Image.fromarray((np.outer(ramp(size[1]), ramp(size[0])) * 255).astype(np.uint8), "L")
 
 
 def pasted_head(name: str) -> Image.Image:
@@ -50,8 +59,10 @@ def composed(name: str) -> tuple[list[Image.Image], tuple[int, int, int, int], t
     position = wake.head_position(head)
     frames = []
     for index in range(wake.FRAME_COUNT):
-        frame = wake.keyed(Image.open(wake.OUT / name / f"raw_{index:02d}.png"))
-        frame.alpha_composite(head, position)
+        frame = wake.keyed(Image.open(wake.OUT / name / f"raw_{index:02d}.png"), *WAKE_KEY)
+        frame.putalpha(ImageChops.multiply(frame.getchannel("A"), canvas_edge_fade(frame.size)))
+        if PASTE_HEAD:
+            frame.alpha_composite(head, position)
         frames.append(frame)
     boxes = [frame.getbbox() for frame in frames]
     box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
@@ -128,6 +139,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--preview", type=Path)
+    parser.add_argument("--model-head", action="store_true")
     arguments = parser.parse_args()
     if arguments.preview:
         return preview(arguments.preview)
