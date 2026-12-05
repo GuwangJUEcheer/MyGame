@@ -995,14 +995,24 @@ def load_movie_map_bosses() -> dict[int, dict]:
 
 
 MOVIE_MAP_BOSSES = load_movie_map_bosses()
-# What one of those Bosses drops, all on the ground: 20 money bags of (level x 10) gold, 20 each of three coupon packs, 手里剑木桩, 手里剑替身木桩 and 轮回灵符 (20 each, half the time),
-# one pile of level-1 勾玉 (1,000 up to the stack limit, shown as one item that adds the whole count when picked up) and 精玉灵珠 (10 at level 100, one more per 10 levels, at most 20).
-MOVIE_MAP_BOSS_MONEY_BAGS = 20
+# What one of those Bosses drops, all on the ground and every time: money bags of (level x 10) gold, coupon packs (10 / 20 / 50), 手里剑木桩, 手里剑替身木桩 and 轮回灵符, one pile of level-1 勾玉
+# (shown as one item that adds the whole count when picked up), 精玉灵珠, 进阶符, 通灵潜力符, 通灵祝福丹 and 柔拳祝福丹 (小, 中 or 大 by level) and 2-20 random gift packs. The amounts grow with the
+# Boss's level, and again with the map he stands in: the second map's amounts are 1.5 times the first's, the third's 1.2 times the second's, each rounded down.
 MOVIE_MAP_BOSS_GOLD_PER_LEVEL = 10
-MOVIE_MAP_BOSS_PACK_ITEMS = ((11_000_160, 20, 5_000), (11_000_161, 20, 5_000), (11_000_162, 20, 5_000),     # 10 / 20 / 50 点券, count, chance per 10,000
-                             (16_000_032, 20, 5_000), (16_000_036, 20, 5_000), (16_000_062, 20, 5_000))
-LEVEL_ONE_JADE_ID, LEVEL_ONE_JADE_MIN = 13_101_900, 1_000
+MOVIE_MAP_BOSS_LEVELS = (120, 190)                      # the level range the "grows with the level" amounts run over
+MOVIE_MAP_BOSS_MAP_SCALE = (1.5, 1.2)                   # second map vs first, third map vs second
+MOVIE_MAP_BOSS_FIXED_ITEMS = ((11_000_160, 20), (11_000_161, 20), (11_000_162, 20),     # 10 / 20 / 50 点券
+                              (16_000_032, 20), (16_000_036, 20), (16_000_062, 20))     # 手里剑木桩, 手里剑替身木桩, 轮回灵符
+MOVIE_MAP_BOSS_MONEY_BAGS = 20
+LEVEL_ONE_JADE_ID, LEVEL_ONE_JADE_MIN, LEVEL_ONE_JADE_MAX = 13_101_900, 100, 5_000
 SPIRIT_JADE_BEAD_ID = 16_000_031
+ADVANCE_TALISMAN_ID, ADVANCE_TALISMAN_COUNTS = 16_000_012, (50, 99)                   # 进阶符 from the lowest to the highest Boss
+POTENTIAL_TALISMAN_ID, POTENTIAL_TALISMAN_COUNTS = 15_023_001, (10, 200)              # 通灵潜力符
+SPIRIT_BLESSING_PILL_IDS = (15_010_002, 15_010_003, 15_010_004)                       # 通灵祝福丹 小 / 中 / 大
+SOFT_FIST_BLESSING_PILL_IDS = (15_034_002, 15_034_003, 15_034_004)                    # 柔拳祝福丹 小 / 中 / 大
+BLESSING_PILL_COUNT = 10
+RANDOM_GIFT_PACK_IDS = (11_010_132, 11_010_044, 11_010_043, 11_010_045, 11_010_131)   # 通灵兽技能, 残卷, 忍术, 奥义残卷, 卡片 随机礼包
+RANDOM_GIFT_PACK_COUNTS = (2, 20)
 MOVIE_COPY_OF_MAP = {map_id: copy_id for copy_id, row in MOVIE_DUNGEONS.items() for map_id in row["portalMaps"]}
 MOVIE_PORTAL_OBJECT_BASE = 930_000_000
 BOSS_TURN_DEAD_ZONE_PX = 40               # a Boss turns to its target only once the target is this far to one side of it
@@ -49250,7 +49260,7 @@ class FakeFlashSession:
                 drop_batch_positions,
             )
         if monster.template_id in MOVIE_MAP_BOSSES:
-            self._spawn_monster_drop_overrides(monster, self._movie_map_boss_rows(definition), drop_batch_positions)
+            self._spawn_monster_drop_overrides(monster, self._movie_map_boss_rows(monster.template_id, definition), drop_batch_positions)
         if not boss_reward_source and not definition.boss:
             self._spawn_monster_drop_overrides(monster, self._soft_fist_band_rows(definition.level), drop_batch_positions)
         if monster.summoned_by_boss_reel:
@@ -50502,14 +50512,49 @@ class FakeFlashSession:
         """精玉灵珠 of a Boss: 10 at level 100 and below, one more per 10 levels, 20 at level 200 and above."""
         return max(10, min(20, 10 + (level - 100) // 10))
 
-    def _movie_map_boss_rows(self, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
-        """The drops of a movie dungeon's first-map Boss (see MOVIE_MAP_BOSS_PACK_ITEMS)."""
+    @staticmethod
+    def movie_boss_progress(level: int) -> float:
+        """0 for the lowest of these Bosses' levels, 1 for the highest."""
+        low, high = MOVIE_MAP_BOSS_LEVELS
+        return min(1.0, max(0.0, (level - low) / (high - low)))
+
+    @staticmethod
+    def movie_map_scaled(amount: int, map_number: int) -> int:
+        """An amount for the second map is 1.5 times the first's and for the third 1.2 times the second's, each rounded down."""
+        second, third = MOVIE_MAP_BOSS_MAP_SCALE
+        if map_number >= 2:
+            amount = int(amount * second)
+        if map_number >= 3:
+            amount = int(amount * third)
+        return amount
+
+    def _movie_map_boss_rows(self, template_id: int, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """Every drop of a movie dungeon's map-1/2/3 Boss (see MOVIE_MAP_BOSS_FIXED_ITEMS); each is certain."""
+        map_number = self._safe_int(MOVIE_MAP_BOSSES[template_id].get("mapNumber"), 1)
+        progress = self.movie_boss_progress(definition.level)
+
+        def scaled(amount: int) -> int:
+            return self.movie_map_scaled(amount, map_number)
+
+        def between(low_and_high: tuple[int, int]) -> int:
+            low, high = low_and_high
+            return scaled(low + int((high - low) * progress))
+
+        def item(item_id: int, count: int) -> dict[str, Any]:
+            return {"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False}
+
+        tier = min(2, int(progress * 3))
         jade_stack = GAME_DATA_CATALOG.get_item_definition(LEVEL_ONE_JADE_ID).stack_max
-        rows: list[dict[str, Any]] = [
-            {"kind": "money", "count": definition.level * MOVIE_MAP_BOSS_GOLD_PER_LEVEL, "prob10000": 10_000} for _ in range(MOVIE_MAP_BOSS_MONEY_BAGS)]
-        rows += [{"itemId": item_id, "count": count, "prob10000": chance, "bind": False} for item_id, count, chance in MOVIE_MAP_BOSS_PACK_ITEMS]
-        rows.append({"itemId": LEVEL_ONE_JADE_ID, "count": self.random.randint(LEVEL_ONE_JADE_MIN, jade_stack), "prob10000": 10_000, "bind": False})
-        rows.append({"itemId": SPIRIT_JADE_BEAD_ID, "count": self.spirit_jade_bead_count(definition.level), "prob10000": 10_000, "bind": False})
+        rows: list[dict[str, Any]] = [{"kind": "money", "count": definition.level * MOVIE_MAP_BOSS_GOLD_PER_LEVEL, "prob10000": 10_000}
+                                      for _ in range(scaled(MOVIE_MAP_BOSS_MONEY_BAGS))]
+        rows += [item(item_id, scaled(count)) for item_id, count in MOVIE_MAP_BOSS_FIXED_ITEMS]
+        rows.append(item(LEVEL_ONE_JADE_ID, min(jade_stack, self.random.randint(LEVEL_ONE_JADE_MIN, scaled(LEVEL_ONE_JADE_MAX)))))
+        rows.append(item(SPIRIT_JADE_BEAD_ID, scaled(self.spirit_jade_bead_count(definition.level))))
+        rows.append(item(ADVANCE_TALISMAN_ID, between(ADVANCE_TALISMAN_COUNTS)))
+        rows.append(item(POTENTIAL_TALISMAN_ID, between(POTENTIAL_TALISMAN_COUNTS)))
+        rows.append(item(SPIRIT_BLESSING_PILL_IDS[tier], scaled(BLESSING_PILL_COUNT)))
+        rows.append(item(SOFT_FIST_BLESSING_PILL_IDS[tier], scaled(BLESSING_PILL_COUNT)))
+        rows.append(item(self.random.choice(RANDOM_GIFT_PACK_IDS), between(RANDOM_GIFT_PACK_COUNTS)))
         return tuple(rows)
 
     @staticmethod
