@@ -25,7 +25,7 @@ from patch_tsuchikage_model import fields, obj, put, unpack
 sys.path.insert(0, str(arts.GAME / "movie_expansion" / "tools"))
 import secret_art_wake_frames as wake  # noqa: E402
 
-PASTE_HEAD = "--model-head" not in sys.argv     # --model-head: keep the head the model painted with the wake instead of pasting the original over it
+PASTE_HEAD = {"hirudora": False, "yorugai": True}   # the tiger keeps the head the model painted with its wave (the wave rolls around the head, so the original small head would show as a second face)
 MARKER = "secret-art-wakes-v1"
 SKILLS = {9533: "hirudora", 9534: "yorugai"}
 HEAD_ON_SCREEN = {9533: 640, 9534: 620}           # the widths of the heads in the game before
@@ -61,7 +61,7 @@ def composed(name: str) -> tuple[list[Image.Image], tuple[int, int, int, int], t
     for index in range(wake.FRAME_COUNT):
         frame = wake.keyed(Image.open(wake.OUT / name / f"raw_{index:02d}.png"), *WAKE_KEY)
         frame.putalpha(ImageChops.multiply(frame.getchannel("A"), canvas_edge_fade(frame.size)))
-        if PASTE_HEAD:
+        if PASTE_HEAD[name]:
             frame.alpha_composite(head, position)
         frames.append(frame)
     boxes = [frame.getbbox() for frame in frames]
@@ -139,7 +139,6 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--preview", type=Path)
-    parser.add_argument("--model-head", action="store_true")
     arguments = parser.parse_args()
     if arguments.preview:
         return preview(arguments.preview)
