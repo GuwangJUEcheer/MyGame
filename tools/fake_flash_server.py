@@ -708,6 +708,8 @@ FORBIDDEN_SKILL_BALANCE: dict[int, dict[str, int]] = {
     9_534: {"cooldown_ms": 300_000, "max_mp_percent": 30, "zq_cost": 3_000, "damage_percent": 8_000},
 }
 DAYTIME_TIGER_SKILL_ID, NIGHT_GAI_SKILL_ID = 9_533, 9_534
+# Every other skill's reach is capped at 500 px; these two reach the whole screen, as far as the client's own hit box for range type 4 (1200 px either side).
+SCREEN_WIDE_SKILL_RANGE = {DAYTIME_TIGER_SKILL_ID: 1_200.0, NIGHT_GAI_SKILL_ID: 1_200.0}
 # What opens them: skill -> (八门 list, gate id, name). The gate counts as open when every one of its points is.
 SECRET_ART_GATES = {DAYTIME_TIGER_SKILL_ID: (3, 6, "印八门的惊门"), NIGHT_GAI_SKILL_ID: (4, 7, "仙八门的死门")}
 # Every monster 夜凯 hits has its walking slowed by 60% and its attacks come at half the pace for 8 seconds. The caster's attacks hit twice as hard for 20 seconds
@@ -5813,6 +5815,8 @@ class SkillDefinition:
 
     def effect_range(self, level: int) -> float:
         """Return the authored cast radius/range, including the original cap."""
+        if self.skill_id in SCREEN_WIDE_SKILL_RANGE:
+            return SCREEN_WIDE_SKILL_RANGE[self.skill_id]
         value = self.range_base + self.range_per_level * max(1, level)
         if self.range_max > 0:
             value = min(value, self.range_max)

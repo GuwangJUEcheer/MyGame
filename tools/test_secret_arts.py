@@ -68,6 +68,10 @@ class SecretArtTests(unittest.TestCase):
         taught = {skill: self.catalog.get_item_definition(book).skill_id for skill, book in books.items()}
         self.assertEqual((taught, set(books.values()) <= game.AUTO_SELL_PROTECTED_SKILL_BOOKS), ({TIGER: TIGER, NIGHT_GAI: NIGHT_GAI}, True))
 
+    def test_both_reach_the_whole_screen_while_other_range_four_skills_stay_capped(self):
+        reach = {skill: self.catalog.get_skill_definition(skill).effect_range(1) for skill in (TIGER, NIGHT_GAI, 4010)}
+        self.assertEqual(reach, {TIGER: 1200.0, NIGHT_GAI: 1200.0, 4010: 500.0})
+
     def test_both_cool_down_for_five_minutes(self):
         self.assertEqual([self.catalog.get_skill_definition(skill).cooldown_ms(1) for skill in (TIGER, NIGHT_GAI)], [300_000, 300_000])
 
