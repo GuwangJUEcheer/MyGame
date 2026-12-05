@@ -14,10 +14,16 @@ class SoftFistStageTests(unittest.TestCase):
     def test_eleven_stages_exist(self):
         self.assertEqual(CATALOG.cultivation_max_stage("RouQuan"), 11)
 
-    def test_new_stages_multiply_the_sky_stage_by_one_and_a_half_three_and_eight(self):
-        sky = attributes_of(8)["maxhp"]
-        ratios = [attributes_of(stage)["maxhp"] / sky for stage in (9, 10, 11)]
-        self.assertEqual([round(ratio, 1) for ratio in ratios], [1.5, 3.0, 8.0])
+    def test_the_eleven_stages_add_up_to_800000_life(self):
+        self.assertEqual(sum(attributes_of(stage)["maxhp"] for stage in range(1, 12)), 800_000)
+
+    def test_sky_stage_is_back_on_its_original_numbers(self):
+        sky = attributes_of(8)
+        self.assertEqual((sky["maxhp"], sky["maxmp"], sky["atk"], sky["def"]), (16_000, 1_500, 6_000, 3_000))
+
+    def test_new_stages_share_the_life_one_to_five_to_ten(self):
+        shares = [attributes_of(stage)["maxhp"] for stage in (9, 10, 11)]
+        self.assertEqual([share // shares[0] for share in shares], [1, 5, 10])
 
     def test_reflect_and_reduce_never_pass_twenty(self):
         top = max(max(attributes_of(stage)["damage_reflect"], attributes_of(stage)["damage_reduce"]) for stage in (9, 10, 11))
