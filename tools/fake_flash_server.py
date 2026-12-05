@@ -436,7 +436,7 @@ CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
 CONSECRATION_HAMMER_MALL_PRICE = 9_000                    # yuanbao, in the 召唤 tab of the mall
 SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘笈 ... 空天秘笈: each adds progress to one 柔拳 stage
 # The three scrolls of the stages after 空天 are not in the ordinary rare-book roll: a normal monster of these levels drops one on top of its other drops, 6 times in 100.
-SOFT_FIST_BAND_DROPS = ((100, 120, 15_033_009), (120, 140, 15_033_010), (140, 180, 15_033_011))   # level from, level to, scroll
+SOFT_FIST_BAND_DROPS = ((100, 120, 15_033_009), (121, 140, 15_033_010), (141, 180, 15_033_011))   # level from, level to (both included), scroll
 SOFT_FIST_BAND_DROP_PER_10K = 600
 SIX_PATHS_ESSENCE_ID = 15_022_015                                # 六道精华: fills the 转生眼 stage of the 白眼
 BASIC_ESSENCE_ID = 15_022_016                                    # 基础精华: fills the first stage of the 白眼

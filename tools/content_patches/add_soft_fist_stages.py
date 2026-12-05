@@ -39,9 +39,10 @@ class NewStage:
 
 STAGES = (
     NewStage(9, "柔拳-八卦空掌", 15_033_009, "八卦空掌秘笈", 200, 1.5, 1, 15, 25, (100, 120)),
-    NewStage(10, "柔拳-八卦空壁掌", 15_033_010, "八卦空壁掌秘笈", 300, 3, 2, 18, 30, (120, 140)),
-    NewStage(11, "柔拳-八卦掌回天", 15_033_011, "八卦掌回天秘笈", 500, 8, 4, 20, 40, (140, 180)),
+    NewStage(10, "柔拳-八卦空壁掌", 15_033_010, "八卦空壁掌秘笈", 300, 3, 2, 18, 30, (121, 140)),
+    NewStage(11, "柔拳-八卦掌回天", 15_033_011, "八卦掌回天秘笈", 500, 8, 4, 20, 40, (141, 180)),
 )
+SOFT_FIST_DROP_PERCENT = 6                    # the server: SOFT_FIST_BAND_DROP_PER_10K = 600
 MULTIPLIED = frozenset({"maxhp", "maxmp", "atk", "def"})
 STEPPED = {"atkspeed": 50, "wlkspeed": 25, "anqi_trigger": 5}           # the 空天 value plus this times the stage's speed_step (1, 2, 4)
 CAPPED = frozenset({"damage_reflect", "damage_reduce"})
@@ -60,14 +61,19 @@ def stage_record(template, new: NewStage):
             put(attribute, "value", new.cap_value)
     put(fields(record)["levelUp"], "itemId", new.scroll_id)
     put(fields(record)["levelUp"], "maxItemCnt", new.scrolls_to_fill)
-    put(fields(record)["levelUp"], "gain", "1")
+    put(fields(record)["levelUp"], "gain", band_label(new))
     put(fields(record)["stageUp"], "needItemCnt", new.talisman_count)
     return record
 
 
-def scroll_strings(new: NewStage) -> dict:
+def band_label(new: NewStage) -> str:
+    """The monster levels the panel names ("可通过击杀【100-120级】的怪物获得…"): the levels at which the scroll really drops."""
     low, high = new.band
-    return dict(name=new.scroll_name, desc=f"击杀{low}-{high}级怪物有几率获得，使用后可以提升{new.name}的实力", detaildesc="")
+    return f"{low}-{high}"
+
+
+def scroll_strings(new: NewStage) -> dict:
+    return dict(name=new.scroll_name, desc=f"击杀{band_label(new)}级的怪物（Boss除外），每只有{SOFT_FIST_DROP_PERCENT}%几率获得，使用后可以提升{new.name}的实力", detaildesc="")
 
 
 def icon_swf(new: NewStage, name: str) -> bytes:
