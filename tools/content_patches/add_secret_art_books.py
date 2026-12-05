@@ -81,7 +81,7 @@ def patch(raw: bytes, manifest: dict):
         put(books, book_key, story.pack(book))
         icon = icon_of(secret)
         swfs[f"swf/JiNengShu/{swf}.swf"] = art.single_swf(icon, f"{swf}_icon")
-        swfs[f"swf/Skill/Skill_000_skill_{key}.swf"] = art.single_swf(icon, f"Skill_000_skill_{key}")
+        swfs[f"swf/Skill/Skill_000_skill_{key}.swf"] = art.single_swf(icon, f"Skill_000_skill_{key}_icon")
         book_names[book_id] = dict(name=secret.name, desc=f"使用后可习得奥义禁术《{secret.name}》（需要{secret.required_level}级）：{secret.text}")
         existing = fields(strings)[key]
         put(existing, "gain", GAINS[secret.skill_id])
