@@ -72,8 +72,17 @@ class SecretArtTests(unittest.TestCase):
         reach = {skill: self.catalog.get_skill_definition(skill).effect_range(1) for skill in (TIGER, NIGHT_GAI, 4010)}
         self.assertEqual(reach, {TIGER: 1200.0, NIGHT_GAI: 1200.0, 4010: 500.0})
 
-    def test_both_cool_down_for_five_minutes(self):
-        self.assertEqual([self.catalog.get_skill_definition(skill).cooldown_ms(1) for skill in (TIGER, NIGHT_GAI)], [300_000, 300_000])
+    def test_both_start_at_five_minutes_and_cool_down_two_seconds_faster_per_level(self):
+        cooldowns = {level: self.catalog.get_skill_definition(TIGER).cooldown_ms(level) for level in (1, 2, 50)}
+        self.assertEqual(cooldowns, {1: 300_000, 2: 298_000, 50: 202_000})
+
+    def test_the_cooldown_never_drops_under_ten_seconds(self):
+        night_gai = self.catalog.get_skill_definition(NIGHT_GAI)
+        self.assertEqual([night_gai.cooldown_ms(level) for level in (146, 150)], [10_000, 10_000])
+
+    def test_the_chakra_essence_cost_is_fixed_at_1000_and_10000(self):
+        costs = [(self.catalog.get_skill_definition(skill).zq_cost(1), self.catalog.get_skill_definition(skill).zq_cost(40)) for skill in (TIGER, NIGHT_GAI)]
+        self.assertEqual(costs, [(1_000, 1_000), (10_000, 10_000)])
 
     def test_both_hit_every_monster_they_name_with_a_huge_damage(self):
         tiger, night_gai = (self.catalog.get_skill_definition(skill) for skill in (TIGER, NIGHT_GAI))

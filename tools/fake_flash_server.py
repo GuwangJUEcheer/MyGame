@@ -712,6 +712,7 @@ FORBIDDEN_SKILL_BALANCE: dict[int, dict[str, int]] = {
 DAYTIME_TIGER_SKILL_ID, NIGHT_GAI_SKILL_ID = 9_533, 9_534
 # Every other skill's reach is capped at 500 px; these two reach the whole screen, as far as the client's own hit box for range type 4 (1200 px either side).
 SCREEN_WIDE_SKILL_RANGE = {DAYTIME_TIGER_SKILL_ID: 1_200.0, NIGHT_GAI_SKILL_ID: 1_200.0}
+SECRET_ART_ZQ_COST = {DAYTIME_TIGER_SKILL_ID: 1_000, NIGHT_GAI_SKILL_ID: 10_000}      # 查克拉精华 per cast, the same at every level
 # What opens them: skill -> (八门 list, gate id, name). The gate counts as open when every one of its points is.
 SECRET_ART_GATES = {DAYTIME_TIGER_SKILL_ID: (3, 6, "印八门的惊门"), NIGHT_GAI_SKILL_ID: (4, 7, "仙八门的死门")}
 # Every monster 夜凯 hits has its walking slowed by 60% and its attacks come at half the pace for 8 seconds. The caster's attacks hit twice as hard for 20 seconds
@@ -5784,6 +5785,8 @@ class SkillDefinition:
 
     def cooldown_ms(self, level: int) -> int:
         """Return the original per-level cooldown or its base/level fallback in milliseconds."""
+        if self.skill_id in SECRET_ART_ZQ_COST and self.cooldown_seconds:
+            return round(self.cooldown_seconds[min(max(1, level), max(self.cooldown_seconds))] * 1_000)
         forbidden_balance = FORBIDDEN_SKILL_BALANCE.get(self.skill_id)
         if forbidden_balance is not None:
             return forbidden_balance["cooldown_ms"]
@@ -5799,6 +5802,8 @@ class SkillDefinition:
 
     def zq_cost(self, level: int) -> int:
         """Return the configured cast-time chakra-essence cost for this level."""
+        if self.skill_id in SECRET_ART_ZQ_COST:
+            return SECRET_ART_ZQ_COST[self.skill_id]
         forbidden_balance = FORBIDDEN_SKILL_BALANCE.get(self.skill_id)
         if forbidden_balance is not None:
             return forbidden_balance["zq_cost"]
