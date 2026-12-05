@@ -437,6 +437,7 @@ SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘�
 # The three scrolls of the stages after 空天 are not in the ordinary rare-book roll: a normal monster of these levels drops one on top of its other drops, 6 times in 100.
 SOFT_FIST_BAND_DROPS = ((100, 120, 15_033_009), (120, 140, 15_033_010), (140, 180, 15_033_011))   # level from, level to, scroll
 SOFT_FIST_BAND_DROP_PER_10K = 600
+SIX_PATHS_ESSENCE_ID = 15_022_015                                # 六道精华: fills the 转生眼 stage of the 白眼
 NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388
     11_000_375, 11_000_486, 11_000_154, 11_000_463, 11_000_160, 11_000_155, 11_000_527, 11_000_148, 11_000_161, 11_000_149,
     11_000_493, 11_000_464, 11_000_162, 11_000_150, 11_000_499, 11_000_163, 11_000_169, 11_000_484, 11_000_405, 11_000_156,
@@ -448,6 +449,7 @@ NEJI_PRIZES = (
     (1_210_343, 1, 1_000),                                       # 终极日向宁次变身卡, 10%
     *((coupon, 1, 10_000) for coupon in NEJI_COUPON_IDS),
     (15_050_001, 10, 10_000),                                    # 元宝袋
+    (SIX_PATHS_ESSENCE_ID, 20, 10_000),                          # 六道精华
 )
 BOSS_RANDOM_DROPS = {                                      # template -> ((item, count, per 10,000), ...), rolled on every kill
     2_100_113: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬
@@ -570,9 +572,10 @@ BOSS_SUMMONS = {
 # The Kage-level ninjas (雷影, 水影, 土影 and the Akatsuki pair 角都, 飞段) each drop 20 more album cards.
 KAGE_LEVEL_BOSS_IDS = (2_100_022, 2_100_023, 2_100_024, KAKUZU_BOSS_ID, 2_100_026)
 KAGE_BONUS_CARD_COUNT = 20
-# 白眼 is its own cultivation page beside the 写轮眼: one stage opened with 柔拳灵符 and
-# filled with 叛忍精魄. A full 白眼 multiplies the 柔拳 bonuses and strengthens 八卦空掌.
+# 白眼 is its own cultivation page beside the 写轮眼: stage 1 is opened with 柔拳灵符 and filled with 叛忍精魄, stage 2 (转生眼) is broken
+# through to with 轮回灵符 and filled with 六道精华. A full 白眼 multiplies the 柔拳 bonuses and strengthens 八卦空掌.
 BYAKUGAN_CONFIG, BYAKUGAN_STATE_KEY, BYAKUGAN_OPEN_STAGE = "Byakugan", "白眼", 1
+BYAKUGAN_TENSEIGAN_STAGE, BYAKUGAN_BLESSING_KEY = 2, "白眼:祝福"
 BYAKUGAN_FIST_BONUS_MULTIPLIER = 5
 BYAKUGAN_PALM_DAMAGE_MULTIPLIER = 2
 EIGHT_TRIGRAMS_PALM_SKILL_ID = 3_110
@@ -1169,6 +1172,8 @@ NINJA_SNAKE_CARDS_BY_STAGE = {
     8: {2: 15_005_225, 3: 15_005_226, 4: 15_005_227},
 }
 HIGH_LEVEL_WORLD_BOSS_MIN_LEVEL = 100
+# World Bosses of level 80 and up also drop 六道精华, with a chance and a count that grow with the level (10% and 10 at level 80, 100% and 60 from level 180).
+SIX_PATHS_ESSENCE_LEVELS, SIX_PATHS_ESSENCE_CHANCE_PER_10K, SIX_PATHS_ESSENCE_COUNTS = (80, 180), (1_000, 10_000), (10, 60)
 # World Bosses of level 120 and up also drop ten piles each of 通灵潜力符 and 秘印灵珠 (a pile is 10 and 5, or 20 and 10 from the big ones, level 160 and up).
 WORLD_BOSS_PILE_MIN_LEVEL, BIG_WORLD_BOSS_PILE_MIN_LEVEL, WORLD_BOSS_PILE_COUNT = 120, 160, 10
 WORLD_BOSS_PILES = ((15_023_001, 10, 20), (16_000_035, 5, 10))           # item, items in a pile, items in a pile from a big Boss
@@ -2616,11 +2621,12 @@ class CultivationRequestAction(IntEnum):
 
 
 class ByakuganRequest(IntEnum):
-    """What the 白眼 page asks for: its status, to open it, or to pour in 叛忍精魄."""
+    """What the 白眼 page asks for: its status, to open it, to pour in the stage's material, or to break through to 转生眼."""
 
     STATUS = 0
     OPEN = 1
     FEED = 2
+    BREAKTHROUGH = 3
 
 
 class SageRequest(IntEnum):
@@ -49246,6 +49252,7 @@ class FakeFlashSession:
                     + self._world_boss_yuanbao_rows(definition)
                     + self._world_boss_eye_rows(definition)
                     + self._world_boss_pile_rows(definition)
+                    + self._world_boss_essence_rows(definition)
                     + self._eight_gates_rows(definition),
                     drop_batch_positions,
                 )
@@ -50613,6 +50620,20 @@ class FakeFlashSession:
         big = definition.level >= BIG_WORLD_BOSS_PILE_MIN_LEVEL
         return tuple({"itemId": item_id, "count": big_count if big else count, "prob10000": 10_000, "bind": False}
                      for item_id, count, big_count in WORLD_BOSS_PILES for _ in range(WORLD_BOSS_PILE_COUNT))
+
+    @staticmethod
+    def _world_boss_essence_rows(definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """六道精华 from a world Boss of level 80 and up; both the chance and the count rise in a straight line with the level."""
+        first_level, last_level = SIX_PATHS_ESSENCE_LEVELS
+        if definition.level < first_level:
+            return ()
+        progress = min(1.0, (definition.level - first_level) / (last_level - first_level))
+
+        def along(span: tuple[int, int]) -> int:
+            return round(span[0] + progress * (span[1] - span[0]))
+
+        return ({"itemId": SIX_PATHS_ESSENCE_ID, "count": along(SIX_PATHS_ESSENCE_COUNTS),
+                 "prob10000": along(SIX_PATHS_ESSENCE_CHANCE_PER_10K), "bind": False},)
 
     def _high_level_boss_jade_rows(self, definition: MonsterDefinition) -> list[dict[str, Any]]:
         """Level-60+ Bosses drop 1-3 Heaven Curse Mark Gouyu and an Inari jade chain."""
@@ -57825,42 +57846,55 @@ class FakeFlashSession:
         self._send_all_stats()
 
     def handle_byakugan(self, read_str: str) -> None:
-        """Answer the 白眼 page: open it, pour in 叛忍精魄, and always report the status back."""
+        """Answer the 白眼 page: open it, pour in the stage's material, break through to 转生眼, and always report the status back."""
         fields = self._request_fields(read_str, ClientOpcode.BYAKUGAN_ACTION)
         action = self._safe_int(fields[0], -1) if fields else -1
         if action == op(ByakuganRequest.OPEN):
             self._open_byakugan()
         elif action == op(ByakuganRequest.FEED):
             self._feed_byakugan()
+        elif action == op(ByakuganRequest.BREAKTHROUGH):
+            self._break_through_byakugan()
         self._send_byakugan_state()
 
     def _send_byakugan_state(self) -> None:
-        stage, progress = self._byakugan_stage(), self._byakugan_progress()
-        self.send_text(f"{op(ServerOpcode.BYAKUGAN_ACTION)}:{op(CultivationResponseAction.STATUS)}:{stage}:{progress}")
+        stage, progress, blessing = self._byakugan_stage(), self._byakugan_progress(), self._byakugan_blessing()
+        self.send_text(f"{op(ServerOpcode.BYAKUGAN_ACTION)}:{op(CultivationResponseAction.STATUS)}:{stage}:{progress}:{blessing}")
 
     def _byakugan_stage(self) -> int:
         return max(0, self.store.state.progression.stages.get(BYAKUGAN_STATE_KEY, 0))
 
     def _byakugan_requirement(self) -> int:
-        return GAME_DATA_CATALOG.cultivation_progress_requirement(BYAKUGAN_CONFIG, BYAKUGAN_OPEN_STAGE)
+        """What the bar of the stage the 白眼 is in takes (the first stage's before it is opened)."""
+        return GAME_DATA_CATALOG.cultivation_progress_requirement(BYAKUGAN_CONFIG, max(BYAKUGAN_OPEN_STAGE, self._byakugan_stage()))
+
+    def _byakugan_blessing(self) -> int:
+        return max(0, self.store.state.progression.stage_progress.get(BYAKUGAN_BLESSING_KEY, 0))
 
     def _byakugan_progress(self) -> int:
         progress = self.store.state.progression.stage_progress.get(BYAKUGAN_STATE_KEY, 0)
         return min(self._byakugan_requirement(), max(0, progress))
 
     def _byakugan_complete(self) -> bool:
+        """A full first stage, or any later stage, is a full 白眼 (its 柔拳 and 八卦空掌 bonuses stay once the 转生眼 is reached)."""
+        if self._byakugan_stage() >= BYAKUGAN_TENSEIGAN_STAGE:
+            return True
         requirement = self._byakugan_requirement()
         opened = self._byakugan_stage() >= BYAKUGAN_OPEN_STAGE
         return opened and requirement > 0 and self._byakugan_progress() >= requirement
 
     def _byakugan_attributes(self) -> dict[str, int]:
-        """The 白眼's stats, growing with the filled share of its bar."""
-        requirement = self._byakugan_requirement()
-        if self._byakugan_stage() < BYAKUGAN_OPEN_STAGE or requirement <= 0:
+        """The stats of the finished stages in full plus those of the current one, growing with the filled share of its bar."""
+        stage, requirement = self._byakugan_stage(), self._byakugan_requirement()
+        if stage < BYAKUGAN_OPEN_STAGE or requirement <= 0:
             return {}
-        full = self._cultivation_attributes(BYAKUGAN_CONFIG, BYAKUGAN_OPEN_STAGE)
         progress = self._byakugan_progress()
-        return {name: value * progress // requirement for name, value in full.items()}
+        result: dict[str, int] = {}
+        for number in range(BYAKUGAN_OPEN_STAGE, stage + 1):
+            share = progress if number == stage else requirement
+            for name, value in self._cultivation_attributes(BYAKUGAN_CONFIG, number).items():
+                result[name] = result.get(name, 0) + value * share // requirement
+        return result
 
     def _byakugan_skill_damage_multiplier(self, skill_definition: object) -> int:
         """八卦空掌 hits twice as hard with a full 白眼."""
@@ -57870,8 +57904,8 @@ class FakeFlashSession:
         )
         return BYAKUGAN_PALM_DAMAGE_MULTIPLIER if is_palm and self._byakugan_complete() else 1
 
-    def _byakugan_stage_config(self, key: str) -> dict[str, Any]:
-        stage = GAME_DATA_CATALOG.get_cultivation_stage(BYAKUGAN_CONFIG, BYAKUGAN_OPEN_STAGE)
+    def _byakugan_stage_config(self, key: str, stage_number: int | None = None) -> dict[str, Any]:
+        stage = GAME_DATA_CATALOG.get_cultivation_stage(BYAKUGAN_CONFIG, stage_number or max(BYAKUGAN_OPEN_STAGE, self._byakugan_stage()))
         return stage.get(key) if isinstance(stage.get(key), dict) else {}
 
     def _open_byakugan(self) -> None:
@@ -57879,7 +57913,7 @@ class FakeFlashSession:
         if self._byakugan_stage() >= BYAKUGAN_OPEN_STAGE:
             self._send_system_chat("白眼已经激活。")
             return
-        cost = self._byakugan_stage_config("stageUp")
+        cost = self._byakugan_stage_config("stageUp", BYAKUGAN_OPEN_STAGE)
         item_id, item_count = self._safe_int(cost.get("needItemId"), 0), self._safe_int(cost.get("needItemCnt"), 0)
         if self._inventory_item_quantity(item_id) < item_count:
             self._send_system_chat(f"激活白眼需要{self._item_display_name(item_id, '柔拳灵符')}×{item_count}。")
@@ -57897,18 +57931,18 @@ class FakeFlashSession:
         )
 
     def _feed_byakugan(self) -> None:
-        """Pour as many 叛忍精魄 as the bar still takes into the 白眼."""
+        """Pour as many of the stage's material (叛忍精魄, then 六道精华) as the bar still takes into the 白眼."""
         if self._byakugan_stage() < BYAKUGAN_OPEN_STAGE:
             self._send_system_chat("请先激活白眼。")
             return
         room = self._byakugan_requirement() - self._byakugan_progress()
         if room <= 0:
-            self._send_system_chat("白眼修炼已经圆满。")
+            self._send_system_chat("白眼修炼已经圆满，可以突破转生眼了。" if self._byakugan_stage() < BYAKUGAN_TENSEIGAN_STAGE else "转生眼修炼已经圆满。")
             return
         spirit_id = self._safe_int(self._byakugan_stage_config("levelUp").get("itemId"), 0)
         used = min(room, self._inventory_item_quantity(spirit_id))
         if used <= 0:
-            self._send_system_chat(f"背包里没有{self._item_display_name(spirit_id, '叛忍精魄')}。")
+            self._send_system_chat(f"背包里没有{self._item_display_name(spirit_id, '修炼材料')}。")
             return
         with self.store.lock:
             inventory_changes = self._consume_inventory_quantity(spirit_id, used)
@@ -57917,8 +57951,50 @@ class FakeFlashSession:
             self.store.save()
         self._send_inventory_changes(inventory_changes)
         self._send_all_stats()
-        if self._byakugan_complete():
-            self._send_character_notice("白眼修炼圆满：柔拳加成×5，八卦空掌伤害×2！")
+        if self._byakugan_progress() >= self._byakugan_requirement():
+            if self._byakugan_stage() >= BYAKUGAN_TENSEIGAN_STAGE:
+                self._send_character_notice("转生眼修炼圆满！")
+            else:
+                self._send_character_notice("白眼修炼圆满：柔拳加成×5，八卦空掌伤害×2！可以突破转生眼了。")
+
+    def _break_through_byakugan(self) -> None:
+        """Try the stage-up from a full 白眼 to 转生眼 with 轮回灵符: the luck grows with every failure, and the odds follow the stage's zhufu_min / zhufu_max."""
+        if self._byakugan_stage() < BYAKUGAN_OPEN_STAGE:
+            self._send_system_chat("请先激活白眼。")
+            return
+        if self._byakugan_stage() >= BYAKUGAN_TENSEIGAN_STAGE:
+            self._send_system_chat("已经是转生眼了。")
+            return
+        if not self._byakugan_complete():
+            self._send_system_chat("白眼修炼还没有圆满。")
+            return
+        stage_up = self._byakugan_stage_config("stageUp", BYAKUGAN_TENSEIGAN_STAGE)
+        item_id, item_count = self._safe_int(stage_up.get("needItemId"), 0), self._safe_int(stage_up.get("needItemCnt"), 0)
+        if self._inventory_item_quantity(item_id) < item_count:
+            self._send_system_chat(f"突破转生眼需要{self._item_display_name(item_id, '轮回灵符')}×{item_count}。")
+            return
+        blessing = self._byakugan_blessing()
+        success = self._threshold_stage_up_success(stage_up, blessing, self._safe_int(stage_up.get("prob"), 0))
+        with self.store.lock:
+            inventory_changes = self._consume_inventory_quantity(item_id, item_count)
+            progression = self.store.state.progression
+            if success:
+                progression.stages[BYAKUGAN_STATE_KEY] = BYAKUGAN_TENSEIGAN_STAGE
+                progression.stage_progress[BYAKUGAN_STATE_KEY] = 0
+                progression.stage_progress[BYAKUGAN_BLESSING_KEY] = 0
+            else:
+                limit = max(0, self._safe_int(stage_up.get("zhufu_show"), 1_000))
+                progression.stage_progress[BYAKUGAN_BLESSING_KEY] = min(limit, blessing + self.random.randint(1, 3))
+            self.store.save()
+        self._send_inventory_changes(inventory_changes)
+        self._send_all_stats()
+        if success:
+            self._broadcast_rare_event(
+                f"恭喜{self.character.name}玩家突破白眼瓶颈，觉醒了转生眼！",
+                highlights=(self.character.name, "白眼", "转生眼"),
+            )
+        else:
+            self._send_system_chat("突破失败，祝福值增加了。")
 
     # --- 仙人模式 (the rules are in sage_mode.py) ----------------------------------------------------------------
     SAGE_STATE_ATTRIBUTES = ("maxhp", "maxmp", "atk", "def", "avd", "bsk", "damage_reflect", "damage_reduce")

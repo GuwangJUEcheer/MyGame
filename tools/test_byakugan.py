@@ -17,7 +17,7 @@ FULL_STATS = {'maxhp': 300_000, 'atk': 200_000, 'def': 100_000, 'damage_reduce':
               'damage_reflect': 10, 'avd': 200, 'bsk': 100, 'atkspeed': 300}
 
 
-class ByakuganTests(unittest.TestCase):
+class ByakuganCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.catalog = game.GameDataCatalog(LIVE_DATA)
@@ -58,8 +58,10 @@ class ByakuganTests(unittest.TestCase):
         self.store.state.progression.stages[game.BYAKUGAN_STATE_KEY] = stage
         self.store.state.progression.stage_progress[game.BYAKUGAN_STATE_KEY] = progress
 
-    def test_the_config_is_one_stage_filled_with_ten_thousand_spirits(self):
-        self.assertEqual(self.catalog.cultivation_max_stage(game.BYAKUGAN_CONFIG), 1)
+
+class ByakuganTests(ByakuganCase):
+    def test_the_first_stage_is_filled_with_ten_thousand_spirits(self):
+        self.assertEqual(self.catalog.cultivation_max_stage(game.BYAKUGAN_CONFIG), 2)
         self.assertEqual(self.catalog.cultivation_progress_requirement(game.BYAKUGAN_CONFIG, 1), SPIRITS_NEEDED)
 
     def test_a_thousand_talismans_open_the_byakugan(self):
@@ -93,7 +95,7 @@ class ByakuganTests(unittest.TestCase):
     def test_every_request_reports_the_status(self):
         self.set_state(game.BYAKUGAN_OPEN_STAGE, 7)
         self.request(game.ByakuganRequest.STATUS)
-        self.assertEqual(self.sent[-1], f'{game.op(game.ServerOpcode.BYAKUGAN_ACTION)}:0:1:7')
+        self.assertEqual(self.sent[-1], f'{game.op(game.ServerOpcode.BYAKUGAN_ACTION)}:0:1:7:0')
 
     def test_a_full_bar_grants_the_stated_stats(self):
         self.set_state(game.BYAKUGAN_OPEN_STAGE, SPIRITS_NEEDED)
@@ -124,3 +126,81 @@ class ByakuganTests(unittest.TestCase):
 
     def test_a_closed_byakugan_earns_no_title(self):
         self.assertNotIn(23, self.session._ranking_title_ids())
+
+ESSENCE, RINNEGAN_TALISMAN = 15_022_015, 16_000_062
+TENSEIGAN = game.BYAKUGAN_TENSEIGAN_STAGE
+
+
+class TenseiganTests(ByakuganCase):
+    """The second stage: a stage-up with 轮回灵符 from a full 白眼, then 700 六道精华."""
+
+    def set_blessing(self, value):
+        self.store.state.progression.stage_progress[game.BYAKUGAN_BLESSING_KEY] = value
+
+    def full_byakugan_with_talismans(self, blessing, talismans=10):
+        self.set_state(game.BYAKUGAN_OPEN_STAGE, SPIRITS_NEEDED)
+        self.set_blessing(blessing)
+        self.session._add_inventory_item(RINNEGAN_TALISMAN, talismans)
+
+    def test_a_bar_that_is_not_full_cannot_break_through(self):
+        self.set_state(game.BYAKUGAN_OPEN_STAGE, SPIRITS_NEEDED - 1)
+        self.set_blessing(1_000)
+        self.session._add_inventory_item(RINNEGAN_TALISMAN, 10)
+        self.request(game.ByakuganRequest.BREAKTHROUGH)
+        self.assertEqual(self.session._byakugan_stage(), game.BYAKUGAN_OPEN_STAGE)
+
+    def test_a_thousand_blessing_breaks_through_and_costs_ten_talismans(self):
+        self.full_byakugan_with_talismans(1_000, 12)
+        self.request(game.ByakuganRequest.BREAKTHROUGH)
+        self.assertEqual((self.session._byakugan_stage(), self.session._byakugan_progress(), self.session._inventory_item_quantity(RINNEGAN_TALISMAN)),
+                         (TENSEIGAN, 0, 2))
+
+    def test_below_nine_hundred_blessing_a_try_only_adds_one_to_three_blessing(self):
+        self.full_byakugan_with_talismans(899)
+        self.request(game.ByakuganRequest.BREAKTHROUGH)
+        self.assertEqual((self.session._byakugan_stage(), 900 <= self.session._byakugan_blessing() <= 902), (game.BYAKUGAN_OPEN_STAGE, True))
+
+    def test_without_ten_talismans_nothing_is_tried(self):
+        self.full_byakugan_with_talismans(1_000, 9)
+        self.request(game.ByakuganRequest.BREAKTHROUGH)
+        self.assertEqual(self.session._byakugan_stage(), game.BYAKUGAN_OPEN_STAGE)
+
+    def test_seven_hundred_essences_fill_the_tenseigan_bar(self):
+        self.set_state(TENSEIGAN)
+        self.session._add_inventory_item(ESSENCE, 800)
+        self.request(game.ByakuganRequest.FEED)
+        self.assertEqual((self.session._byakugan_progress(), self.session._inventory_item_quantity(ESSENCE)), (700, 100))
+
+    def test_a_full_tenseigan_adds_the_rinnegan_sized_stats_to_the_full_byakugan(self):
+        self.set_state(TENSEIGAN, 700)
+        stats = self.session._byakugan_attributes()
+        self.assertEqual((stats['maxhp'], stats['atk'], stats['def']), (300_000 + 1_800_000, 200_000 + 1_200_000, 100_000 + 550_000))
+
+    def test_the_fist_bonus_and_the_palm_bonus_stay_after_the_breakthrough(self):
+        palm = self.catalog.get_skill_definition(game.EIGHT_TRIGRAMS_PALM_SKILL_ID)
+        self.set_state(TENSEIGAN, 0)
+        self.assertEqual(self.session._byakugan_skill_damage_multiplier(palm), 2)
+
+    def test_the_status_carries_the_blessing(self):
+        self.set_state(game.BYAKUGAN_OPEN_STAGE, SPIRITS_NEEDED)
+        self.set_blessing(321)
+        self.request(game.ByakuganRequest.STATUS)
+        self.assertEqual(self.sent[-1], f'{game.op(game.ServerOpcode.BYAKUGAN_ACTION)}:0:1:{SPIRITS_NEEDED}:321')
+
+
+class EssenceDropTests(unittest.TestCase):
+    def rows(self, level):
+        return game.FakeFlashSession._world_boss_essence_rows(type('Definition', (), {'level': level}))
+
+    def test_below_level_80_no_essence(self):
+        self.assertEqual(self.rows(79), ())
+
+    def test_level_80_drops_ten_at_ten_percent(self):
+        self.assertEqual([(row['count'], row['prob10000']) for row in self.rows(80)], [(10, 1_000)])
+
+    def test_level_180_and_above_drop_sixty_for_certain(self):
+        self.assertEqual([(row['count'], row['prob10000']) for row in self.rows(200)], [(60, 10_000)])
+
+    def test_neji_drops_twenty_for_certain(self):
+        self.assertIn((game.SIX_PATHS_ESSENCE_ID, 20, 10_000), game.NEJI_PRIZES)
+
