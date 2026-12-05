@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import struct
 import sys
+import io
 import zlib
 from pathlib import Path
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageFilter
 
 GAME = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(GAME / "tools" / "content_patches"))
@@ -84,8 +86,33 @@ def tag(code: int, data: bytes) -> bytes:
     return struct.pack("<HI", (code << 6) | 0x3F, len(data)) + data
 
 
-def build_swf(pictures: dict[str, Image.Image]) -> bytes:
-    """pictures: class name -> RGBA picture. Returns the compressed swf."""
+JPEG3 = 35
+
+
+def bleed_colour_into_transparency(picture: Image.Image) -> Image.Image:
+    """The colours of nearly transparent pixels are meaningless and noisy, and a JPEG would smear them into the visible pixels next to them: replace them by the colours around (a blur weighted by opacity)."""
+    pixels = np.asarray(picture, dtype=np.float32)
+    weight = pixels[..., 3] / 255
+    spread = lambda layer: np.asarray(Image.fromarray(np.clip(layer, 0, 255).round().astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(6)), dtype=np.float32)
+    coverage = np.maximum(spread(weight * 255), 1)
+    near = np.dstack([spread(pixels[..., c] * weight) * 255 / coverage for c in range(3)])
+    weight = weight[..., None]
+    fill = np.clip(near, 0, 255)
+    keep = np.clip(weight * 16, 0, 1)                     # the painted colours are kept from about 6% opacity up; only the almost invisible pixels are replaced
+    rgb = pixels[..., :3] * keep + fill * (1 - keep)
+    return Image.fromarray(np.dstack([rgb, pixels[..., 3]]).round().astype(np.uint8), "RGBA")
+
+
+def jpeg3_bitmap(character: int, picture: Image.Image, quality: int) -> bytes:
+    """DefineBitsJPEG3: the colours as a JPEG and the opacity as a separate zlib-compressed byte per pixel. Far smaller than the lossless tag for soft, glowing paintings."""
+    picture = bleed_colour_into_transparency(picture.convert("RGBA"))
+    jpeg = io.BytesIO()
+    picture.convert("RGB").save(jpeg, "JPEG", quality=quality, subsampling=0, optimize=True)
+    return struct.pack("<HI", character, jpeg.tell()) + jpeg.getvalue() + zlib.compress(picture.getchannel("A").tobytes(), 9)
+
+
+def build_swf(pictures: dict[str, Image.Image], jpeg_quality: int | None = None) -> bytes:
+    """pictures: class name -> RGBA picture. Returns the compressed swf; with jpeg_quality the pictures are stored as JPEG + opacity instead of lossless."""
     raw = TEMPLATE.read_bytes()
     body = zlib.decompress(raw[8:]) if raw[:3] == b"CWS" else raw[8:]
     header, template_tags = read_tags(body)
@@ -95,7 +122,10 @@ def build_swf(pictures: dict[str, Image.Image]) -> bytes:
             out += tag(code, data)
     names = list(pictures)
     for character, name in enumerate(names, start=1):
-        out += tag(LOSSLESS2, encode_bitmap(LOSSLESS2, character, pictures[name]))
+        if jpeg_quality is None:
+            out += tag(LOSSLESS2, encode_bitmap(LOSSLESS2, character, pictures[name]))
+        else:
+            out += tag(JPEG3, jpeg3_bitmap(character, pictures[name], jpeg_quality))
     out += tag(DO_ABC2, struct.pack("<I", 1) + b"frame1\0" + build_abc(names))
     out += tag(SYMBOL_CLASS, struct.pack("<H", len(names)) + b"".join(struct.pack("<H", i) + name.encode() + b"\0" for i, name in enumerate(names, start=1)))
     out += tag(SHOW_FRAME, b"") + tag(END, b"")
