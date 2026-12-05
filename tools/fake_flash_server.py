@@ -1169,6 +1169,9 @@ NINJA_SNAKE_CARDS_BY_STAGE = {
     8: {2: 15_005_225, 3: 15_005_226, 4: 15_005_227},
 }
 HIGH_LEVEL_WORLD_BOSS_MIN_LEVEL = 100
+# World Bosses of level 120 and up also drop ten piles each of 通灵潜力符 and 秘印灵珠 (a pile is 10 and 5, or 20 and 10 from the big ones, level 160 and up).
+WORLD_BOSS_PILE_MIN_LEVEL, BIG_WORLD_BOSS_PILE_MIN_LEVEL, WORLD_BOSS_PILE_COUNT = 120, 160, 10
+WORLD_BOSS_PILES = ((15_023_001, 10, 20), (16_000_035, 5, 10))           # item, items in a pile, items in a pile from a big Boss
 HIGH_LEVEL_WORLD_BOSS_BOOK_GROUPS = (
     ((8_000_034, 8_000_035, 8_000_036), 500),  # 月读/天照/神罗天征残卷: 5%
     ((6_000_057, 6_000_058, 6_000_070), 50),  # 月读/天照/神罗天征: 0.5%
@@ -49242,6 +49245,7 @@ class FakeFlashSession:
                     self._world_boss_bonus_rows(monster, definition)
                     + self._world_boss_yuanbao_rows(definition)
                     + self._world_boss_eye_rows(definition)
+                    + self._world_boss_pile_rows(definition)
                     + self._eight_gates_rows(definition),
                     drop_batch_positions,
                 )
@@ -50600,6 +50604,15 @@ class FakeFlashSession:
         ]
         rows.extend(self._high_level_boss_jade_rows(definition))
         return tuple(rows)
+
+    @staticmethod
+    def _world_boss_pile_rows(definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """Ten piles of 通灵潜力符 and ten of 秘印灵珠 from a world Boss of level 120 and up (see WORLD_BOSS_PILES)."""
+        if definition.level < WORLD_BOSS_PILE_MIN_LEVEL:
+            return ()
+        big = definition.level >= BIG_WORLD_BOSS_PILE_MIN_LEVEL
+        return tuple({"itemId": item_id, "count": big_count if big else count, "prob10000": 10_000, "bind": False}
+                     for item_id, count, big_count in WORLD_BOSS_PILES for _ in range(WORLD_BOSS_PILE_COUNT))
 
     def _high_level_boss_jade_rows(self, definition: MonsterDefinition) -> list[dict[str, Any]]:
         """Level-60+ Bosses drop 1-3 Heaven Curse Mark Gouyu and an Inari jade chain."""

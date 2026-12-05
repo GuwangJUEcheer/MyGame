@@ -68,5 +68,23 @@ class MovieMapBossDropTests(unittest.TestCase):
         self.assertEqual([SESSION.movie_map_scaled(15, number) for number in (1, 2, 3)], [15, 22, 26])
 
 
+
+class WorldBossPileTests(unittest.TestCase):
+    def piles(self, level):
+        definition = type("Definition", (), {"level": level})
+        return [(row["itemId"], row["count"]) for row in SESSION._world_boss_pile_rows(definition)]
+
+    def test_below_level_120_drops_no_piles(self):
+        self.assertEqual(self.piles(119), [])
+
+    def test_level_120_drops_ten_piles_of_10_talismans_and_ten_of_5_beads(self):
+        piles = self.piles(120)
+        self.assertEqual((piles.count((15_023_001, 10)), piles.count((16_000_035, 5)), len(piles)), (10, 10, 20))
+
+    def test_big_bosses_drop_piles_of_20_talismans_and_10_beads(self):
+        piles = self.piles(180)
+        self.assertEqual((piles.count((15_023_001, 20)), piles.count((16_000_035, 10)), len(piles)), (10, 10, 20))
+
+
 if __name__ == "__main__":
     unittest.main()
