@@ -1,6 +1,6 @@
 """The painted Q-version Bosses of the movie dungeons' maps 1-3 (add_movie_map_bosses.py) were 250-330 px tall, 2-3 times a player (113) and twice the usual Boss (median 160).
 
-Each is redrawn from its painted frames at a body height of BODY_HEIGHT px, the height of 水木 (2100001, whose model 2000002 stands 103 px tall; never enlarged): the pictures, and the origin / lt / rb / head of every frame in the record, are
+Each is redrawn from its painted frames at a body height of BODY_HEIGHT px (never enlarged; 水木 stands 103, an ordinary Boss about 160, a player 113). It always works from the painted frames, so it can be run again with another height: the pictures, and the origin / lt / rb / head of every frame in the record, are
 scaled by the same factor. Bosses that wear an existing Boss's model (model_of) are not touched.
 
 Run with --apply to write the live files (the server must be stopped and a backup must exist).
@@ -25,7 +25,7 @@ from patch_tsuchikage_model import fields, obj, put, unpack
 
 LIVE = story.LIVE
 MARKER = "movie-map-bosses-size-v1"
-BODY_HEIGHT = 103
+BODY_HEIGHT = 170
 
 
 def scaled(row: dict, factor: float) -> dict:
@@ -64,8 +64,6 @@ def redress(record, boss: bosses.NewBoss) -> tuple[dict[str, bytes], float]:
 
 
 def patch(raw: bytes, manifest: dict):
-    if MARKER in manifest.get("projectOverlays", ()):
-        raise ValueError("Already applied")
     node = story.amf.Parser(raw).value()
     root = fields(node)
     swfs, factors = {}, {}
@@ -79,7 +77,8 @@ def patch(raw: bytes, manifest: dict):
     data = story.amf.write(node)
     result = json.loads(json.dumps(manifest))
     result["runtimeGameDataSha256"] = hashlib.sha256(data).hexdigest()
-    result["projectOverlays"].append(MARKER)
+    if MARKER not in result["projectOverlays"]:
+        result["projectOverlays"].append(MARKER)
     return data, result, swfs, factors
 
 
