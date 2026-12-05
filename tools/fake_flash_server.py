@@ -3688,6 +3688,7 @@ AUTO_SELL_PROTECTED_SKILL_BOOKS = frozenset({
     6_000_063, 6_000_070, 6_000_129, 6_000_130, 6_000_131, 6_000_132,
     6_000_133,
     6_000_135,                      # 加具土命
+    6_000_431, 6_000_432,           # 昼虎, 夜凯 (add_secret_art_books.py)
 })
 AUTO_SELL_JOB_CODE_BY_INDEX = {1: 100, 2: 200, 3: 300, 4: 400}   # the window's 职业 drop-down: 0 = any, then 火/水/雷/风遁
 AUTO_SELL_CHECK_INTERVAL_SECONDS = 5.0

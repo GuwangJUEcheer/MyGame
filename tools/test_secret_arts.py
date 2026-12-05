@@ -63,6 +63,11 @@ class SecretArtTests(unittest.TestCase):
         self.open_gate(3, 6)
         self.assertIn('仙八门的死门', self.requirement_error(NIGHT_GAI))
 
+    def test_each_art_has_a_book_that_teaches_it_and_the_book_can_drop(self):
+        books = {skill: self.catalog.get_skill_definition(skill).book_item_id for skill in (TIGER, NIGHT_GAI)}
+        taught = {skill: self.catalog.get_item_definition(book).skill_id for skill, book in books.items()}
+        self.assertEqual((taught, set(books.values()) <= game.AUTO_SELL_PROTECTED_SKILL_BOOKS), ({TIGER: TIGER, NIGHT_GAI: NIGHT_GAI}, True))
+
     def test_both_cool_down_for_five_minutes(self):
         self.assertEqual([self.catalog.get_skill_definition(skill).cooldown_ms(1) for skill in (TIGER, NIGHT_GAI)], [300_000, 300_000])
 
