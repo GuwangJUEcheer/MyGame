@@ -703,7 +703,17 @@ FORBIDDEN_SKILL_BALANCE: dict[int, dict[str, int]] = {
     4_011: {"cooldown_ms": 240_000, "max_mp_percent": 35, "zq_cost": 1_200, "damage_percent": 320},
     # Rinne Tensei pays this cost and cooldown once per revived player.
     4_012: {"cooldown_ms": 180_000, "max_mp_percent": 30, "zq_cost": 1_500, "damage_percent": 0},
+    # 昼虎 and 夜凯 (add_secret_arts.py): screen-wide attacks, every monster they name takes the full damage, five minutes of cooldown.
+    9_533: {"cooldown_ms": 300_000, "max_mp_percent": 20, "zq_cost": 1_000, "damage_percent": 2_500},
+    9_534: {"cooldown_ms": 300_000, "max_mp_percent": 30, "zq_cost": 3_000, "damage_percent": 8_000},
 }
+DAYTIME_TIGER_SKILL_ID, NIGHT_GAI_SKILL_ID = 9_533, 9_534
+# What opens them: skill -> (八门 list, gate id, name). The gate counts as open when every one of its points is.
+SECRET_ART_GATES = {DAYTIME_TIGER_SKILL_ID: (3, 6, "印八门的惊门"), NIGHT_GAI_SKILL_ID: (4, 7, "仙八门的死门")}
+# Every monster 夜凯 hits has its walking slowed by 60% and its attacks come at half the pace for 8 seconds. The caster's attacks hit twice as hard for 20 seconds
+# afterwards, and he loses 3% of his life every second of it (never his last point).
+NIGHT_GAI_SLOW_PERCENT, NIGHT_GAI_ATTACK_SLOW_PERCENT, NIGHT_GAI_DEBUFF_MS = 60, 100, 8_000
+NIGHT_GAI_SECONDS, NIGHT_GAI_DAMAGE_MULTIPLIER, NIGHT_GAI_DRAIN_PERCENT = 20, 2, 3
 IZANAGI_DURATION_MS = 15_000
 IZANAGI_INVINCIBLE_MS = 5_000
 SHIKI_FUJIN_MARK_DURATION_MS = 30_000
@@ -37756,6 +37766,7 @@ class FakeFlashSession:
         self._guarded_stage(self._tick_auto_pickup, now)
         self._guarded_stage(self._tick_simulated_players, now)
         self._tick_sage_mode(now)
+        self._tick_night_gai(now)
         if self.entered_game and now >= self._auto_sell_next_check_at:
             self._auto_sell_next_check_at = now + AUTO_SELL_CHECK_INTERVAL_SECONDS
             self._run_auto_sell()
@@ -47209,7 +47220,7 @@ class FakeFlashSession:
         else:
             damage_percent = 100
             target_limit = 1
-        damage_multiplier = self._byakugan_skill_damage_multiplier(skill_definition)
+        damage_multiplier = self._byakugan_skill_damage_multiplier(skill_definition) * self._night_gai_damage_multiplier(skill_definition)
         damage_percent *= damage_multiplier
         damage_percent = round(damage_percent * self._sage_art_damage_multiplier(skill_definition))
 
@@ -47303,6 +47314,11 @@ class FakeFlashSession:
                     skill_definition,
                     skill_level,
                 )
+            if isinstance(skill_definition, SkillDefinition) and skill_definition.skill_id == NIGHT_GAI_SKILL_ID:
+                self._apply_night_gai_debuffs(monster, skill_level)
+        if isinstance(skill_definition, SkillDefinition) and skill_definition.skill_id == NIGHT_GAI_SKILL_ID:
+            self.night_gai_until = time.monotonic() + NIGHT_GAI_SECONDS
+            self.night_gai_next_drain_at = time.monotonic() + 1.0
 
         if self._attack_impact_opcode(read_str) is not None:
             self._send_mob_attack_result(
@@ -55775,6 +55791,9 @@ class FakeFlashSession:
             and project_prerequisite not in self.store.state.skills
         ):
             return "请先学习前置特别忍术。"
+        gate = SECRET_ART_GATES.get(definition.skill_id)
+        if gate is not None and not self._mai_gate_opened(gate[0], gate[1]):
+            return f"需要先开启{gate[2]}。"
         current_mai_list = self._current_mai_list_id()
         opened_mai = (
             current_mai_list * 8
@@ -58234,6 +58253,42 @@ class FakeFlashSession:
             self._send_stats({StatType.ZQ: self.character.zq})
             self._send_character_notice(f"「{GAME_DATA_CATALOG.skill_names.get(skill_id) or '忍术'}」升级成了仙术！")
 
+    night_gai_until: float = 0.0
+    night_gai_next_drain_at: float = 0.0
+
+    def _night_gai_damage_multiplier(self, skill_definition: object) -> float:
+        """Twice the damage for every attack but 夜凯 itself while its state lasts."""
+        active = time.monotonic() < self.night_gai_until
+        is_night_gai = isinstance(skill_definition, SkillDefinition) and skill_definition.skill_id == NIGHT_GAI_SKILL_ID
+        return NIGHT_GAI_DAMAGE_MULTIPLIER if active and not is_night_gai else 1
+
+    def _apply_night_gai_debuffs(self, monster: MonsterState, skill_level: int) -> None:
+        """Slow a monster's walking and its attacks (see NIGHT_GAI_*)."""
+        expires_at = time.monotonic() + NIGHT_GAI_DEBUFF_MS / 1_000.0
+        for effect_type, value in (("slow", NIGHT_GAI_SLOW_PERCENT), ("reduce_atk_speed", NIGHT_GAI_ATTACK_SLOW_PERCENT)):
+            payload = {"skill_id": NIGHT_GAI_SKILL_ID, "skill_level": skill_level, "value": value, "value2": 0,
+                       "caster_id": self.character.character_id, "expires_at": expires_at, "next_tick_at": expires_at}
+            monster.skill_statuses[effect_type] = payload
+            self._send_monster_status(monster, effect_type, payload)
+
+    def _tick_night_gai(self, now: float) -> None:
+        """While 夜凯's state lasts the caster loses a share of his life every second, but never the last point."""
+        if not self.entered_game or now >= self.night_gai_until or now < self.night_gai_next_drain_at:
+            return
+        self.night_gai_next_drain_at = now + 1.0
+        if self._is_dead():
+            self.night_gai_until = 0.0
+            return
+        loss = min(self.character.hp - 1, max(1, round(self._current_max_hp() * NIGHT_GAI_DRAIN_PERCENT / 100.0)))
+        if loss <= 0:
+            return
+        with self.store.lock:
+            self.character.hp -= loss
+        self.store.save()
+        self.send_text(f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:0:false:{loss}:0:0:0:0")
+        self._send_stats({StatType.HP: self.character.hp})
+        self._send_visible(f"{op(ServerOpcode.PLAYER_HP)}:{self.character.character_id}:{self._current_max_hp()}:{self.character.hp}")
+
     def _tick_sage_mode(self, now: float) -> None:
         """While the mode is on it burns 自然能量 (and ends at zero or on death); while it is off the energy gathers slowly."""
         if not self.entered_game:
@@ -59396,6 +59451,15 @@ class FakeFlashSession:
             _, required = self._jie_yin_stage_requirements(stage)
             completed += progression.stage_progress.get("结印", 0) >= required
         return completed
+
+    def _mai_gate_opened(self, list_id: int, mai_id: int) -> bool:
+        """Whether every point of one gate of one list is open."""
+        mai_root = GAME_DATA_CATALOG.get_mai_list(list_id).get("mai")
+        gate = mai_root.get(str(mai_id)) if isinstance(mai_root, dict) else None
+        points = gate.get("pts") if isinstance(gate, dict) else None
+        if not isinstance(points, dict) or not points:
+            return False
+        return self.store.state.progression.stage_progress.get(f"八门:{list_id}:{mai_id}", 0) >= len(points)
 
     def _mai_opened_gate_count(self, list_id: int) -> int:
         """Count the gates of one list whose every point is open (the 表·八门 achievements count one per gate)."""

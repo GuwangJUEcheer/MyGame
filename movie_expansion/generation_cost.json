@@ -5,9 +5,9 @@
     "warn": 12.0,
     "hard": 15.0
   },
-  "total_usd": 39.941,
-  "calls": 1006,
-  "images": 973,
+  "total_usd": 40.013,
+  "calls": 1008,
+  "images": 975,
   "failures": 33,
   "cache_hits": 28,
   "entries": [
@@ -12082,6 +12082,30 @@
       "error": "",
       "seconds": 13.6,
       "path": "cache\\essence_icon_15022015-bb074f77837b56cb.png"
+    },
+    {
+      "name": "secret_art_hirudora",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1536x1024",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 18.4,
+      "path": "cache\\secret_art_hirudora-efa155183c59638b.png"
+    },
+    {
+      "name": "secret_art_yorugai",
+      "model": "dola-seedream-5-5-261028",
+      "size": "1536x1024",
+      "references": 2,
+      "estimated_usd": 0.036,
+      "charged_usd": 0.036,
+      "status": "ok",
+      "error": "",
+      "seconds": 15.5,
+      "path": "cache\\secret_art_yorugai-42845648382f1752.png"
     }
   ]
 }
