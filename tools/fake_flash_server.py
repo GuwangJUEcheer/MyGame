@@ -5823,7 +5823,7 @@ class SkillDefinition:
         if self.max_range > 0 and value <= 0:
             value = self.max_range
         if value > 0:
-            return min(value, 500.0)
+            return min(value, max(500.0, self.max_range))     # a skill's own maxRange may ask for more than the usual 500
         return {1: 150.0, 2: 350.0, 3: 250.0, 4: 500.0}.get(
             self.range_type,
             350.0,
