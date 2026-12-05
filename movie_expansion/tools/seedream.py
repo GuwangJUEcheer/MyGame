@@ -23,7 +23,7 @@ MODEL = "dola-seedream-5-5-261028"
 ENDPOINT = "https://ark.ap-southeast.bytepluses.com/api/v3/images/generations"
 OUTPUT_TIERS = ((2_601_123, 0.020), (4_624_220, 0.035), (8_294_400, 0.079))
 REFERENCE_PRICE = 0.008
-TARGET_BUDGET, WARN_BUDGET, HARD_BUDGET = 22.0, 25.0, 28.0
+TARGET_BUDGET, WARN_BUDGET, HARD_BUDGET = 44.0, 48.0, 52.0
 
 _LOCK = threading.Lock()
 _RESERVED = [0.0]            # money promised to calls in flight, so parallel calls cannot together pass the budget

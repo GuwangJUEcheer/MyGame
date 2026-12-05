@@ -84,13 +84,63 @@ BOSSES = {
                   "a ranged throw: he reaches into the pouch, then throws a small white clay bird forward with a flick of the hand"),
 }
 
+
+# Maps 2 and 3 of each movie: the other characters of the reference pictures. Ids are the new Mob ids (add_movie_map_bosses.py).
+MAP_TWO_AND_THREE_BOSSES = {
+    2100252: Boss(2100252, 30002, ("30002_卡米拉.jpg",), (30, 30, 290, 270),
+                  "a tall woman with very long straight light-brown hair, a teal and grey fitted battle outfit with a big pale-grey cape over her shoulders, dark gloves, and a calm confident look",
+                  "a fast forward lunge with a gloved fist: she crouches back, gathers, dashes forward and punches, then recovers",
+                  "a ranged spell: she raises one gloved hand to the side, gathers pale energy in the palm, sweeps the hand forward and throws it"),
+    2100253: Boss(2100253, 30002, ("30002_芙盖.png",), None,
+                  "a tall woman with long straight light-brown hair, glossy blue plate armour (big shoulder guards, breastplate, hip plates, tall boots), black bodysuit with long black gloves and a grey cape on her back, red eyes",
+                  "a fast forward lunge with a gloved fist: she crouches back, gathers, dashes forward and punches, then recovers",
+                  "a ranged spell: she stretches one arm out to the side, gathers blue energy in the palm, sweeps the hand forward and throws it"),
+    2100254: Boss(2100254, 30003, ("30003_枸橘.jpg",), (40, 90, 700, 760),
+                  "a slender person with short lilac hair, a sleeveless pale mint-green knee-length tunic with dark horizontal stripes on the lower part, dark gloves and boots, a utility pouch belt at the hip",
+                  "a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward",
+                  "a ranged spell: both hands raised, pale energy gathers between them, then pushes both palms forward"),
+    2100255: Boss(2100255, 30003, ("30003_黄泉.png",), None,
+                  "a stern man with very long straight black hair, a goatee, narrow cold eyes, and a dark high-collared tunic with a dark robe over it",
+                  "a heavy two-handed smash: both fists raised overhead, then slammed down hard in front",
+                  "a ranged spell: one hand raised, dark energy gathers in it, then the hand sweeps forward and releases it"),
+    2100256: Boss(2100256, 30004, ("30004_空忍干部.webp",), None,
+                  "a ninja wearing a lilac hood with a metal forehead protector bearing a spiral mark, a dark face mask covering nose and mouth, thick dark eyebrows and calm grey eyes, with a light jacket and dark trousers",
+                  "a close strike: crouches, springs forward and swings one arm across in front",
+                  "a ranged throw: reaches behind, then throws several small blades forward with a flick of the hand"),
+    2100257: Boss(2100257, 30004, ("30004_天空要塞安克尔万提安.png",), None,
+                  "a squat walking stone fortress monster: a cluster of pale stone temple towers and a big carved stone face on top of a heavy rocky base, with thick stone legs underneath and dangling vines",
+                  "a stomp: it lifts one front leg, then slams it down in front",
+                  "a ranged burst: the carved face glows, then fires a beam of light forward"),
+    2100258: Boss(2100258, 30005, ("30005_参.png",), (0, 40, 640, 688),
+                  "a woman with an enormous braided coil of thick light-brown hair hanging behind her like a tail, a dark revealing two-piece outfit with a bare midriff, and a confident stance",
+                  "a hair whip: the thick braid draws back, then swings forward and slams in front",
+                  "a ranged spell: both hands raised, purple energy gathers, then she pushes both palms forward"),
+    2100259: Boss(2100259, 30005, ("30005_贰.png",), None,
+                  "a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit",
+                  "a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward",
+                  "a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward"),
+    2100260: Boss(2100260, 30006, ("30006_安禄山（剧照待核）.jpg",), None,
+                  "a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look",
+                  "a close strike: crouches, springs forward and swings one arm across in front",
+                  "a ranged throw: reaches behind, then throws several small blades forward with a flick of the hand"),
+    2100261: Boss(2100261, 30006, ("30006_傀儡忍部队.jpg",), (200, 150, 400, 330),
+                  "a ninja wearing a bird-like green and purple tribal mask with a pointed beak and feathers, a dark outfit, bandaged hands",
+                  "a close strike: crouches, springs forward and swings one arm across in front",
+                  "a ranged throw: reaches behind, then throws several small blades forward with a flick of the hand"),
+    2100262: Boss(2100262, 30007, ("30007_无垢.png",), None,
+                  "a man with long straight dark-grey hair parted in the middle with long side locks, pale skin, dark half-closed eyes, bare chest under an open dark robe",
+                  "a palm strike: steps back, draws one hand back, then steps in and thrusts the open palm forward",
+                  "a ranged spell: both hands raised, dark energy gathers between them, then pushes both palms forward"),
+}
+BOSSES.update(MAP_TWO_AND_THREE_BOSSES)
+
 _LOCK = threading.Lock()
 
 
 def canvas_of(boss: Boss) -> int:
     """The game frame is square; its side is the Boss's old drawn height divided by FILL, so the new figure is as tall as the one it replaces."""
     heights = {2100233: 292, 2100235: 300, 2100237: 250, 2100239: 240, 2100231: 314, 2100242: 300, 2100244: 213}
-    return round(heights[boss.boss_id] / FILL)
+    return round(heights.get(boss.boss_id, 300) / FILL)
 
 
 def origin_of(boss: Boss) -> tuple[int, int]:
@@ -317,7 +367,7 @@ def run(stage: str, selected: list[Boss]) -> None:
 
 if __name__ == "__main__":
     stage = sys.argv[1]
-    chosen = list(BOSSES.values()) if len(sys.argv) < 3 or sys.argv[2] == "all" else [BOSSES[int(sys.argv[2])]]
+    chosen = list(BOSSES.values()) if len(sys.argv) < 3 or sys.argv[2] == "all" else [BOSSES[int(number)] for number in sys.argv[2].split(",")]
     if stage == "refs":
         for item in chosen:
             make_refs(item)

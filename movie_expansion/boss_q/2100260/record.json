@@ -1,0 +1,154 @@
+[
+  {
+    "step": "design",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The picture(s) show one character. Draw this character as a Q-version chibi game boss sprite. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. Pose: standing still in a relaxed idle pose. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\refs\\ref0.png"
+    ],
+    "estimated_usd": 0.028,
+    "status": "ok",
+    "output": "boss_q\\2100260\\design.png"
+  },
+  {
+    "step": "stand_key2",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'stand' of the same Q-version character, same design, same size. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. Pose: standing still in the same idle pose, body slightly lower as if breathing out, a tiny sway. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\refs\\ref0.png",
+      "boss_q\\2100260\\design.png",
+      "boss_q\\2100260\\keys\\stand_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100260\\keys\\stand_2.png"
+  },
+  {
+    "step": "move_key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 1 pictures show the original character and its Q-version design; Draw ONE new key pose of the animation 'move' of the same Q-version character, same design, same size. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. Pose: a walking step, the front foot reaching forward, the back foot behind, body leaning slightly forward (contact pose of a walk cycle). A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\refs\\ref0.png",
+      "boss_q\\2100260\\design.png"
+    ],
+    "estimated_usd": 0.036,
+    "status": "ok",
+    "output": "boss_q\\2100260\\keys\\move_0.png"
+  },
+  {
+    "step": "move_key2",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'move' of the same Q-version character, same design, same size. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. Pose: mid-stride of the walk, the feet passing each other, the body at its highest point (passing pose). A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\refs\\ref0.png",
+      "boss_q\\2100260\\design.png",
+      "boss_q\\2100260\\keys\\move_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100260\\keys\\move_2.png"
+  },
+  {
+    "step": "move_key4",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'move' of the same Q-version character, same design, same size. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. Pose: the opposite walking step, the other foot reaching forward, body leaning slightly forward (the other contact pose). A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\refs\\ref0.png",
+      "boss_q\\2100260\\design.png",
+      "boss_q\\2100260\\keys\\move_2.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100260\\keys\\move_4.png"
+  },
+  {
+    "step": "attack1_key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 1 pictures show the original character and its Q-version design; Draw ONE new key pose of the animation 'attack1' of the same Q-version character, same design, same size. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. Pose: wind-up of this attack: a close strike: crouches, springs forward and swings one arm across in front. This frame is the first part: drawing back and crouching, anticipation. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\refs\\ref0.png",
+      "boss_q\\2100260\\design.png"
+    ],
+    "estimated_usd": 0.036,
+    "status": "ok",
+    "output": "boss_q\\2100260\\keys\\attack1_0.png"
+  },
+  {
+    "step": "attack1_key3",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'attack1' of the same Q-version character, same design, same size. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. Pose: charge of this attack: a close strike: crouches, springs forward and swings one arm across in front. This frame: gathering power at the fullest wind-up, about to release. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\refs\\ref0.png",
+      "boss_q\\2100260\\design.png",
+      "boss_q\\2100260\\keys\\attack1_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "failed",
+    "error": "HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 021796439268892c323afa74840446e61be924aaf3459ee1256ae\",\"param\":\"\",\"type\":\"BadRequest\"}}"
+  },
+  {
+    "step": "stand_inter1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'stand' of one Q-version character: the first picture is the starting pose (standing still in a relaxed idle pose, chest slightly raised as if breathing in), the second picture is the ending pose (standing still in the same idle pose, body slightly lower as if breathing out, a tiny sway); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\keys\\stand_0.png",
+      "boss_q\\2100260\\keys\\stand_2.png",
+      "boss_q\\2100260\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100260\\inbetween\\stand_1.png"
+  },
+  {
+    "step": "stand_inter3",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'stand' of one Q-version character: the first picture is the starting pose (standing still in the same idle pose, body slightly lower as if breathing out, a tiny sway), the second picture is the ending pose (standing still in a relaxed idle pose, chest slightly raised as if breathing in); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\keys\\stand_2.png",
+      "boss_q\\2100260\\keys\\stand_0.png",
+      "boss_q\\2100260\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100260\\inbetween\\stand_3.png"
+  },
+  {
+    "step": "move_inter1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'move' of one Q-version character: the first picture is the starting pose (a walking step, the front foot reaching forward, the back foot behind, body leaning slightly forward (contact pose of a walk cycle)), the second picture is the ending pose (mid-stride of the walk, the feet passing each other, the body at its highest point (passing pose)); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\keys\\move_0.png",
+      "boss_q\\2100260\\keys\\move_2.png",
+      "boss_q\\2100260\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100260\\inbetween\\move_1.png"
+  },
+  {
+    "step": "move_inter3",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'move' of one Q-version character: the first picture is the starting pose (mid-stride of the walk, the feet passing each other, the body at its highest point (passing pose)), the second picture is the ending pose (the opposite walking step, the other foot reaching forward, body leaning slightly forward (the other contact pose)); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\keys\\move_2.png",
+      "boss_q\\2100260\\keys\\move_4.png",
+      "boss_q\\2100260\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "failed",
+    "error": "HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 021796439594651f6ba3ba09f8d739ff3017972d8947b2ed24abf\",\"param\":\"\",\"type\":\"BadRequest\"}}"
+  },
+  {
+    "step": "move_inter5",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'move' of one Q-version character: the first picture is the starting pose (the opposite walking step, the other foot reaching forward, body leaning slightly forward (the other contact pose)), the second picture is the ending pose (a walking step, the front foot reaching forward, the back foot behind, body leaning slightly forward (contact pose of a walk cycle)); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a man with spiky blond hair, a dark high-collared padded vest over a dark long-sleeved shirt, dark gloves, standing with his arms crossed and a serious look. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100260\\keys\\move_4.png",
+      "boss_q\\2100260\\keys\\move_0.png",
+      "boss_q\\2100260\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100260\\inbetween\\move_5.png"
+  }
+]
