@@ -56295,7 +56295,7 @@ class FakeFlashSession:
     BULK_SELL_CARD_MENU_BASE = 7_800
     QUICK_SELL_MENU_BASE = 7_600
     QUICK_SALE_ANY_LEVEL_FROM = 180       # the window's last level option (180) sells equipment of any level
-    QUICK_SELL_MENU_JADE = 5
+    QUICK_SELL_MENU_JADE = 6
     BULK_SELL_ALL = 99
     INSECT_ITEM_ID_RANGE = range(1_310_000, 1_320_000)
     INSECT_SELL_PRICE = 1
@@ -62023,7 +62023,7 @@ class FakeFlashSession:
         rows = [
             f"{name}&{self.QUICK_SELL_MENU_BASE + aptitude}"
             for aptitude, name in ((1, "出售白品及以下装备"), (2, "出售绿品及以下装备"),
-                                   (3, "出售蓝品及以下装备"), (4, "出售紫品及以下装备"))
+                                   (3, "出售蓝品及以下装备"), (4, "出售紫品及以下装备"), (5, "出售橙品及以下装备"))
         ]
         rows.append(f"出售玉链（不含紫色、不含镶嵌）&{self.QUICK_SELL_MENU_BASE + self.QUICK_SELL_MENU_JADE}")
         rows.append(f"离开&{op(NpcMenuAction.LEAVE)}")
@@ -62040,11 +62040,11 @@ class FakeFlashSession:
                 sell_flags=4, announce_in_shop=False,
             )
             label = "玉链"
-        elif 1 <= choice <= 4:
+        elif 1 <= choice <= ORANGE_APTITUDE:
             count, gold = self._sell_matching_equipment(
                 maximum_aptitude=choice, maximum_strength=self.QUICK_SALE_MAX_STRENGTH, sell_flags=1, announce_in_shop=False,
             )
-            label = f"{('白', '绿', '蓝', '紫')[choice - 1]}品及以下装备"
+            label = f"{('白', '绿', '蓝', '紫', '橙')[choice - 1]}品及以下装备"
         else:
             self._send_quick_sale_menu(npc)
             return
