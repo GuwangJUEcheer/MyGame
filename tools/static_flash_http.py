@@ -320,9 +320,10 @@ class FlashStaticHandler(SimpleHTTPRequestHandler):
                 from gm_admin import status
 
                 self._send_json({"ok": True, **status()})
-            except (ImportError, AttributeError, OSError, TypeError, ValueError) as exc:
+            except Exception as exc:  # any failure must reach the GM page as a message, not as a dropped connection
+                self.log_error("GM status failed: %r", exc)
                 self._send_json(
-                    {"ok": False, "error": str(exc) or "GM 状态读取失败"},
+                    {"ok": False, "error": f"{type(exc).__name__}: {exc}" if str(exc) else "GM 状态读取失败"},
                     HTTPStatus.BAD_REQUEST,
                 )
             return

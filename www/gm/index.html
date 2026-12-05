@@ -923,7 +923,7 @@
         if (!app.selectedId && data.players.length) app.selectedId = data.players[0].characterId;
         renderCatalog(); renderPlayers(); renderSelected(); renderSimulatedPlayers();
       } catch (error) {
-        $("server-status").textContent = "连接失败";
+        $("server-status").textContent = `连接失败：${String(error.message).slice(0, 80)}`;
         const authError = /口令|未授权|unauthorized/i.test(error.message);
         if (authError && !app.isOperations) {
           app.password = "";
