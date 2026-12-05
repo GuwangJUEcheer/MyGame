@@ -35,6 +35,7 @@ from typing import Any, Callable, Iterable
 
 from amf3 import Amf3Reader
 import eye_mastery
+import imported_transform_cards
 import max_equipment
 import sage_mode
 
@@ -49398,6 +49399,9 @@ class FakeFlashSession:
                 drop_batch_positions,
             )
 
+        if not elite_reward_source and self._is_wild_boss(monster, definition):
+            self._roll_imported_transform_card(monster, definition, drop_batch_positions)
+
         # Original quests can count kills, capture pets, or request an item from this monster.
         for quest_id, progress in tuple(self.store.state.original_quests.items()):
             if QuestState(progress.state) != QuestState.ACTIVE:
@@ -50146,6 +50150,17 @@ class FakeFlashSession:
         """The 20 money bags and 25 different prizes drawn from the pool, new for every kill."""
         bags = tuple(prize for prize in TAIL_BEAST_BOSS_EXTRA_DROPS if prize[0] == MONEY_BAG)
         return bags + tuple(self.random.sample(TAIL_BEAST_PRIZE_POOL, TAIL_BEAST_RANDOM_KIND_COUNT))
+
+    def _roll_imported_transform_card(
+        self, monster: MonsterState, definition: MonsterDefinition, drop_batch_positions: list[tuple[int, int]]
+    ) -> None:
+        chance = imported_transform_cards.drop_per_10k(definition.level)
+        if self.random.randrange(10_000) >= chance:
+            return
+        card = self.random.choice(imported_transform_cards.ENHENG_TRANSFORM_CARD_IDS)
+        self._spawn_monster_drop_overrides(
+            monster, ({"itemId": card, "count": 1, "prob10000": 10_000, "bind": False},), drop_batch_positions
+        )
 
     def _named_boss_extra_rows(
         self,
