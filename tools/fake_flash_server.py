@@ -438,6 +438,7 @@ SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘�
 SOFT_FIST_BAND_DROPS = ((100, 120, 15_033_009), (120, 140, 15_033_010), (140, 180, 15_033_011))   # level from, level to, scroll
 SOFT_FIST_BAND_DROP_PER_10K = 600
 SIX_PATHS_ESSENCE_ID = 15_022_015                                # 六道精华: fills the 转生眼 stage of the 白眼
+BASIC_ESSENCE_ID = 15_022_016                                    # 基础精华: fills the first stage of the 白眼
 NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388
     11_000_375, 11_000_486, 11_000_154, 11_000_463, 11_000_160, 11_000_155, 11_000_527, 11_000_148, 11_000_161, 11_000_149,
     11_000_493, 11_000_464, 11_000_162, 11_000_150, 11_000_499, 11_000_163, 11_000_169, 11_000_484, 11_000_405, 11_000_156,
@@ -1174,6 +1175,10 @@ NINJA_SNAKE_CARDS_BY_STAGE = {
 HIGH_LEVEL_WORLD_BOSS_MIN_LEVEL = 100
 # World Bosses of level 80 and up also drop 六道精华, with a chance and a count that grow with the level (10% and 10 at level 80, 100% and 60 from level 180).
 SIX_PATHS_ESSENCE_LEVELS, SIX_PATHS_ESSENCE_CHANCE_PER_10K, SIX_PATHS_ESSENCE_COUNTS = (80, 180), (1_000, 10_000), (10, 60)
+# World Bosses below level 80 drop 基础精华 the same way (10% and 10 at level 20, 100% and 60 from level 70); an ordinary monster that drops no 精魄 drops one
+# 基础精华 with 1% chance at level 1 rising to 5% at level 180.
+BASIC_ESSENCE_BOSS_LEVELS = (20, 70)
+BASIC_ESSENCE_MONSTER_LEVELS, BASIC_ESSENCE_MONSTER_CHANCE_PER_10K = (1, 180), (100, 500)
 # World Bosses of level 120 and up also drop ten piles each of 通灵潜力符 and 秘印灵珠 (a pile is 10 and 5, or 20 and 10 from the big ones, level 160 and up).
 WORLD_BOSS_PILE_MIN_LEVEL, BIG_WORLD_BOSS_PILE_MIN_LEVEL, WORLD_BOSS_PILE_COUNT = 120, 160, 10
 WORLD_BOSS_PILES = ((15_023_001, 10, 20), (16_000_035, 5, 10))           # item, items in a pile, items in a pile from a big Boss
@@ -49646,7 +49651,7 @@ class FakeFlashSession:
             if candidates:
                 count = self.random.randint(*SPIRIT_DROP_COUNT_RANGE) if kind == "spirit" else 1
                 rolls.append((self.random.choice(candidates), 2, count))
-        return rolls
+        return rolls + self._basic_essence_rolls(monster_template_id, monster_level)
 
     def _count_hidden_boss_kill(self) -> None:
         """黄粱一梦榜: a Boss that falls in a hidden map counts for the killer."""
@@ -50622,18 +50627,34 @@ class FakeFlashSession:
                      for item_id, count, big_count in WORLD_BOSS_PILES for _ in range(WORLD_BOSS_PILE_COUNT))
 
     @staticmethod
-    def _world_boss_essence_rows(definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
-        """六道精华 from a world Boss of level 80 and up; both the chance and the count rise in a straight line with the level."""
-        first_level, last_level = SIX_PATHS_ESSENCE_LEVELS
-        if definition.level < first_level:
-            return ()
-        progress = min(1.0, (definition.level - first_level) / (last_level - first_level))
+    def _essence_row_by_level(item_id: int, level: int, levels: tuple[int, int]) -> dict[str, Any]:
+        """The chance and the count of a world Boss's essence rise in a straight line from the first level of `levels` to its last."""
+        progress = min(1.0, max(0.0, (level - levels[0]) / (levels[1] - levels[0])))
 
         def along(span: tuple[int, int]) -> int:
             return round(span[0] + progress * (span[1] - span[0]))
 
-        return ({"itemId": SIX_PATHS_ESSENCE_ID, "count": along(SIX_PATHS_ESSENCE_COUNTS),
-                 "prob10000": along(SIX_PATHS_ESSENCE_CHANCE_PER_10K), "bind": False},)
+        return {"itemId": item_id, "count": along(SIX_PATHS_ESSENCE_COUNTS),
+                "prob10000": along(SIX_PATHS_ESSENCE_CHANCE_PER_10K), "bind": False}
+
+    @classmethod
+    def _world_boss_essence_rows(cls, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """六道精华 from a world Boss of level 80 and up, 基础精华 from one below."""
+        if definition.level >= SIX_PATHS_ESSENCE_LEVELS[0]:
+            return (cls._essence_row_by_level(SIX_PATHS_ESSENCE_ID, definition.level, SIX_PATHS_ESSENCE_LEVELS),)
+        return (cls._essence_row_by_level(BASIC_ESSENCE_ID, definition.level, BASIC_ESSENCE_BOSS_LEVELS),)
+
+    def _basic_essence_rolls(self, monster_template_id: int, monster_level: int) -> list[tuple[int, int, int]]:
+        """An ordinary monster that has no 精魄 to drop may drop one 基础精华 (1% to 5% by its level)."""
+        name = GAME_DATA_CATALOG.get_monster_definition(monster_template_id).name
+        if GAME_DATA_CATALOG.normal_rare_drop_candidates("spirit", name, monster_level, monster_template_id=monster_template_id):
+            return []
+        first, last = BASIC_ESSENCE_MONSTER_LEVELS
+        progress = min(1.0, max(0.0, (monster_level - first) / (last - first)))
+        low, high = BASIC_ESSENCE_MONSTER_CHANCE_PER_10K
+        if self.random.randrange(10_000) >= round(low + progress * (high - low)):
+            return []
+        return [(BASIC_ESSENCE_ID, 2, 1)]
 
     def _high_level_boss_jade_rows(self, definition: MonsterDefinition) -> list[dict[str, Any]]:
         """Level-60+ Bosses drop 1-3 Heaven Curse Mark Gouyu and an Inari jade chain."""

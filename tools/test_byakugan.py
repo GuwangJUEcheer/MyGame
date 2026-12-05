@@ -11,8 +11,8 @@ from unittest.mock import patch
 import fake_flash_server as game
 
 LIVE_DATA = Path(__file__).resolve().parents[1] / 'www/act_web_nya_208_isolated/dat/GameData.dat'
-ROUQUAN_TALISMAN, REBEL_NINJA_SPIRIT = 16000057, 15022001
-TALISMANS_NEEDED, SPIRITS_NEEDED = 1_000, 10_000
+ROUQUAN_TALISMAN, REBEL_NINJA_SPIRIT = 16000057, 15022016     # the first stage is filled with 基础精华
+TALISMANS_NEEDED, SPIRITS_NEEDED = 1_000, 600
 FULL_STATS = {'maxhp': 300_000, 'atk': 200_000, 'def': 100_000, 'damage_reduce': 10,      # the 800万 budget (docs/数值方案2); avd and bsk are per mille
               'damage_reflect': 10, 'avd': 200, 'bsk': 100, 'atkspeed': 300}
 
@@ -60,7 +60,7 @@ class ByakuganCase(unittest.TestCase):
 
 
 class ByakuganTests(ByakuganCase):
-    def test_the_first_stage_is_filled_with_ten_thousand_spirits(self):
+    def test_the_first_stage_is_filled_with_six_hundred_basic_essences(self):
         self.assertEqual(self.catalog.cultivation_max_stage(game.BYAKUGAN_CONFIG), 2)
         self.assertEqual(self.catalog.cultivation_progress_requirement(game.BYAKUGAN_CONFIG, 1), SPIRITS_NEEDED)
 
@@ -192,8 +192,14 @@ class EssenceDropTests(unittest.TestCase):
     def rows(self, level):
         return game.FakeFlashSession._world_boss_essence_rows(type('Definition', (), {'level': level}))
 
-    def test_below_level_80_no_essence(self):
-        self.assertEqual(self.rows(79), ())
+    def test_below_level_80_the_essence_is_the_basic_one(self):
+        self.assertEqual([row['itemId'] for row in self.rows(79)], [game.BASIC_ESSENCE_ID])
+
+    def test_level_20_drops_ten_basic_at_ten_percent(self):
+        self.assertEqual([(row['count'], row['prob10000']) for row in self.rows(20)], [(10, 1_000)])
+
+    def test_level_70_drops_sixty_basic_for_certain(self):
+        self.assertEqual([(row['count'], row['prob10000']) for row in self.rows(70)], [(60, 10_000)])
 
     def test_level_80_drops_ten_at_ten_percent(self):
         self.assertEqual([(row['count'], row['prob10000']) for row in self.rows(80)], [(10, 1_000)])
@@ -203,4 +209,28 @@ class EssenceDropTests(unittest.TestCase):
 
     def test_neji_drops_twenty_for_certain(self):
         self.assertIn((game.SIX_PATHS_ESSENCE_ID, 20, 10_000), game.NEJI_PRIZES)
+
+class BasicEssenceMonsterDropTests(ByakuganCase):
+    MONSTER = 1_000_047
+
+    def rolls(self, level, spirits, lucky=True):
+        candidates = (15_022_001,) if spirits else ()
+        with patch.object(self.catalog, 'normal_rare_drop_candidates', return_value=candidates),                 patch.object(self.session.random, 'randrange', return_value=0 if lucky else 9_999):
+            return self.session._basic_essence_rolls(self.MONSTER, level)
+
+    def test_a_monster_without_spirits_drops_one_basic_essence(self):
+        self.assertEqual(self.rolls(50, spirits=False), [(game.BASIC_ESSENCE_ID, 2, 1)])
+
+    def test_a_monster_that_drops_spirits_drops_none(self):
+        self.assertEqual(self.rolls(50, spirits=True), [])
+
+    def test_the_chance_is_one_percent_at_level_one_and_five_at_level_180(self):
+        with patch.object(self.catalog, 'normal_rare_drop_candidates', return_value=()),                 patch.object(self.session.random, 'randrange', return_value=100) as roll:
+            low = self.session._basic_essence_rolls(self.MONSTER, 1)
+            roll.return_value = 499
+            high = self.session._basic_essence_rolls(self.MONSTER, 180)
+        self.assertEqual((low, len(high)), ([], 1))
+
+    def test_a_bad_roll_drops_nothing(self):
+        self.assertEqual(self.rolls(180, spirits=False, lucky=False), [])
 
