@@ -23,15 +23,17 @@ MODEL = "dola-seedream-5-5-261028"
 SIZE = (1536, 1024)
 ARTS = {
     "hirudora": dict(
-        refs=(("昼虎1.jpg", None), ("昼虎2.jpg", (0, 0, 500, 330))),
-        prompt=("Luminous additive-blend spell VFX: one gigantic roaring tiger head seen from the side facing right, its open mouth full of long fangs, made entirely of compressed air, "
-                "translucent white and pale cyan-blue wind with streaming speed lines behind it and a soft white shock aura, glowing particles, white-hot core, soft bloom, "
-                "no outlines, no text, no people, nothing else. Pure black background.")),
+        refs=(("昼虎1.jpg", None), ("昼虎2.jpg", (0, 0, 500, 560))),
+        prompt=("Recreate the beast of the two reference pictures as a luminous spell effect, keeping their composition: a gigantic roaring tiger head seen from the front, slightly turned to the right, "
+                "mouth stretched wide open with long curved fangs and rows of teeth, narrowed fierce eyes, thick brow stripes, ears flattened back, made of compressed air: translucent white and pale "
+                "blue, with many thin white radial speed lines and shock lines streaking outward from the mouth like in the reference, bright white-hot glow inside the mouth, glowing particles. "
+                "No outlines, no text, no people, nothing else. Pure black background.")),
     "yorugai": dict(
         refs=(("夜1.webp", None), ("夜2.webp", (290, 40, 640, 300))),
-        prompt=("Luminous additive-blend spell VFX: one colossal dragon head seen from the side facing right, with long horns and curling whiskers, glowing yellow eyes, open roaring mouth with "
-                "sharp fangs, made of blood-red and crimson chakra flame with a dark red aura and a few floating rock fragments, glowing particles, soft bloom, "
-                "no outlines, no text, no people, nothing else. Pure black background.")),
+        prompt=("Recreate the beast of the two reference pictures as a luminous spell effect, keeping their composition: a colossal horned dragon head seen from the front, slightly turned to the right, "
+                "glowing yellow eyes with swirl patterns above them, long curling whiskers and many thorn-like horns around the head, two round nostrils, a wide roaring mouth with sharp teeth, "
+                "made of blood-red and crimson chakra with a dark red aura and floating red rock fragments around it, glowing particles. "
+                "No outlines, no text, no people, nothing else. Pure black background.")),
 }
 
 
