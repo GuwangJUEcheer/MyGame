@@ -1,7 +1,6 @@
 ﻿# 开服给别人玩时，启动器要做的几件事（都是尽力而为，做不到的会返回一句话告诉用户怎么手动做）：
 #   Get-PublicIp            查自己的公网 IP（要联网）
 #   Get-LanIp               查自己的局域网 IP
-#   Get-GmPassword          对外开放时用的随机 GM 密码（第一次生成，存在 save\gm-password.txt）
 #   Open-FirewallForServer  给自带的 python.exe 加一条入站放行规则（要管理员权限，会弹 Windows 的确认框）
 #   Add-RouterPortMappings  通过路由器的 UPnP 自动转发端口（路由器不支持就跳过）
 #   Remove-RouterPortMappings  把上面转发的端口删掉
@@ -33,16 +32,6 @@ function Get-LanIp {
         Where-Object { $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1
     if ($address) { return $address.IPAddress }
     return $null
-}
-
-function Get-GmPassword([string]$root) {
-    $path = Join-Path $root 'save\gm-password.txt'
-    if (Test-Path -LiteralPath $path) { return (Get-Content -LiteralPath $path -Raw).Trim() }
-    $characters = [char[]]'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-    $password = -join (1..12 | ForEach-Object { $characters[(Get-Random -Maximum $characters.Length)] })
-    New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
-    Set-Content -LiteralPath $path -Value $password -Encoding ascii
-    return $password
 }
 
 function Test-FirewallAllows([string]$programPath) {

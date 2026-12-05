@@ -46,17 +46,16 @@ function Test-ServerUp([string]$address) {
     }
 }
 
-# 对外地址留空：只监听本机；填了：把它告诉客户端，别人才连得上，并换成随机的 GM 密码。
+# 对外地址留空：只监听本机；填了：把它告诉客户端，别人才连得上。GM 密码两种情况都是默认的 123456。
 function Set-ServerNetworkMode([string]$publicHost) {
     if ([string]::IsNullOrWhiteSpace($publicHost)) {
         $env:NARUTO_LOCAL_ONLY = '1'
         Remove-Item Env:\NARUTO_PUBLIC_HOST -ErrorAction SilentlyContinue
-        Remove-Item Env:\NARUTO_GM_PASSWORD -ErrorAction SilentlyContinue
     } else {
         Remove-Item Env:\NARUTO_LOCAL_ONLY -ErrorAction SilentlyContinue
         $env:NARUTO_PUBLIC_HOST = $publicHost.Trim()
-        $env:NARUTO_GM_PASSWORD = Get-GmPassword $root
     }
+    Remove-Item Env:\NARUTO_GM_PASSWORD -ErrorAction SilentlyContinue
 }
 
 # 防火墙放行和路由器端口转发；做不到的记进 $script:hostingNotes。
@@ -120,7 +119,7 @@ function Enter-Game([string]$address, [string]$publicHost, [scriptblock]$onTick)
 # 对外开放时要告诉房主：别人填什么、GM 密码是什么、哪些没能自动做好。
 function Get-OpenedMessage([string]$publicHost) {
     if ([string]::IsNullOrWhiteSpace($publicHost)) { return '已打开游戏窗口。' }
-    $lines = @("已开放：别人把【游戏服务器地址】填 ${publicHost}:19280。GM 密码：$(Get-GmPassword $root)") + $script:hostingNotes
+    $lines = @("已开放：别人把【游戏服务器地址】填 ${publicHost}:19280。GM 密码：123456") + $script:hostingNotes
     return $lines -join "`n"
 }
 
