@@ -372,6 +372,13 @@ class BossTurningTests(unittest.TestCase):
         self.assertFalse(self.boss_facing_right_after(400))
 
 
+class BossBehaviourTests(unittest.TestCase):
+    def test_every_movie_dungeon_boss_goes_after_the_players(self):
+        ids = {*game.MOVIE_MAP_BOSSES, *(row[key] for row in DUNGEONS.values() for key in ("finalBossId", "hiddenBossId"))}
+        passive = [template for template in ids if not (game.boss_behavior(template).engages_on_sight and game.boss_behavior(template).chases_across_floors)]
+        self.assertEqual(passive, [])
+
+
 class IdleTests(unittest.TestCase):
     def test_every_idle_animation_uses_at_most_two_of_its_frames(self):
         from patch_tsuchikage_model import fields, unpack

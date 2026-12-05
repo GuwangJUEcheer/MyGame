@@ -424,7 +424,7 @@ BOSS_BEHAVIORS: dict[int, BossBehavior] = {
     WOOD_GOLEM_ID: CHASER,                                                            # a summoned body: it must reach the players wherever they stand
     **dict.fromkeys(range(2_100_090, 2_100_093), BossBehavior(passive_until_hit=True)),   # the three 【四战】 Obito world bosses
     **dict.fromkeys((2_100_080, 2_100_081, 2_100_083), BossBehavior(attack_seconds=0.6)),   # the fast world Kage 纲手, 我爱罗, 雷影
-    **dict.fromkeys((*range(2_100_210, 2_100_214), *range(2_100_230, 2_100_245)), BossBehavior(engages_on_sight=True, chases_across_floors=True, attack_seconds=1.2)),   # the 雪姬忍法帖 bosses and the Bosses of the seven movie dungeons run after the players
+    **dict.fromkeys((*range(2_100_210, 2_100_214), *range(2_100_230, 2_100_265)), BossBehavior(engages_on_sight=True, chases_across_floors=True, attack_seconds=1.2)),   # the 雪姬忍法帖 bosses and every Boss of the seven movie dungeons (finals, hidden and the map 1-3 Bosses) run after the players
 }
 
 
