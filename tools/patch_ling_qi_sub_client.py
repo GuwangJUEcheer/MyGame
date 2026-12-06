@@ -1,8 +1,8 @@
 """A second 灵器 place with its own page: the 灵器 cell's right-click menu gets 副灵器, which opens the (until now unreachable) 灵器 window.
 
-Three classes are compiled again from tools/client_src/ling_qi_sub and replaced in MainLib.swf with FFDec:
+Four classes are compiled again from tools/client_src/ling_qi_sub and replaced in MainLib.swf with FFDec:
 LingEquipProcessor (reads the 副灵器 data trailing the face list, sends actions 7 and 8), LingQiFaceSelectWindow (the page) and
-EquipPane (the menu entry on every 灵器, named 副灵器).
+EquipPane (the menu entry on every worn 灵器, named 副灵器) and ItemWindow2 (the same entry in a bag 灵器's menu; built on the 全部使用 version).
 
 Run with --apply to write. The current MainLib.swf is kept once as MainLib.before-ling-qi-sub.swf.bak.
 """
@@ -21,6 +21,7 @@ CLASSES = {
     'LingEquipProcessor': 'com.mxw.net.client.handlers.channel.LingEquipProcessor',
     'LingQiFaceSelectWindow': 'com.mxw.uifl.controls.lingQi.LingQiFaceSelectWindow',
     'EquipPane': 'com.mxw.uifl.controls.char.EquipPane',
+    'ItemWindow2': 'com.mxw.uifl.controls.ItemWindow2',
 }
 
 
