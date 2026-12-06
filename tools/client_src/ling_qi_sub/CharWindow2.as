@@ -79,6 +79,8 @@ package com.mxw.uifl.controls.char
       
       private var lingQiSubBody:Sprite;
       
+      private var lastCharData:Object;
+      
       public function CharWindow2()
       {
          super();
@@ -260,6 +262,7 @@ package com.mxw.uifl.controls.char
       
       public function setData(param1:Object) : void
       {
+         this.lastCharData = param1;
          this.charPane.setData(param1);
          this.setAbilityPoint(param1.ability);
       }
@@ -372,8 +375,9 @@ package com.mxw.uifl.controls.char
       public function refreshLingQiSubPanel() : void
       {
          var _loc2_:LingQiCell = null;
-         var _loc4_:Number = NaN;
-         var _loc5_:int = 0;
+         var _loc3_:Object = null;
+         var _loc5_:Number = NaN;
+         var _loc6_:int = 0;
          if(!this.lingQiSubBody)
          {
             return;
@@ -382,39 +386,47 @@ package com.mxw.uifl.controls.char
          {
             this.lingQiSubBody.removeChildAt(0);
          }
-         var _loc1_:Boolean = LingEquipProcessor.subItemId > 0;
-         this.lingQiSubText("副灵器",16763955,16,14,10,200);
-         var _loc6_:TextField = this.lingQiSubText("第二件灵器，只提供技能等级加成；外观和特效仍然看人物面板里的灵器。",16777215,12,14,36,393);
-         _loc6_.wordWrap = true;
-         _loc6_.height = 40;
+         var _loc1_:Object = this.lastCharData ? this.lastCharData : {};
+         this.lingQiSubText("等级  " + (_loc1_.level != null ? _loc1_.level : "-"),16777215,13,14,12,190);
+         this.lingQiSubText("经验  " + (_loc1_.experience != null ? _loc1_.experience + " / " + _loc1_.maxExp : "-"),16777215,13,160,12,250);
+         this.lingQiSubText("攻击  " + (_loc1_.atk != null ? _loc1_.atk : "-"),16777215,13,14,38,190);
+         this.lingQiSubText("防御  " + (_loc1_.def != null ? _loc1_.def : "-"),16777215,13,160,38,190);
+         this.lingQiSubText("潜力点  " + (_loc1_.ability != null ? _loc1_.ability : "-"),16777215,13,14,64,190);
+         this.lingQiSubText("主灵器",16763955,13,60,100,80);
+         this.lingQiSubText("副灵器",16763955,13,200,100,80);
          _loc2_ = new LingQiCell();
-         _loc2_.x = 14;
-         _loc2_.y = 84;
-         if(_loc1_)
+         _loc2_.x = 60;
+         _loc2_.y = 124;
+         _loc3_ = API.dataCenter.getItemBySlotFromList(API.dataCenter.lingQiItems,-23);
+         if(_loc3_)
          {
-            _loc2_.setCellValue(ItemFactory.createSingleItem(LingEquipProcessor.subItemId));
+            _loc2_.setCellValue(_loc3_);
          }
          this.lingQiSubBody.addChild(_loc2_);
-         this.lingQiSubText(_loc1_ ? "当前副灵器：" + StringTool.getItemString(LingEquipProcessor.subItemId) : "当前没有装备副灵器",16777215,13,84,92,320);
-         if(_loc1_)
+         var _loc4_:LingQiCell = new LingQiCell();
+         _loc4_.x = 200;
+         _loc4_.y = 124;
+         if(LingEquipProcessor.subItemId > 0)
          {
-            this.lingQiSubButton("卸下",84,122,90,0,this.onLingQiSubUnequip);
+            _loc4_.setCellValue(ItemFactory.createSingleItem(LingEquipProcessor.subItemId));
+            this.lingQiSubButton("卸下",196,186,70,0,this.onLingQiSubUnequip);
          }
-         this.lingQiSubText("背包里的灵器：",16763955,13,14,160,200);
-         var _loc3_:Array = LingEquipProcessor.subBag;
-         if(!_loc3_ || _loc3_.length == 0)
+         this.lingQiSubBody.addChild(_loc4_);
+         this.lingQiSubText("背包里的灵器：",16763955,13,14,222,200);
+         var _loc7_:Array = LingEquipProcessor.subBag;
+         if(!_loc7_ || _loc7_.length == 0)
          {
-            this.lingQiSubText("背包里没有灵器",13421772,12,14,186,300);
+            this.lingQiSubText("背包里没有灵器",13421772,12,14,248,300);
             return;
          }
-         _loc4_ = 184;
-         _loc5_ = 0;
-         while(_loc5_ < _loc3_.length)
+         _loc5_ = 246;
+         _loc6_ = 0;
+         while(_loc6_ < _loc7_.length)
          {
-            this.lingQiSubText(StringTool.getItemString(int(_loc3_[_loc5_].itemId)),16777215,12,14,_loc4_ + 4,280);
-            this.lingQiSubButton("装备到副格",300,_loc4_,100,int(_loc3_[_loc5_].slot),this.onLingQiSubEquip);
-            _loc4_ += 28;
-            _loc5_++;
+            this.lingQiSubText(StringTool.getItemString(int(_loc7_[_loc6_].itemId)),16777215,12,14,_loc5_ + 4,280);
+            this.lingQiSubButton("装备到副格",300,_loc5_,100,int(_loc7_[_loc6_].slot),this.onLingQiSubEquip);
+            _loc5_ += 28;
+            _loc6_++;
          }
       }
       
@@ -702,7 +714,7 @@ package com.mxw.uifl.controls.char
                }
                _loc1_.push("仙人");
                this._panelFlags.push("sage");
-               _loc1_.push("副灵器");
+               _loc1_.push("灵器");
                this._panelFlags.push("lingQiSub");
                _buttonContainer.dataProvider = _loc1_;
                break;

@@ -2693,7 +2693,7 @@ class CultivationResponseAction(IntEnum):
     RESULT = 2
 
 
-LING_QI_SUB_PAGE_ROWS = 6       # how many bag 灵器 the 副灵器 tab lists
+LING_QI_SUB_PAGE_ROWS = 4       # how many bag 灵器 the 副灵器 tab lists
 
 
 class LingQiAction(IntEnum):
