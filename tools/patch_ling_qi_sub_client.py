@@ -2,7 +2,8 @@
 
 Two classes are compiled again from tools/client_src/ling_qi_sub and replaced in MainLib.swf with FFDec:
 LingEquipProcessor (reads the 副灵器 data trailing the server's 灵器 page packet, sends actions 7 and 8, hands the data to the tab)
-and CharWindow2 (the tab and the panel it builds by hand, because FFDec cannot add a new class to the SWF).
+CharWindow2 (the tab: a second character page, because FFDec cannot add a new class to the SWF)
+and EquipPane (the 灵器's menu loses 改变外观: the 灵器外观 window is gone, and the face list now only feeds the tab).
 
 Every run starts from MainLib.before-ling-qi-sub.swf.bak (the SWF before any of this), so it can be run again after an edit.
 Run with --apply to write.
@@ -21,6 +22,7 @@ SOURCES = Path(__file__).resolve().parent / 'client_src/ling_qi_sub'
 CLASSES = {
     'LingEquipProcessor': 'com.mxw.net.client.handlers.channel.LingEquipProcessor',
     'CharWindow2': 'com.mxw.uifl.controls.char.CharWindow2',
+    'EquipPane': 'com.mxw.uifl.controls.char.EquipPane',
 }
 
 

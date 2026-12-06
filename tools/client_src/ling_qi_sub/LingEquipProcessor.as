@@ -355,14 +355,9 @@ package com.mxw.net.client.handlers.channel
             reportDecodingError(e);
             return;
          }
-         if(faceList.length == 0 && onSubData != null)
+         if(onSubData != null)
          {
             onSubData();
-            return;
-         }
-         if(channelListener)
-         {
-            channelListener.onLingFaceListResult(faceList,colorList);
          }
       }
       
