@@ -97,7 +97,7 @@ package com.mxw.uifl.controls.guaji
       
       private var _autoSellHintLabel:MLabel;
       
-      private var _autoSellStrengthenedCheckBox:MCheckBox;
+      private var _autoSellStrengthComboBox:MComboBox;
       
       private var _settingInfo:GuaJiSettingInfoData;
       
@@ -325,7 +325,8 @@ package com.mxw.uifl.controls.guaji
          this._autoSellFragmentsCheckBox = this.createCheckBox(this._autoSellIngredientsCheckBox.x + 170,this._autoSellIngredientsCheckBox.y,"出售技能书残卷",2003199,130);
          this._autoSellBooksCheckBox = this.createCheckBox(this._autoSellFragmentsCheckBox.x + 140,this._autoSellIngredientsCheckBox.y,"出售技能书",2003199,110);
          this._autoSellHintLabel = this.createLabel(this._autoSellEnabledCheckBox.x,this._autoSellIngredientsCheckBox.y + 26,"技能书自动排除奥义/轮回/秘籍（月读、天照、神罗天征等）",420,11184810);
-         this._autoSellStrengthenedCheckBox = this.createCheckBox(this._autoSellEnabledCheckBox.x + 430,this._autoSellHintLabel.y,"出售强化+7以上",2003199,130);
+         this.createLabel(this._autoSellEnabledCheckBox.x + 430,this._autoSellHintLabel.y,"强化星级≤",70);
+         this._autoSellStrengthComboBox = this.createComboBox(this._autoSellEnabledCheckBox.x + 500,this._autoSellHintLabel.y,this.getAutoSellStrengthItems());
          this._autoSkillLabel = this.createLabel(this._battleSettingBg.x + UIConfig.CONTENT_GAP,this._battleSettingBg.y + UIConfig.CONTENT_GAP,CN.GUAJI_AUTO_SKILL_LABEL,80);
          this._skillComboBox = this.createComboBox(this._battleSettingBg.x + 87,this._autoSkillLabel.y + 1,null);
          this._autoSkillLabel1 = this.createLabel(this._skillComboBox.x + this._skillComboBox.width,this._autoSkillLabel.y,LangUtil.get("GUAJI_AUTO_SKILL_LABEL_1"),110);
@@ -551,7 +552,7 @@ package com.mxw.uifl.controls.guaji
          this._settingInfo.autoSellJobIndex = this._autoSellJobComboBox.selectedIndex;
          this._settingInfo.autoSellMaxQuality = int(this._autoSellQualityComboBox.selectedItem.data);
          this.saveAutoSellLocalConfig();
-         var _loc3_:int = (this._autoSellEnabledCheckBox.selected ? 1 : 0) | (this._autoSellIngredientsCheckBox.selected ? 2 : 0) | (this._autoSellFragmentsCheckBox.selected ? 4 : 0) | (this._autoSellBooksCheckBox.selected ? 8 : 0) | (this._autoSellStrengthenedCheckBox.selected ? 16 : 0);
+         var _loc3_:int = (this._autoSellEnabledCheckBox.selected ? 1 : 0) | (this._autoSellIngredientsCheckBox.selected ? 2 : 0) | (this._autoSellFragmentsCheckBox.selected ? 4 : 0) | (this._autoSellBooksCheckBox.selected ? 8 : 0) | (int(this._autoSellStrengthComboBox.selectedItem.data) << 5);
          API.client.requestAutoSellConfig(_loc3_,this._settingInfo.autoSellMaxLevel,this._settingInfo.autoSellJobIndex,this._settingInfo.autoSellMaxQuality);
          API.ui.content.charactorInfoPane.setReplyMpAndHp(this._settingInfo.auotReplyHpValue,this._settingInfo.auotReplyMpValue);
          var _loc2_:GuaJiEvent = new GuaJiEvent(GuaJiEvent.START_GUAJI);
@@ -586,6 +587,41 @@ package com.mxw.uifl.controls.guaji
          }];
       }
       
+      private function getAutoSellStrengthItems() : Array
+      {
+         var _loc1_:Array = [];
+         var _loc2_:Array = [6,7,8,9,10,12,15,17,19,20];
+         var _loc3_:int = 0;
+         while(_loc3_ < _loc2_.length)
+         {
+            _loc1_.push({
+               "label":"≤" + _loc2_[_loc3_] + "星",
+               "data":_loc2_[_loc3_]
+            });
+            _loc3_++;
+         }
+         _loc1_.push({
+            "label":"不限",
+            "data":31
+         });
+         return _loc1_;
+      }
+      
+      private function getAutoSellStrengthIndex(param1:int) : int
+      {
+         var _loc2_:* = undefined;
+         var _loc3_:int = 0;
+         for each(_loc2_ in this._autoSellStrengthComboBox.dataProvider.toArray())
+         {
+            if(int(_loc2_.data) == param1)
+            {
+               return _loc3_;
+            }
+            _loc3_++;
+         }
+         return 0;
+      }
+      
       private function getAutoSellLevelIndex(param1:int) : int
       {
          var _loc2_:* = undefined;
@@ -612,7 +648,7 @@ package com.mxw.uifl.controls.guaji
          this._autoSellIngredientsCheckBox.selected = Boolean(_loc1_.ingredients);
          this._autoSellFragmentsCheckBox.selected = Boolean(_loc1_.fragments);
          this._autoSellBooksCheckBox.selected = Boolean(_loc1_.books);
-         this._autoSellStrengthenedCheckBox.selected = Boolean(_loc1_.strengthened);
+         this._autoSellStrengthComboBox.selectedIndex = this.getAutoSellStrengthIndex(_loc1_.hasOwnProperty("maxStrength") ? int(_loc1_.maxStrength) : (Boolean(_loc1_.strengthened) ? 31 : 6));
          this._autoSellLevelComboBox.selectedIndex = this.getAutoSellLevelIndex(int(_loc1_.maxLevel));
          this._autoSellJobComboBox.selectedIndex = int(_loc1_.jobIndex);
          this._autoSellQualityComboBox.selectedIndex = int(_loc1_.maxQuality);
@@ -632,7 +668,7 @@ package com.mxw.uifl.controls.guaji
             "ingredients":this._autoSellIngredientsCheckBox.selected,
             "fragments":this._autoSellFragmentsCheckBox.selected,
             "books":this._autoSellBooksCheckBox.selected,
-            "strengthened":this._autoSellStrengthenedCheckBox.selected,
+            "maxStrength":int(this._autoSellStrengthComboBox.selectedItem.data),
             "maxLevel":int(this._autoSellLevelComboBox.selectedItem.data),
             "jobIndex":this._autoSellJobComboBox.selectedIndex,
             "maxQuality":int(this._autoSellQualityComboBox.selectedItem.data)

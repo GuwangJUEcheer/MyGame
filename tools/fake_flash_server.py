@@ -29311,7 +29311,7 @@ class FakeFlashSession:
                 "autoSellIngredients": bool(flags & 0x02),
                 "autoSellFragments": bool(flags & 0x04),
                 "autoSellBooks": bool(flags & 0x08),
-                "autoSellStrengthened": bool(flags & 0x10),
+                "autoSellMaxStrength": self._auto_sell_strength_limit(flags),
                 "autoSellMaxLevel": max_level,
                 "autoSellJobMask": job_index,   # key kept so saved settings still load; the value is a drop-down index
                 "autoSellMaxQuality": max_quality,
@@ -29322,6 +29322,23 @@ class FakeFlashSession:
                 self._auto_sell_next_check_at, time.monotonic() + 1.0
             )
         self._send_system_chat("自动出售已开启。" if config["autoSellEnabled"] else "自动出售已关闭。")
+
+    @staticmethod
+    def _auto_sell_strength_limit(flags: int) -> int:
+        """The window's 强化星级≤ drop-down rides in bits 5-9 of the flags (31 = no limit).
+
+        0 means an older window: it kept every +7 and up, unless its 0x10 box was ticked.
+        """
+        chosen = (flags >> 5) & 31
+        if chosen:
+            return chosen
+        return 31 if flags & 0x10 else 6
+
+    @staticmethod
+    def _saved_auto_sell_strength_limit(config: dict[str, Any]) -> int:
+        if "autoSellMaxStrength" in config:
+            return int(config["autoSellMaxStrength"])
+        return 31 if config.get("autoSellStrengthened") else 6
 
     @staticmethod
     def _auto_sell_job_matches(required_job: int, job_index: int) -> bool:
@@ -29356,7 +29373,7 @@ class FakeFlashSession:
                 elif self._is_normal_quick_sale_equipment(item, definition):
                     if item.inlays:
                         continue
-                    if item.strength_level >= 7 and not config.get("autoSellStrengthened"):
+                    if item.strength_level > self._saved_auto_sell_strength_limit(config):
                         continue
                     if max_level > 0 and definition is not None and definition.required_level > max_level:
                         continue
