@@ -7,6 +7,7 @@ package com.mxw.uifl.controls.char
    import com.mxw.common.tools.LangUtil;
    import com.mxw.net.client.handlers.channel.LingEquipProcessor;
    import com.mxw.uifl.controls.lingQi.LingQiCell;
+   import com.mxw.uifl.controls.renJu.RenJuCell;
    import com.mxw.uifl.base.controls.MCell;
    import com.mxw.uifl.controls.EquipStrengthIconCount;
    import com.mxw.common.ui.UIConfig;
@@ -370,15 +371,33 @@ package com.mxw.uifl.controls.char
          _loc1_.seriesEquipFullStoneIcon.visible = false;
       }
       
-      private function lingQiSubCell(param1:Number, param2:Number, param3:int, param4:String) : void
+      private function lingQiSubWorn(param1:int, param2:int) : *
       {
-         var _loc5_:LingQiCell = new LingQiCell();
+         var _loc4_:* = undefined;
+         if(param2 <= 0)
+         {
+            return null;
+         }
+         var _loc3_:Array = param1 == -24 ? ItemFactory.createInitRenJuItems(API.dataCenter.renJuItems) : ItemFactory.createInitLingQiItems(API.dataCenter.lingQiItems);
+         for each(_loc4_ in _loc3_)
+         {
+            if(_loc4_.position == param1 && _loc4_.id == param2)
+            {
+               return _loc4_;
+            }
+         }
+         return ItemFactory.createSingleItem(param2);
+      }
+      
+      private function lingQiSubCell(param1:Number, param2:Number, param3:*, param4:String) : void
+      {
+         var _loc5_:MCell = param4 == "r" ? new RenJuCell() : new LingQiCell();
          _loc5_.x = param1;
          _loc5_.y = param2;
          _loc5_.name = param4;
-         if(param3 > 0)
+         if(param3)
          {
-            _loc5_.setCellValue(ItemFactory.createSingleItem(param3));
+            _loc5_.setCellValue(param3);
             _loc5_.addEventListener(MouseEvent.CLICK,this.onLingQiSubClick);
          }
          _loc5_.addEventListener(MouseEvent.MOUSE_UP,this.onLingQiSubDrop);
@@ -437,17 +456,17 @@ package com.mxw.uifl.controls.char
          }
          _loc9_ = this.lingQiSubPitch;
          var _loc2_:Array = [LingEquipProcessor.mainItemId].concat(LingEquipProcessor.subItemIds);
-         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY,LingEquipProcessor.mirrorItemId,"r");
-         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + _loc9_,_loc2_[0],"p0");
-         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + _loc9_ * 2,_loc2_[1],"p1");
-         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY,_loc2_[2],"p2");
-         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + _loc9_,_loc2_[3],"p3");
-         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + _loc9_ * 2,_loc2_[4],"p4");
+         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY,this.lingQiSubWorn(-24,LingEquipProcessor.mirrorItemId),"r");
+         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + _loc9_,this.lingQiSubWorn(-23,_loc2_[0]),"p0");
+         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + _loc9_ * 2,this.lingQiSubWorn(0,_loc2_[1]),"p1");
+         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY,this.lingQiSubWorn(0,_loc2_[2]),"p2");
+         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + _loc9_,this.lingQiSubWorn(0,_loc2_[3]),"p3");
+         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + _loc9_ * 2,this.lingQiSubWorn(0,_loc2_[4]),"p4");
          _loc10_ = LingEquipProcessor.subBag;
          _loc3_ = 0;
          while(Boolean(_loc10_) && _loc3_ < _loc10_.length)
          {
-            this.lingQiSubCell(_loc3_ < 3 ? this.lingQiSubLeftX : this.lingQiSubRightX,this.lingQiSubTopY + _loc9_ * (3 + _loc3_ % 3),int(_loc10_[_loc3_].itemId),"b" + int(_loc10_[_loc3_].slot));
+            this.lingQiSubCell(_loc3_ < 3 ? this.lingQiSubLeftX : this.lingQiSubRightX,this.lingQiSubTopY + _loc9_ * (3 + _loc3_ % 3),ItemFactory.createSingleItem(int(_loc10_[_loc3_].itemId)),"b" + int(_loc10_[_loc3_].slot));
             _loc3_++;
          }
       }
