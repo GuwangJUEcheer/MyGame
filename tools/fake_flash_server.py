@@ -3712,6 +3712,7 @@ CAPTURED_FUDAI_REWARD_POOL = (
 )
 
 KUN_CHONG_ITEM_IDS = tuple(range(1_310_001, 1_310_007))
+KUN_CHONG_MAX_STRENGTH = 25                  # the KunChong.strength rows of GameData (content_patches/add_insect_stars_20_to_25.py)
 
 AUTO_SELL_COOKING_INGREDIENT_RANGE = range(16_010_001, 16_010_013)
 AUTO_SELL_PROTECTED_SKILL_BOOKS = frozenset({
@@ -33991,7 +33992,7 @@ class FakeFlashSession:
             item.max_endure = equipment.max_endure
             item.endure = equipment.max_endure
         item.aptitude = min(4, max(1, int(aptitude)))
-        item.strength_level = min(19, max(0, int(strength_level)))
+        item.strength_level = min(KUN_CHONG_MAX_STRENGTH, max(0, int(strength_level)))
         item.strength_info = [True] * item.strength_level
         strength_root = GAME_DATA_CATALOG.get_equipment_system_config("KunChong").get(
             "strength"
