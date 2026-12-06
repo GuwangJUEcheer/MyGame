@@ -1,4 +1,4 @@
-"""A second 灵器 place: bag 灵器 go in through the 灵器 page's buttons, both worn ones add their skill levels, and the save keeps it."""
+"""The 灵器 tab has five places (the character page's plus four): bag 灵器 go in by a click, one of each kind at a time, and the save keeps them."""
 import socket
 import struct
 import tempfile
@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import fake_flash_server as game
 
-SWORD, FAN = 20_100_001, 20_200_001      # two of the five 灵器
+SWORD, FAN, RING = 20_100_001, 20_200_001, 20_300_001      # three of the five 灵器
 
 
 class LingQiSubTests(unittest.TestCase):
@@ -23,9 +23,9 @@ class LingQiSubTests(unittest.TestCase):
         self.sent = []
         self.session.send_text = self.sent.append
         self.session.send_original_packet = lambda opcode, body: self.sent.append((opcode, bytes(body)))
-        for name in ('_send_all_stats', '_send_character_notice', '_send_inventory_clear', '_send_inventory_add'):
+        for name in ('_send_all_stats', '_send_character_notice', '_send_inventory_clear', '_send_inventory_add', '_send_character_look'):
             setattr(self.session, name, Mock())
-        for slot, item_id in ((5, SWORD), (6, FAN)):
+        for slot, item_id in ((5, SWORD), (6, FAN), (8, RING)):
             self.store.state.inventory[slot] = game.InventoryItem(item_id=item_id, quantity=1, slot=slot)
 
     def tearDown(self):
@@ -35,39 +35,63 @@ class LingQiSubTests(unittest.TestCase):
         self.sock.close()
         self.temp.cleanup()
 
-    def test_equipping_from_the_bag_moves_the_item_to_the_sub_place(self):
-        self.session._equip_ling_qi_sub(5)
-        self.assertEqual((self.store.state.ling_qi_sub.item_id, 5 in self.store.state.inventory), (SWORD, False))
+    def worn(self):
+        return self.session._worn_ling_qi_ids()
 
-    def test_equipping_another_swaps_the_old_one_back_into_that_bag_slot(self):
-        self.session._equip_ling_qi_sub(5)
-        self.session._equip_ling_qi_sub(6)
-        self.assertEqual((self.store.state.ling_qi_sub.item_id, self.store.state.inventory[6].item_id), (FAN, SWORD))
+    def test_the_first_ling_qi_goes_to_the_character_pages_place(self):
+        self.session._equip_ling_qi_from_bag(5)
+        self.assertEqual((self.worn(), 5 in self.store.state.inventory), ([SWORD, 0, 0, 0, 0], False))
 
-    def test_unequipping_returns_the_item_to_the_bag(self):
-        self.session._equip_ling_qi_sub(5)
-        self.session._unequip_ling_qi_sub()
-        back = [slot for slot, item in self.store.state.inventory.items() if item.item_id == SWORD]
-        self.assertEqual((self.store.state.ling_qi_sub, len(back), back[0] > 0), (None, 1, True))
+    def test_the_next_ones_fill_the_tabs_places_in_order(self):
+        for slot in (5, 6, 8):
+            self.session._equip_ling_qi_from_bag(slot)
+        self.assertEqual(self.worn(), [SWORD, FAN, RING, 0, 0])
+
+    def test_all_five_kinds_can_be_worn_at_once(self):
+        for slot, item_id in ((9, 20_400_001), (10, 20_500_001)):
+            self.store.state.inventory[slot] = game.InventoryItem(item_id=item_id, quantity=1, slot=slot)
+        for slot in (5, 6, 8, 9, 10):
+            self.session._equip_ling_qi_from_bag(slot)
+        self.assertEqual(self.worn(), [SWORD, FAN, RING, 20_400_001, 20_500_001])
+
+    def test_a_second_ling_qi_of_the_same_kind_is_refused(self):
+        self.session._equip_ling_qi_from_bag(5)
+        self.store.state.inventory[11] = game.InventoryItem(item_id=SWORD, quantity=1, slot=11)
+        self.session._equip_ling_qi_from_bag(11)
+        self.assertEqual((self.worn(), 11 in self.store.state.inventory), ([SWORD, 0, 0, 0, 0], True))
+
+    def test_unequipping_a_tab_place_returns_the_item_to_the_bag(self):
+        for slot in (5, 6):
+            self.session._equip_ling_qi_from_bag(slot)
+        self.session._unequip_ling_qi_place(1)
+        back = [slot for slot, item in self.store.state.inventory.items() if item.item_id == FAN]
+        self.assertEqual((self.worn(), len(back), back[0] > 0), ([SWORD, 0, 0, 0, 0], 1, True))
+
+    def test_unequipping_the_character_pages_place_empties_it(self):
+        self.session._equip_ling_qi_from_bag(5)
+        self.session._unequip_ling_qi_place(0)
+        self.assertEqual(self.worn()[0], 0)
 
     def test_an_item_that_is_not_a_ling_qi_is_refused(self):
         self.store.state.inventory[7] = game.InventoryItem(item_id=1_310_001, quantity=1, slot=7)
-        self.session._equip_ling_qi_sub(7)
-        self.assertEqual((self.store.state.ling_qi_sub, 7 in self.store.state.inventory), (None, True))
+        self.session._equip_ling_qi_from_bag(7)
+        self.assertEqual((self.worn(), 7 in self.store.state.inventory), ([0] * 5, True))
 
-    def test_the_page_lists_an_empty_face_list_the_sub_item_and_the_bag_ling_qi(self):
-        self.session._equip_ling_qi_sub(5)
+    def test_the_page_lists_an_empty_face_list_the_five_worn_and_the_bag_ling_qi(self):
+        for slot in (5, 6):
+            self.session._equip_ling_qi_from_bag(slot)
         self.sent.clear()
         self.session._send_ling_qi_sub_page()
         _, body = self.sent[-1]
-        self.assertEqual(struct.unpack('<Biiiiii', body), (4, 0, 0, SWORD, 1, 6, FAN))
+        self.assertEqual(struct.unpack('<Biiiiiiiiii', body), (4, 0, 0, SWORD, FAN, 0, 0, 0, 1, 8, RING))
 
-    def test_the_sub_item_survives_a_save_and_reload(self):
-        self.session._equip_ling_qi_sub(5)
+    def test_every_worn_place_survives_a_save_and_reload(self):
+        for slot in (5, 6):
+            self.session._equip_ling_qi_from_bag(slot)
         self.store.save()
         self.store.flush_background_writes()
         reloaded = game.SinglePlayerStore(self.path)
-        self.assertEqual(reloaded.state.ling_qi_sub.item_id, SWORD)
+        self.assertEqual([item.item_id if item else 0 for item in reloaded.state.ling_qi_subs], [FAN, 0, 0, 0])
 
 
 if __name__ == '__main__':

@@ -14,7 +14,9 @@ package com.mxw.net.client.handlers.channel
       
       public static var current:LingEquipProcessor;
       
-      public static var subItemId:int = 0;
+      public static var mainItemId:int = 0;
+      
+      public static var subItemIds:Array = [0,0,0,0];
       
       public static var subBag:Array = [];
       
@@ -234,10 +236,11 @@ package com.mxw.net.client.handlers.channel
          sendPacket(SendOpCodes.LING,_loc2_);
       }
       
-      public function requestLingQiSubUnequip() : void
+      public function requestLingQiSubUnequip(param1:int) : void
       {
          var _loc1_:ByteArray = PacketCreator.getEmptyPacket();
          _loc1_.writeByte(8);
+         _loc1_.writeInt(param1);
          sendPacket(SendOpCodes.LING,_loc1_);
       }
       
@@ -333,11 +336,13 @@ package com.mxw.net.client.handlers.channel
                i++;
             }
             current = this;
-            subItemId = 0;
+            mainItemId = 0;
+            subItemIds = [0,0,0,0];
             subBag = [];
-            if(bytes.bytesAvailable >= 8)
+            if(bytes.bytesAvailable >= 24)
             {
-               subItemId = bytes.readInt();
+               mainItemId = bytes.readInt();
+               subItemIds = [bytes.readInt(),bytes.readInt(),bytes.readInt(),bytes.readInt()];
                subCount = bytes.readInt();
                j = 0;
                while(j < subCount)

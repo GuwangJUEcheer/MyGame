@@ -4,13 +4,10 @@ package com.mxw.uifl.controls.char
    import com.mxw.common.data.items.ItemFactory;
    import com.mxw.common.gameCommon.language.CN;
    import com.mxw.common.tools.LangUtil;
-   import com.mxw.common.tools.StringTool;
    import com.mxw.net.client.handlers.channel.LingEquipProcessor;
    import com.mxw.uifl.controls.lingQi.LingQiCell;
    import com.mxw.uifl.base.controls.MCell;
    import com.mxw.uifl.controls.EquipStrengthIconCount;
-   import flash.text.TextField;
-   import flash.text.TextFormat;
    import com.mxw.common.ui.UIConfig;
    import com.mxw.uifl.base.controls.MButton3;
    import com.mxw.uifl.base.managers.DragManager;
@@ -80,6 +77,14 @@ package com.mxw.uifl.controls.char
       private var lingQiSubPanel:CharPane;
       
       private var lingQiSubReady:Boolean = false;
+      
+      private var lingQiSubLeftX:Number = 0;
+      
+      private var lingQiSubRightX:Number = 0;
+      
+      private var lingQiSubTopY:Number = 0;
+      
+      private var lingQiSubPitch:Number = 0;
       
       private var lingQiSubBody:Sprite;
       
@@ -364,44 +369,29 @@ package com.mxw.uifl.controls.char
          _loc1_.seriesEquipFullStoneIcon.visible = false;
       }
       
-      private function lingQiSubText(param1:String, param2:uint, param3:int, param4:Number, param5:Number, param6:Number) : TextField
+      private function lingQiSubCell(param1:Number, param2:Number, param3:int, param4:String, param5:Function) : void
       {
-         var _loc7_:TextField = new TextField();
-         _loc7_.defaultTextFormat = new TextFormat(CN.COMMON_FONT,param3,param2,param3 > 13);
-         _loc7_.text = param1;
-         _loc7_.x = param4;
-         _loc7_.y = param5;
-         _loc7_.width = param6;
-         _loc7_.height = param3 + 8;
-         _loc7_.mouseEnabled = false;
-         _loc7_.selectable = false;
-         this.lingQiSubBody.addChild(_loc7_);
-         return _loc7_;
-      }
-      
-      private function lingQiSubCell(param1:Number, param2:Number, param3:*, param4:String, param5:Function, param6:String) : void
-      {
-         var _loc7_:LingQiCell = new LingQiCell();
-         _loc7_.x = param1;
-         _loc7_.y = param2;
-         _loc7_.name = param4;
-         if(param3)
+         var _loc6_:LingQiCell = new LingQiCell();
+         _loc6_.x = param1;
+         _loc6_.y = param2;
+         _loc6_.name = param4;
+         if(param3 > 0)
          {
-            _loc7_.setCellValue(param3);
-            if(param5 != null)
-            {
-               _loc7_.addEventListener(MouseEvent.CLICK,param5);
-            }
+            _loc6_.setCellValue(ItemFactory.createSingleItem(param3));
+            _loc6_.addEventListener(MouseEvent.CLICK,param5);
          }
-         this.lingQiSubBody.addChild(_loc7_);
-         this.lingQiSubText(param6,16763955,12,param1,param2 + 74,100);
+         this.lingQiSubBody.addChild(_loc6_);
       }
       
       public function refreshLingQiSubPanel() : void
       {
-         var _loc2_:Number = NaN;
          var _loc3_:int = 0;
-         var _loc4_:Array = null;
+         var _loc4_:DisplayObject = null;
+         var _loc5_:Number = NaN;
+         var _loc6_:Number = NaN;
+         var _loc7_:Number = NaN;
+         var _loc8_:Number = NaN;
+         var _loc10_:Array = null;
          if(!this.lingQiSubPanel)
          {
             return;
@@ -410,6 +400,26 @@ package com.mxw.uifl.controls.char
          if(!this.lingQiSubReady)
          {
             this.lingQiSubPanel.setMyImgChar(0);
+            _loc5_ = 99999;
+            _loc6_ = -99999;
+            _loc7_ = 99999;
+            _loc8_ = -99999;
+            while(_loc3_ < 12)
+            {
+               _loc4_ = _loc1_.getChildByName("cell" + _loc3_);
+               if(_loc4_)
+               {
+                  _loc5_ = Math.min(_loc5_,_loc4_.x);
+                  _loc6_ = Math.max(_loc6_,_loc4_.x);
+                  _loc7_ = Math.min(_loc7_,_loc4_.y);
+                  _loc8_ = Math.max(_loc8_,_loc4_.y);
+               }
+               _loc3_++;
+            }
+            this.lingQiSubLeftX = _loc5_;
+            this.lingQiSubRightX = _loc6_;
+            this.lingQiSubTopY = _loc7_;
+            this.lingQiSubPitch = (_loc8_ - _loc7_) / 5;
             this.hideLingQiSubEquipment();
             _loc1_.addChild(this.lingQiSubBody);
             this.lingQiSubReady = true;
@@ -422,16 +432,17 @@ package com.mxw.uifl.controls.char
          {
             this.lingQiSubBody.removeChildAt(0);
          }
-         this.lingQiSubCell(0,0,API.dataCenter.getItemBySlotFromList(API.dataCenter.lingQiItems,-23),"main",null,"主灵器");
-         this.lingQiSubCell(0,100,LingEquipProcessor.subItemId > 0 ? ItemFactory.createSingleItem(LingEquipProcessor.subItemId) : null,"sub",this.onLingQiSubUnequip,"副灵器(点击卸下)");
-         this.lingQiSubText("背包灵器(点击装入副格)",16777215,12,375,-18,150);
-         _loc4_ = LingEquipProcessor.subBag;
-         _loc2_ = 0;
+         var _loc2_:Array = [LingEquipProcessor.mainItemId].concat(LingEquipProcessor.subItemIds);
+         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY,_loc2_[0],"0",this.onLingQiSubUnequip);
+         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + this.lingQiSubPitch,_loc2_[1],"1",this.onLingQiSubUnequip);
+         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY,_loc2_[2],"2",this.onLingQiSubUnequip);
+         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + this.lingQiSubPitch,_loc2_[3],"3",this.onLingQiSubUnequip);
+         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + this.lingQiSubPitch * 2,_loc2_[4],"4",this.onLingQiSubUnequip);
+         _loc10_ = LingEquipProcessor.subBag;
          _loc3_ = 0;
-         while(Boolean(_loc4_) && _loc3_ < _loc4_.length)
+         while(Boolean(_loc10_) && _loc3_ < _loc10_.length)
          {
-            this.lingQiSubCell(385,_loc2_,ItemFactory.createSingleItem(int(_loc4_[_loc3_].itemId)),String(int(_loc4_[_loc3_].slot)),this.onLingQiSubEquip,"");
-            _loc2_ += 90;
+            this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + this.lingQiSubPitch * (2 + _loc3_),int(_loc10_[_loc3_].itemId),String(int(_loc10_[_loc3_].slot)),this.onLingQiSubEquip);
             _loc3_++;
          }
       }
@@ -448,7 +459,7 @@ package com.mxw.uifl.controls.char
       {
          if(LingEquipProcessor.current)
          {
-            LingEquipProcessor.current.requestLingQiSubUnequip();
+            LingEquipProcessor.current.requestLingQiSubUnequip(int(param1.currentTarget.name));
          }
       }
       

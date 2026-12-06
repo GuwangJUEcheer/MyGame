@@ -2693,7 +2693,8 @@ class CultivationResponseAction(IntEnum):
     RESULT = 2
 
 
-LING_QI_SUB_PAGE_ROWS = 4       # how many bag 灵器 the 副灵器 tab lists
+LING_QI_SUB_PAGE_ROWS = 4       # how many bag 灵器 the 灵器 tab lists
+LING_QI_SUB_PLACES = 4          # the 灵器 tab has five places: the one worn on the character page and these four
 
 
 class LingQiAction(IntEnum):
@@ -4117,7 +4118,7 @@ class SinglePlayerState:
     yata_resistance_element: int = 2
     active_skill_buffs: dict[int, dict[str, int | float]] = field(default_factory=dict)
     fudai_transaction: FudaiTransaction | None = None
-    ling_qi_sub: InventoryItem | None = None
+    ling_qi_subs: list[InventoryItem | None] = field(default_factory=lambda: [None] * LING_QI_SUB_PLACES)
     pending_mai_explosion: PersistedMaiExplosion | None = None
     card_submissions: dict[str, dict[int, int]] = field(default_factory=dict)
     card_claimed_nodes: list[str] = field(default_factory=list)
@@ -4887,13 +4888,15 @@ class SinglePlayerState:
         if save_version < op(SaveVersion.MULTI_CURRENCY_AND_LOOT):
             cash_money = max(cash_money, 10_000)
             coupon_money = max(coupon_money, 10_000)
-        ling_qi_sub = None
-        raw_ling_qi_sub = payload.get("ling_qi_sub")
-        if isinstance(raw_ling_qi_sub, dict):
+        raw_ling_qi_subs = payload.get("ling_qi_subs")
+        if not isinstance(raw_ling_qi_subs, list):
+            raw_ling_qi_subs = [payload.get("ling_qi_sub")]
+        ling_qi_subs: list[InventoryItem | None] = []
+        for raw_sub in (raw_ling_qi_subs + [None] * LING_QI_SUB_PLACES)[:LING_QI_SUB_PLACES]:
             try:
-                ling_qi_sub = InventoryItem(**{**raw_ling_qi_sub, "slot": 0})
+                ling_qi_subs.append(InventoryItem(**{**raw_sub, "slot": 0}) if isinstance(raw_sub, dict) else None)
             except (TypeError, ValueError, OverflowError):
-                ling_qi_sub = None
+                ling_qi_subs.append(None)
         fudai_transaction = None
         raw_fudai = payload.get("fudai_transaction")
         if isinstance(raw_fudai, dict):
@@ -5188,7 +5191,7 @@ class SinglePlayerState:
                 if str(buff_type).isdigit() and isinstance(buff, dict)
             },
             fudai_transaction=fudai_transaction,
-            ling_qi_sub=ling_qi_sub,
+            ling_qi_subs=ling_qi_subs,
             pending_mai_explosion=pending_mai_explosion,
             card_submissions=card_submissions,
             card_claimed_nodes=card_claimed_nodes,
@@ -5454,7 +5457,7 @@ class SinglePlayerState:
                 str(buff_type): dict(buff)
                 for buff_type, buff in sorted(self.active_skill_buffs.items())
             },
-            "ling_qi_sub": asdict(self.ling_qi_sub) if self.ling_qi_sub is not None else None,
+            "ling_qi_subs": [asdict(item) if item is not None else None for item in self.ling_qi_subs],
             "fudai_transaction": (
                 asdict(self.fudai_transaction) if self.fudai_transaction is not None else None
             ),
@@ -53592,7 +53595,7 @@ class FakeFlashSession:
 
     def _ling_qi_skill_level_bonus(self, stat_type: StatType) -> int:
         """Return the opened sword's authored job/world skill bonus while equipped."""
-        worn = (self.store.state.inventory.get(op(EquipmentPosition.LING_QI)), self.store.state.ling_qi_sub)
+        worn = (self.store.state.inventory.get(op(EquipmentPosition.LING_QI)), *self.store.state.ling_qi_subs)
         return sum(self._equipment_attribute_total(item, op(stat_type)) for item in worn if item is not None)
 
     @staticmethod
@@ -57841,10 +57844,10 @@ class FakeFlashSession:
             self._send_ling_qi_sub_page()
             return
         if action == op(LingQiAction.SUB_EQUIP):
-            self._equip_ling_qi_sub(self._safe_int(fields[1], 0) if len(fields) > 1 else 0)
+            self._equip_ling_qi_from_bag(self._safe_int(fields[1], 0) if len(fields) > 1 else 0)
             return
         if action == op(LingQiAction.SUB_UNEQUIP):
-            self._unequip_ling_qi_sub()
+            self._unequip_ling_qi_place(self._safe_int(fields[1], 0) if len(fields) > 1 else 0)
             return
         if len(fields) < 3:
             return
@@ -57875,55 +57878,69 @@ class FakeFlashSession:
                 if slot > 0 and self._inventory_item_section(item) == "LingQi"
             )
 
+    def _worn_ling_qi_ids(self) -> list[int]:
+        """Item ids of every worn 灵器: the character page's first, then the four places of the 灵器 tab (0 for an empty place)."""
+        main = self.store.state.inventory.get(op(EquipmentPosition.LING_QI))
+        return [main.item_id if main else 0, *(item.item_id if item else 0 for item in self.store.state.ling_qi_subs)]
+
     def _send_ling_qi_sub_page(self) -> None:
-        """Answer the 灵器 page: no 外观 rows (the client's face list stays empty), then the 副灵器 and the 灵器 in the bag."""
-        sub = self.store.state.ling_qi_sub
+        """Answer the 灵器 tab: no 外观 rows (the client's face list stays empty), the five worn 灵器, then the ones in the bag."""
         in_bag = self._ling_qi_in_bag()[:LING_QI_SUB_PAGE_ROWS]
-        body = bytearray(struct.pack("<Biii", op(LingQiAction.FACE_LIST), 0, 0, sub.item_id if sub else 0))
+        worn = self._worn_ling_qi_ids()
+        body = bytearray(struct.pack("<Biii", op(LingQiAction.FACE_LIST), 0, 0, worn[0]))
+        body.extend(struct.pack(f"<{LING_QI_SUB_PLACES}i", *worn[1:]))
         body.extend(struct.pack("<i", len(in_bag)))
         for slot, item_id in in_bag:
             body.extend(struct.pack("<ii", slot, item_id))
         self.send_original_packet(ServerOpcode.LING, bytes(body))
 
-    def _equip_ling_qi_sub(self, slot: int) -> None:
-        """Put the 灵器 in bag `slot` into the second 灵器 place; the one that was there goes back to that slot."""
+    def _equip_ling_qi_from_bag(self, slot: int) -> None:
+        """Wear the 灵器 in bag `slot` in the first empty place (the character page's first); with all five full it replaces the first."""
         with self.store.lock:
             item = self.store.state.inventory.get(slot)
             if slot <= 0 or item is None or self._inventory_item_section(item) != "LingQi":
                 self._send_character_notice("请选择背包里的灵器。")
                 return
+            if item.item_id in self._worn_ling_qi_ids():
+                self._send_character_notice("相同类型的灵器只能同时佩戴一件。")
+                return
             if not self._can_equip(item, op(EquipmentPosition.LING_QI)):
                 return
-            previous = self.store.state.ling_qi_sub
-            item.slot = 0
-            self.store.state.ling_qi_sub = item
-            del self.store.state.inventory[slot]
-            if previous is not None:
-                previous.slot = slot
-                self.store.state.inventory[slot] = previous
-            self.store.save()
-        self._send_inventory_clear(slot, InventoryType.BAG)
-        if previous is not None:
-            self._send_inventory_add(previous, from_drop=0)
-        self._send_character_notice("副灵器已装备。")
-        self._send_all_stats()
+            subs = self.store.state.ling_qi_subs
+            main_is_empty = op(EquipmentPosition.LING_QI) not in self.store.state.inventory
+            empty_place = next((place for place, worn in enumerate(subs) if worn is None), None)
+            if not main_is_empty and empty_place is not None:
+                item.slot = 0
+                subs[empty_place] = item
+                del self.store.state.inventory[slot]
+                self.store.save()
+        if main_is_empty or empty_place is None:
+            self.handle_item_move(f"{op(ClientOpcode.ITEM_MOVE)}:0:{slot}:{op(EquipmentPosition.LING_QI)}")
+        else:
+            self._send_inventory_clear(slot, InventoryType.BAG)
+            self._send_all_stats()
         self._send_ling_qi_sub_page()
 
-    def _unequip_ling_qi_sub(self) -> None:
+    def _unequip_ling_qi_place(self, place: int) -> None:
+        """Take the 灵器 off place 0 (the character page's) or 1 to 4 (the 灵器 tab's) into the first free bag slot."""
+        if place == 0:
+            self.handle_item_move(f"{op(ClientOpcode.ITEM_MOVE)}:0:{op(EquipmentPosition.LING_QI)}:0")
+            self._send_ling_qi_sub_page()
+            return
         with self.store.lock:
-            item = self.store.state.ling_qi_sub
+            subs = self.store.state.ling_qi_subs
+            item = subs[place - 1] if 1 <= place <= LING_QI_SUB_PLACES else None
             if item is None:
                 return
             slot = next((value for value in range(1, self.store.state.bag_capacity + 1) if value not in self.store.state.inventory), 0)
             if slot == 0:
-                self._send_character_notice("背包已满，无法卸下副灵器。")
+                self._send_character_notice("背包已满，无法卸下灵器。")
                 return
             item.slot = slot
             self.store.state.inventory[slot] = item
-            self.store.state.ling_qi_sub = None
+            subs[place - 1] = None
             self.store.save()
         self._send_inventory_add(item, from_drop=0)
-        self._send_character_notice("副灵器已卸下。")
         self._send_all_stats()
         self._send_ling_qi_sub_page()
 
