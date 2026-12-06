@@ -53707,7 +53707,8 @@ class FakeFlashSession:
         if potential <= free:
             return curve(potential, level)
         base = curve(free, level)
-        slope = max(0.0, curve(free + 1, level) - base)
+        # measured over 100 points, not 1: the curves are integers, so a one-point step reads 0 for the slow ones (暴击)
+        slope = max(0.0, (curve(free + 100, level) - base) / 100)
         factor = slope * cls.PET_TAIL_N / cls.PET_TAIL_EXPONENT
         return base + int(factor * ((1 + (potential - free) / cls.PET_TAIL_N) ** cls.PET_TAIL_EXPONENT - 1))
 
