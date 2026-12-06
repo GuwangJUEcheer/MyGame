@@ -53709,7 +53709,7 @@ class FakeFlashSession:
             )
         return total
 
-    # --- past the free potential a pet's bonus grows in a straight line at the slope the curve has there (not by the original curves, whose square term made it quadratic).
+    # --- a pet's bonus is linear in its potential: the original curve's value at PET_FREE_POTENTIAL (what the budget below is calibrated on), scaled by potential / PET_FREE_POTENTIAL.
     PET_FREE_POTENTIAL = 6_200
     # what a pet's bonus is multiplied by so that three attached pets at full dream reach the budget: 通灵兽 (忍犬, 蛤蟆, 忍蛇) 20万 / 10万 / 70万, 尾兽 100万 / 55万 / 300万
     PET_BUDGET_SCALE = {
@@ -53718,34 +53718,28 @@ class FakeFlashSession:
     }
 
     @classmethod
-    def _beyond_free_potential(cls, curve, potential: int, level: int) -> int:
-        free = cls.PET_FREE_POTENTIAL
-        if potential <= free:
-            return curve(potential, level)
-        base = curve(free, level)
-        # measured over 100 points, not 1: the curves are integers, so a one-point step reads 0 for the slow ones (暴击)
-        slope = max(0.0, (curve(free + 100, level) - base) / 100)
-        return base + int(slope * (potential - free))
+    def _linear_potential_bonus(cls, curve, potential: int, level: int) -> int:
+        return int(curve(cls.PET_FREE_POTENTIAL, level) * max(0, potential) / cls.PET_FREE_POTENTIAL)
 
     @classmethod
     def _pet_attack_bonus(cls, potential: int, level: int) -> int:
-        return cls._beyond_free_potential(cls._pet_attack_curve, potential, level)
+        return cls._linear_potential_bonus(cls._pet_attack_curve, potential, level)
 
     @classmethod
     def _pet_defence_bonus(cls, potential: int, level: int) -> int:
-        return cls._beyond_free_potential(cls._pet_defence_curve, potential, level)
+        return cls._linear_potential_bonus(cls._pet_defence_curve, potential, level)
 
     @classmethod
     def _pet_critical_bonus(cls, potential: int, level: int) -> int:
-        return cls._beyond_free_potential(cls._pet_critical_curve, potential, level)
+        return cls._linear_potential_bonus(cls._pet_critical_curve, potential, level)
 
     @classmethod
     def _pet_hp_bonus(cls, potential: int, level: int) -> int:
-        return cls._beyond_free_potential(cls._pet_hp_curve, potential, level)
+        return cls._linear_potential_bonus(cls._pet_hp_curve, potential, level)
 
     @classmethod
     def _pet_mp_bonus(cls, potential: int, level: int) -> int:
-        return cls._beyond_free_potential(cls._pet_mp_curve, potential, level)
+        return cls._linear_potential_bonus(cls._pet_mp_curve, potential, level)
 
     @staticmethod
     def _pet_attack_curve(potential: int, level: int) -> int:
