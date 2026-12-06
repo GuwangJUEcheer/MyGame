@@ -7,6 +7,8 @@ package com.mxw.uifl.controls.char
    import com.mxw.common.tools.StringTool;
    import com.mxw.net.client.handlers.channel.LingEquipProcessor;
    import com.mxw.uifl.controls.lingQi.LingQiCell;
+   import com.mxw.uifl.base.controls.MCell;
+   import com.mxw.uifl.controls.EquipStrengthIconCount;
    import flash.text.TextField;
    import flash.text.TextFormat;
    import com.mxw.common.ui.UIConfig;
@@ -75,7 +77,9 @@ package com.mxw.uifl.controls.char
       
       private var maskPane:Sprite;
       
-      private var lingQiSubPanel:Sprite;
+      private var lingQiSubPanel:CharPane;
+      
+      private var lingQiSubReady:Boolean = false;
       
       private var lingQiSubBody:Sprite;
       
@@ -332,16 +336,32 @@ package com.mxw.uifl.controls.char
          }
       }
       
-      private function createLingQiSubPanel() : Sprite
+      private function createLingQiSubPanel() : CharPane
       {
-         var _loc1_:Sprite = new Sprite();
-         var _loc2_:DisplayObject = new MPane_background();
-         _loc2_.width = 421;
-         _loc2_.height = 367;
-         _loc1_.addChild(_loc2_);
+         var _loc1_:CharPane = new CharPaneF();
+         _loc1_.isMyself = true;
          this.lingQiSubBody = new Sprite();
-         _loc1_.addChild(this.lingQiSubBody);
          return _loc1_;
+      }
+      
+      private function hideLingQiSubEquipment() : void
+      {
+         var _loc2_:int = 0;
+         var _loc3_:DisplayObject = null;
+         var _loc1_:EquipPane = this.lingQiSubPanel.equipPane;
+         while(_loc2_ < _loc1_.numChildren)
+         {
+            _loc3_ = _loc1_.getChildAt(_loc2_);
+            if(_loc3_ is MCell || _loc3_ is EquipStrengthIconCount)
+            {
+               _loc3_.visible = false;
+            }
+            _loc2_++;
+         }
+         _loc1_.seriesEquipSameStageIcon.visible = false;
+         _loc1_.seriesEquipPurpleIcon.visible = false;
+         _loc1_.seriesEquipFullStarIcon.visible = false;
+         _loc1_.seriesEquipFullStoneIcon.visible = false;
       }
       
       private function lingQiSubText(param1:String, param2:uint, param3:int, param4:Number, param5:Number, param6:Number) : TextField
@@ -359,74 +379,60 @@ package com.mxw.uifl.controls.char
          return _loc7_;
       }
       
-      private function lingQiSubButton(param1:String, param2:Number, param3:Number, param4:Number, param5:int, param6:Function) : void
+      private function lingQiSubCell(param1:Number, param2:Number, param3:*, param4:String, param5:Function, param6:String) : void
       {
-         var _loc7_:MButtonF = new MButtonF();
-         _loc7_.isScale9Grid = true;
-         _loc7_.text = param1;
-         _loc7_.width = param4;
-         _loc7_.name = String(param5);
-         _loc7_.x = param2;
-         _loc7_.y = param3;
-         _loc7_.addEventListener(MouseEvent.CLICK,param6);
+         var _loc7_:LingQiCell = new LingQiCell();
+         _loc7_.x = param1;
+         _loc7_.y = param2;
+         _loc7_.name = param4;
+         if(param3)
+         {
+            _loc7_.setCellValue(param3);
+            if(param5 != null)
+            {
+               _loc7_.addEventListener(MouseEvent.CLICK,param5);
+            }
+         }
          this.lingQiSubBody.addChild(_loc7_);
+         this.lingQiSubText(param6,16763955,12,param1,param2 + 74,100);
       }
       
       public function refreshLingQiSubPanel() : void
       {
-         var _loc2_:LingQiCell = null;
-         var _loc3_:Object = null;
-         var _loc5_:Number = NaN;
-         var _loc6_:int = 0;
-         if(!this.lingQiSubBody)
+         var _loc2_:Number = NaN;
+         var _loc3_:int = 0;
+         var _loc4_:Array = null;
+         if(!this.lingQiSubPanel)
          {
             return;
+         }
+         var _loc1_:EquipPane = this.lingQiSubPanel.equipPane;
+         if(!this.lingQiSubReady)
+         {
+            this.lingQiSubPanel.setMyImgChar(0);
+            this.hideLingQiSubEquipment();
+            _loc1_.addChild(this.lingQiSubBody);
+            this.lingQiSubReady = true;
+         }
+         if(this.lastCharData)
+         {
+            this.lingQiSubPanel.setData(this.lastCharData);
          }
          while(this.lingQiSubBody.numChildren > 0)
          {
             this.lingQiSubBody.removeChildAt(0);
          }
-         var _loc1_:Object = this.lastCharData ? this.lastCharData : {};
-         this.lingQiSubText("等级  " + (_loc1_.level != null ? _loc1_.level : "-"),16777215,13,14,12,190);
-         this.lingQiSubText("经验  " + (_loc1_.experience != null ? _loc1_.experience + " / " + _loc1_.maxExp : "-"),16777215,13,160,12,250);
-         this.lingQiSubText("攻击  " + (_loc1_.atk != null ? _loc1_.atk : "-"),16777215,13,14,38,190);
-         this.lingQiSubText("防御  " + (_loc1_.def != null ? _loc1_.def : "-"),16777215,13,160,38,190);
-         this.lingQiSubText("潜力点  " + (_loc1_.ability != null ? _loc1_.ability : "-"),16777215,13,14,64,190);
-         this.lingQiSubText("主灵器",16763955,13,60,100,80);
-         this.lingQiSubText("副灵器",16763955,13,200,100,80);
-         _loc2_ = new LingQiCell();
-         _loc2_.x = 60;
-         _loc2_.y = 124;
-         _loc3_ = API.dataCenter.getItemBySlotFromList(API.dataCenter.lingQiItems,-23);
-         if(_loc3_)
+         this.lingQiSubCell(0,0,API.dataCenter.getItemBySlotFromList(API.dataCenter.lingQiItems,-23),"main",null,"主灵器");
+         this.lingQiSubCell(0,100,LingEquipProcessor.subItemId > 0 ? ItemFactory.createSingleItem(LingEquipProcessor.subItemId) : null,"sub",this.onLingQiSubUnequip,"副灵器(点击卸下)");
+         this.lingQiSubText("背包灵器(点击装入副格)",16777215,12,375,-18,150);
+         _loc4_ = LingEquipProcessor.subBag;
+         _loc2_ = 0;
+         _loc3_ = 0;
+         while(Boolean(_loc4_) && _loc3_ < _loc4_.length)
          {
-            _loc2_.setCellValue(_loc3_);
-         }
-         this.lingQiSubBody.addChild(_loc2_);
-         var _loc4_:LingQiCell = new LingQiCell();
-         _loc4_.x = 200;
-         _loc4_.y = 124;
-         if(LingEquipProcessor.subItemId > 0)
-         {
-            _loc4_.setCellValue(ItemFactory.createSingleItem(LingEquipProcessor.subItemId));
-            this.lingQiSubButton("卸下",196,186,70,0,this.onLingQiSubUnequip);
-         }
-         this.lingQiSubBody.addChild(_loc4_);
-         this.lingQiSubText("背包里的灵器：",16763955,13,14,222,200);
-         var _loc7_:Array = LingEquipProcessor.subBag;
-         if(!_loc7_ || _loc7_.length == 0)
-         {
-            this.lingQiSubText("背包里没有灵器",13421772,12,14,248,300);
-            return;
-         }
-         _loc5_ = 246;
-         _loc6_ = 0;
-         while(_loc6_ < _loc7_.length)
-         {
-            this.lingQiSubText(StringTool.getItemString(int(_loc7_[_loc6_].itemId)),16777215,12,14,_loc5_ + 4,280);
-            this.lingQiSubButton("装备到副格",300,_loc5_,100,int(_loc7_[_loc6_].slot),this.onLingQiSubEquip);
-            _loc5_ += 28;
-            _loc6_++;
+            this.lingQiSubCell(385,_loc2_,ItemFactory.createSingleItem(int(_loc4_[_loc3_].itemId)),String(int(_loc4_[_loc3_].slot)),this.onLingQiSubEquip,"");
+            _loc2_ += 90;
+            _loc3_++;
          }
       }
       
