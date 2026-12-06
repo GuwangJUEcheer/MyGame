@@ -81,7 +81,7 @@ BALANCE_DEFAULTS: dict[str, dict[str, Any]] = {
         # Field monsters retain renewable ordinary books, fragments, and RouQuan
         # manuals. Ultimate/forbidden books stay outside these field pools.
         "skillBookRatePerMillion": 300,
-        "rouquanBookRatePerMillion": 300,
+        "rouquanBookRatePerMillion": 50_000,
         "fragmentRatePerMillion": 300,
         "spiritRatePerMillion": 20_000,
         "cardRatePerMillion": 3_000,

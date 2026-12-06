@@ -3741,7 +3741,7 @@ CAPTURED_WORLD_BOSS_KILL_REWARD = (
 # ordinary or affixed elite monsters.
 NORMAL_RARE_DROP_RATE_LIMITS_PPM = {
     "skill": (0, 500),
-    "rouquan": (0, 500),
+    "rouquan": (0, 50_000),
     "fragment": (0, 500),
     "spirit": (10_000, 200_000),
     "food": (0, 1_000_000),
@@ -29291,6 +29291,7 @@ class FakeFlashSession:
                 "autoSellIngredients": bool(flags & 0x02),
                 "autoSellFragments": bool(flags & 0x04),
                 "autoSellBooks": bool(flags & 0x08),
+                "autoSellStrengthened": bool(flags & 0x10),
                 "autoSellMaxLevel": max_level,
                 "autoSellJobMask": job_index,   # key kept so saved settings still load; the value is a drop-down index
                 "autoSellMaxQuality": max_quality,
@@ -29333,7 +29334,9 @@ class FakeFlashSession:
                 elif config.get("autoSellBooks") and self._inventory_item_section(item) == "JiNengShu" and item.item_id not in AUTO_SELL_PROTECTED_SKILL_BOOKS:
                     matches = True
                 elif self._is_normal_quick_sale_equipment(item, definition):
-                    if item.inlays or item.strength_level >= 7:
+                    if item.inlays:
+                        continue
+                    if item.strength_level >= 7 and not config.get("autoSellStrengthened"):
                         continue
                     if max_level > 0 and definition is not None and definition.required_level > max_level:
                         continue
@@ -58706,7 +58709,7 @@ class FakeFlashSession:
         if action == op(CultivationRequestAction.STATUS_OR_TRAIN):
             maximum_stage = (
                 GAME_DATA_CATALOG.cultivation_max_stage(config_name)
-                if config_name == "LunHuiYan"
+                if config_name in ("LunHuiYan", "RouQuan")
                 else 8
             )
             self._advance_stage_cultivation(state_key, config_name, maximum_stage, server_opcode)
