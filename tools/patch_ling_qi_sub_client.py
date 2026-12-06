@@ -1,10 +1,11 @@
-"""A second 灵器 place with its own page: the 灵器 cell's right-click menu gets 副灵器, which opens the (until now unreachable) 灵器 window.
+"""A second 灵器 place with its own tab: 副灵器 under 仙人 in the 人物 window's first tab (角色).
 
-Four classes are compiled again from tools/client_src/ling_qi_sub and replaced in MainLib.swf with FFDec:
-LingEquipProcessor (reads the 副灵器 data trailing the face list, sends actions 7 and 8), LingQiFaceSelectWindow (the page) and
-EquipPane (the menu entry on every worn 灵器, named 副灵器) and ItemWindow2 (the same entry in a bag 灵器's menu; built on the 全部使用 version).
+Two classes are compiled again from tools/client_src/ling_qi_sub and replaced in MainLib.swf with FFDec:
+LingEquipProcessor (reads the 副灵器 data trailing the server's 灵器 page packet, sends actions 7 and 8, hands the data to the tab)
+and CharWindow2 (the tab and the panel it builds by hand, because FFDec cannot add a new class to the SWF).
 
-Run with --apply to write. The current MainLib.swf is kept once as MainLib.before-ling-qi-sub.swf.bak.
+Every run starts from MainLib.before-ling-qi-sub.swf.bak (the SWF before any of this), so it can be run again after an edit.
+Run with --apply to write.
 """
 from pathlib import Path
 import argparse
@@ -19,9 +20,7 @@ SWF = ROOT / 'www/act_web_nya_208_isolated/asset/MainLib.swf'
 SOURCES = Path(__file__).resolve().parent / 'client_src/ling_qi_sub'
 CLASSES = {
     'LingEquipProcessor': 'com.mxw.net.client.handlers.channel.LingEquipProcessor',
-    'LingQiFaceSelectWindow': 'com.mxw.uifl.controls.lingQi.LingQiFaceSelectWindow',
-    'EquipPane': 'com.mxw.uifl.controls.char.EquipPane',
-    'ItemWindow2': 'com.mxw.uifl.controls.ItemWindow2',
+    'CharWindow2': 'com.mxw.uifl.controls.char.CharWindow2',
 }
 
 
@@ -31,7 +30,7 @@ def main() -> None:
     apply = parser.parse_args().apply
     backup = SWF.with_name('MainLib.before-ling-qi-sub.swf.bak')
     with tempfile.TemporaryDirectory() as temp:
-        current = SWF
+        current = backup if backup.exists() else SWF
         for name, class_name in CLASSES.items():
             patched = Path(temp) / f'{name}.swf'
             subprocess.run([str(JAVA), '-jar', str(FFDEC), '-replace', str(current), str(patched), class_name, str(SOURCES / f'{name}.as')], check=True, capture_output=True)

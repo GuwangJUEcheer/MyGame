@@ -18,6 +18,8 @@ package com.mxw.net.client.handlers.channel
       
       public static var subBag:Array = [];
       
+      public static var onSubData:Function;
+      
       public function LingEquipProcessor()
       {
          super();
@@ -351,6 +353,11 @@ package com.mxw.net.client.handlers.channel
          catch(e:Error)
          {
             reportDecodingError(e);
+            return;
+         }
+         if(faceList.length == 0 && onSubData != null)
+         {
+            onSubData();
             return;
          }
          if(channelListener)
