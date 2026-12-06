@@ -1029,6 +1029,20 @@ LEVEL_ONE_JADE_ID, LEVEL_ONE_JADE_MIN, LEVEL_ONE_JADE_MAX = 13_101_900, 100, 5_0
 SPIRIT_JADE_BEAD_ID = 16_000_031
 ADVANCE_TALISMAN_ID, ADVANCE_TALISMAN_COUNTS = 16_000_012, (50, 99)                   # 进阶符 from the lowest to the highest Boss
 POTENTIAL_TALISMAN_ID, POTENTIAL_TALISMAN_COUNTS = 15_023_001, (10, 200)              # 通灵潜力符
+# A pet takes only so many 通灵潜力符 in all, counted in big ones (the small ones count by their share of a big one's 100 points): 1000 at stage 8 and
+# below, 1500 at 9, 2000 at 10 and 3000 for the 尾兽. Each 潜力扩容符 (10000 yuanbao in the mall) adds 1000 more to one pet.
+POTENTIAL_EXPANSION_TALISMAN_ID = 15_023_005
+POTENTIAL_EXPANSION_MALL_PRICE = 10_000
+POTENTIAL_EXPANSION_BIG_TALISMANS = 1_000
+POTENTIAL_BIG_TALISMAN_POINTS = 100
+POTENTIAL_TALISMAN_CAP_BY_STAGE = {9: 1_500, 10: 2_000, 11: 3_000}
+POTENTIAL_TALISMAN_CAP_BELOW_STAGE_9 = 1_000
+
+
+def potential_talisman_cap_points(pet_stage: int, expansions: int) -> int:
+    """How many potential points a pet may take from 通灵潜力符 in all, at its stage and with its 潜力扩容符 used."""
+    big_talismans = POTENTIAL_TALISMAN_CAP_BY_STAGE.get(min(pet_stage, 11), POTENTIAL_TALISMAN_CAP_BELOW_STAGE_9)
+    return (big_talismans + expansions * POTENTIAL_EXPANSION_BIG_TALISMANS) * POTENTIAL_BIG_TALISMAN_POINTS
 SPIRIT_BLESSING_PILL_IDS = (15_010_002, 15_010_003, 15_010_004)                       # 通灵祝福丹 小 / 中 / 大
 SOFT_FIST_BLESSING_PILL_IDS = (15_034_002, 15_034_003, 15_034_004)                    # 柔拳祝福丹 小 / 中 / 大
 BLESSING_PILL_COUNT = 10
@@ -2452,6 +2466,8 @@ def cash_shop_default_price(definition: Any, category_id: int) -> int:
         return PET_BOOK_MALL_PRICE
     if definition.item_id == CONSECRATION_HAMMER_ID:
         return CONSECRATION_HAMMER_MALL_PRICE
+    if definition.item_id == POTENTIAL_EXPANSION_TALISMAN_ID:
+        return POTENTIAL_EXPANSION_MALL_PRICE
     authored_price = max(0, int(getattr(definition, "price", 0) or 0))
     if authored_price:
         return authored_price
@@ -3500,6 +3516,8 @@ class PetState:
     potential_total_def: int = 80
     potential_total_dex: int = 80
     potential_total_str: int = 80
+    potential_talisman_points: int = 0       # potential taken from 通灵潜力符 so far (see POTENTIAL_TALISMAN_CAP_BY_STAGE)
+    potential_expansions: int = 0            # 潜力扩容符 used on this pet
     skills: dict[int, SkillState] = field(
         default_factory=lambda: {101: SkillState(skill_id=101)}
     )
@@ -54307,6 +54325,18 @@ class FakeFlashSession:
         )
         return True
 
+    def _use_potential_expansion(self, slot: int, definition: ItemDefinition, pet: PetState) -> None:
+        """One 潜力扩容符 raises how many 通灵潜力符 this pet may take by POTENTIAL_EXPANSION_BIG_TALISMANS."""
+        with self.store.lock:
+            consumed, _ = self._consume_parameter_item(slot, definition)
+            if consumed is None:
+                return
+            pet.potential_expansions += 1
+            self.store.save()
+        cap = potential_talisman_cap_points(GAME_DATA_CATALOG.pet_stage(pet.item_id), pet.potential_expansions)
+        self.send_text(f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.UPDATE)}:{self._encode_pet_update(pet)}")
+        self._send_character_notice(f"潜力符上限已提升到{cap // POTENTIAL_BIG_TALISMAN_POINTS}张（按大符折算）。")
+
     def _use_cultivation_blessing(
         self,
         slot: int,
@@ -54973,6 +55003,9 @@ class FakeFlashSession:
                 self._send_system_chat("请先选择一只宠物。")
                 return True
             pet_stage = GAME_DATA_CATALOG.pet_stage(pet.item_id)
+            if definition.item_id == POTENTIAL_EXPANSION_TALISMAN_ID:
+                self._use_potential_expansion(slot, definition, pet)
+                return True
             if kind == "wuxing" and pet_stage < 8:
                 self._send_system_chat("超级悟性符仅限八阶及以上宠物使用。")
                 return True
@@ -54993,6 +55026,15 @@ class FakeFlashSession:
                 else:
                     self._send_system_chat("请选择需要提升的通灵兽属性。")
                     return True
+            if kind == "pet_potent":
+                gain = max(0, self._safe_int(params.get(selected_attr), 0))
+                cap = potential_talisman_cap_points(pet_stage, pet.potential_expansions)
+                if pet.potential_talisman_points + gain > cap:
+                    self._send_system_chat(
+                        f"该通灵兽已经吃了{pet.potential_talisman_points // POTENTIAL_BIG_TALISMAN_POINTS}/{cap // POTENTIAL_BIG_TALISMAN_POINTS}张大潜力符（按大符折算），"
+                        f"已到上限。可在商城购买潜力扩容符（{POTENTIAL_EXPANSION_MALL_PRICE}元宝）增加{POTENTIAL_EXPANSION_BIG_TALISMANS}张上限。"
+                    )
+                    return True
             with self.store.lock:
                 consumed, _ = self._consume_parameter_item(slot, definition)
                 if consumed is None:
@@ -55002,6 +55044,7 @@ class FakeFlashSession:
                     # Potential charms use GameData gain verbatim. Do not restore
                     # the legacy gain *= 10 multiplier.
                     gain = max(0, self._safe_int(params.get(attr), 0))
+                    pet.potential_talisman_points += gain
                     total_name = f"potential_total_{attr}"
                     real_name = f"potential_real_{attr}"
                     old_real = max(0, getattr(pet, real_name))
