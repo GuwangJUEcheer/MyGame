@@ -14,6 +14,8 @@ package com.mxw.net.client.handlers.channel
       
       public static var current:LingEquipProcessor;
       
+      public static var mirrorItemId:int = 0;
+      
       public static var mainItemId:int = 0;
       
       public static var subItemIds:Array = [0,0,0,0];
@@ -228,12 +230,13 @@ package com.mxw.net.client.handlers.channel
          sendPacket(SendOpCodes.LING,_loc1_);
       }
       
-      public function requestLingQiSubEquip(param1:int) : void
+      public function requestLingQiSubEquip(param1:int, param2:int) : void
       {
-         var _loc2_:ByteArray = PacketCreator.getEmptyPacket();
-         _loc2_.writeByte(7);
-         _loc2_.writeInt(param1);
-         sendPacket(SendOpCodes.LING,_loc2_);
+         var _loc3_:ByteArray = PacketCreator.getEmptyPacket();
+         _loc3_.writeByte(7);
+         _loc3_.writeInt(param1);
+         _loc3_.writeInt(param2);
+         sendPacket(SendOpCodes.LING,_loc3_);
       }
       
       public function requestLingQiSubUnequip(param1:int) : void
@@ -336,11 +339,13 @@ package com.mxw.net.client.handlers.channel
                i++;
             }
             current = this;
+            mirrorItemId = 0;
             mainItemId = 0;
             subItemIds = [0,0,0,0];
             subBag = [];
-            if(bytes.bytesAvailable >= 24)
+            if(bytes.bytesAvailable >= 28)
             {
+               mirrorItemId = bytes.readInt();
                mainItemId = bytes.readInt();
                subItemIds = [bytes.readInt(),bytes.readInt(),bytes.readInt(),bytes.readInt()];
                subCount = bytes.readInt();

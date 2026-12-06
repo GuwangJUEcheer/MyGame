@@ -60,6 +60,18 @@ class LingQiSubTests(unittest.TestCase):
         self.session._equip_ling_qi_from_bag(11)
         self.assertEqual((self.worn(), 11 in self.store.state.inventory), ([SWORD, 0, 0, 0, 0], True))
 
+    def test_dropping_on_a_chosen_place_swaps_with_what_is_worn_there(self):
+        self.session._equip_ling_qi_from_bag(5)
+        self.session._equip_ling_qi_from_bag(6, 3)
+        self.session._equip_ling_qi_from_bag(8, 3)
+        self.assertEqual((self.worn(), self.store.state.inventory[8].item_id), ([SWORD, 0, 0, RING, 0], FAN))
+
+    def test_a_worn_mirror_comes_off_into_the_bag(self):
+        mirror = 65_000_001
+        self.store.state.inventory[game.op(game.EquipmentPosition.REN_JU)] = game.InventoryItem(item_id=mirror, quantity=1, slot=game.op(game.EquipmentPosition.REN_JU))
+        self.session._unequip_ling_qi_place(game.LING_QI_SUB_PLACES + 1)
+        self.assertEqual((game.op(game.EquipmentPosition.REN_JU) in self.store.state.inventory, any(item.item_id == mirror for item in self.store.state.inventory.values())), (False, True))
+
     def test_unequipping_a_tab_place_returns_the_item_to_the_bag(self):
         for slot in (5, 6):
             self.session._equip_ling_qi_from_bag(slot)
@@ -77,13 +89,13 @@ class LingQiSubTests(unittest.TestCase):
         self.session._equip_ling_qi_from_bag(7)
         self.assertEqual((self.worn(), 7 in self.store.state.inventory), ([0] * 5, True))
 
-    def test_the_page_lists_an_empty_face_list_the_five_worn_and_the_bag_ling_qi(self):
+    def test_the_page_lists_an_empty_face_list_the_mirror_the_five_worn_and_the_bag_ling_qi(self):
         for slot in (5, 6):
             self.session._equip_ling_qi_from_bag(slot)
         self.sent.clear()
         self.session._send_ling_qi_sub_page()
         _, body = self.sent[-1]
-        self.assertEqual(struct.unpack('<Biiiiiiiiii', body), (4, 0, 0, SWORD, FAN, 0, 0, 0, 1, 8, RING))
+        self.assertEqual(struct.unpack('<Biiiiiiiiiii', body), (4, 0, 0, 0, SWORD, FAN, 0, 0, 0, 1, 8, RING))
 
     def test_every_worn_place_survives_a_save_and_reload(self):
         for slot in (5, 6):

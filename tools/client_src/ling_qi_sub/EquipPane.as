@@ -416,7 +416,7 @@ package com.mxw.uifl.controls.char
             _loc2_ = new LingQiCell();
             _loc2_.x = this.charBackground.x;
             _loc2_.y = 96;
-            _loc2_.visible = true;
+            _loc2_.visible = false;
             _loc2_.part = EqpData.LINGQI_PARTS[_loc3_];
             this.lingQiDic[EqpData.LINGQI_PARTS[_loc3_]] = _loc2_;
             addChild(_loc2_);
@@ -527,7 +527,7 @@ package com.mxw.uifl.controls.char
       public function clearLingQiEquipSlot(param1:int) : void
       {
          this.lingQiDic[param1].removeData();
-         this.lingQiDic[param1].visible = true;
+         this.lingQiDic[param1].visible = false;
       }
       
       public function clearRenJuEquipSlot(param1:int) : void
@@ -554,7 +554,7 @@ package com.mxw.uifl.controls.char
       
       public function setSingleLingQiData(param1:Object) : void
       {
-         this.lingQiDic[param1.position].visible = true;
+         this.lingQiDic[param1.position].visible = false;
          this.lingQiDic[param1.position]._isMyself = this._isMyself;
          this.lingQiDic[param1.position].setCellValue(param1);
       }
@@ -619,7 +619,7 @@ package com.mxw.uifl.controls.char
       
       public function clearSlotLingQi(param1:int) : void
       {
-         this.lingQiDic[param1].visible = true;
+         this.lingQiDic[param1].visible = false;
          this.lingQiDic[param1].removeData();
       }
       
@@ -639,7 +639,7 @@ package com.mxw.uifl.controls.char
             _loc2_ = EquipmentPosition.getItemEquipPosition(_loc3_.id);
             if(this.lingQiDic[_loc2_])
             {
-               this.lingQiDic[_loc2_].visible = true;
+               this.lingQiDic[_loc2_].visible = false;
                this.lingQiDic[_loc2_]._isMyself = this._isMyself;
                this.lingQiDic[_loc2_].setCellValue(_loc3_);
             }
@@ -698,7 +698,7 @@ package com.mxw.uifl.controls.char
             if(_loc3_)
             {
                _loc1_.x = _loc3_.x;
-               _loc1_.y = _loc3_.y - _loc1_.height - 2;
+               _loc1_.y = _loc3_.y;
             }
             else
             {

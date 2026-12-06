@@ -3,6 +3,7 @@ package com.mxw.uifl.controls.char
    import com.mxw.common.API;
    import com.mxw.common.data.items.ItemFactory;
    import com.mxw.common.gameCommon.language.CN;
+   import com.mxw.common.tools.ItemType;
    import com.mxw.common.tools.LangUtil;
    import com.mxw.net.client.handlers.channel.LingEquipProcessor;
    import com.mxw.uifl.controls.lingQi.LingQiCell;
@@ -369,18 +370,19 @@ package com.mxw.uifl.controls.char
          _loc1_.seriesEquipFullStoneIcon.visible = false;
       }
       
-      private function lingQiSubCell(param1:Number, param2:Number, param3:int, param4:String, param5:Function) : void
+      private function lingQiSubCell(param1:Number, param2:Number, param3:int, param4:String) : void
       {
-         var _loc6_:LingQiCell = new LingQiCell();
-         _loc6_.x = param1;
-         _loc6_.y = param2;
-         _loc6_.name = param4;
+         var _loc5_:LingQiCell = new LingQiCell();
+         _loc5_.x = param1;
+         _loc5_.y = param2;
+         _loc5_.name = param4;
          if(param3 > 0)
          {
-            _loc6_.setCellValue(ItemFactory.createSingleItem(param3));
-            _loc6_.addEventListener(MouseEvent.CLICK,param5);
+            _loc5_.setCellValue(ItemFactory.createSingleItem(param3));
+            _loc5_.addEventListener(MouseEvent.CLICK,this.onLingQiSubClick);
          }
-         this.lingQiSubBody.addChild(_loc6_);
+         _loc5_.addEventListener(MouseEvent.MOUSE_UP,this.onLingQiSubDrop);
+         this.lingQiSubBody.addChild(_loc5_);
       }
       
       public function refreshLingQiSubPanel() : void
@@ -391,6 +393,7 @@ package com.mxw.uifl.controls.char
          var _loc6_:Number = NaN;
          var _loc7_:Number = NaN;
          var _loc8_:Number = NaN;
+         var _loc9_:Number = NaN;
          var _loc10_:Array = null;
          if(!this.lingQiSubPanel)
          {
@@ -432,35 +435,64 @@ package com.mxw.uifl.controls.char
          {
             this.lingQiSubBody.removeChildAt(0);
          }
+         _loc9_ = this.lingQiSubPitch;
          var _loc2_:Array = [LingEquipProcessor.mainItemId].concat(LingEquipProcessor.subItemIds);
-         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY,_loc2_[0],"0",this.onLingQiSubUnequip);
-         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + this.lingQiSubPitch,_loc2_[1],"1",this.onLingQiSubUnequip);
-         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY,_loc2_[2],"2",this.onLingQiSubUnequip);
-         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + this.lingQiSubPitch,_loc2_[3],"3",this.onLingQiSubUnequip);
-         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + this.lingQiSubPitch * 2,_loc2_[4],"4",this.onLingQiSubUnequip);
+         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY,LingEquipProcessor.mirrorItemId,"r");
+         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + _loc9_,_loc2_[0],"p0");
+         this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + _loc9_ * 2,_loc2_[1],"p1");
+         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY,_loc2_[2],"p2");
+         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + _loc9_,_loc2_[3],"p3");
+         this.lingQiSubCell(this.lingQiSubRightX,this.lingQiSubTopY + _loc9_ * 2,_loc2_[4],"p4");
          _loc10_ = LingEquipProcessor.subBag;
          _loc3_ = 0;
          while(Boolean(_loc10_) && _loc3_ < _loc10_.length)
          {
-            this.lingQiSubCell(this.lingQiSubLeftX,this.lingQiSubTopY + this.lingQiSubPitch * (2 + _loc3_),int(_loc10_[_loc3_].itemId),String(int(_loc10_[_loc3_].slot)),this.onLingQiSubEquip);
+            this.lingQiSubCell(_loc3_ < 3 ? this.lingQiSubLeftX : this.lingQiSubRightX,this.lingQiSubTopY + _loc9_ * (3 + _loc3_ % 3),int(_loc10_[_loc3_].itemId),"b" + int(_loc10_[_loc3_].slot));
             _loc3_++;
          }
       }
       
-      private function onLingQiSubEquip(param1:MouseEvent) : void
+      private function onLingQiSubClick(param1:MouseEvent) : void
       {
-         if(LingEquipProcessor.current)
+         var _loc2_:String = param1.currentTarget.name;
+         if(!LingEquipProcessor.current)
          {
-            LingEquipProcessor.current.requestLingQiSubEquip(int(param1.currentTarget.name));
+            return;
+         }
+         if(_loc2_.charAt(0) == "b")
+         {
+            LingEquipProcessor.current.requestLingQiSubEquip(int(_loc2_.substr(1)),-1);
+         }
+         else if(_loc2_ == "r")
+         {
+            LingEquipProcessor.current.requestLingQiSubUnequip(5);
+         }
+         else
+         {
+            LingEquipProcessor.current.requestLingQiSubUnequip(int(_loc2_.substr(1)));
          }
       }
       
-      private function onLingQiSubUnequip(param1:MouseEvent) : void
+      private function onLingQiSubDrop(param1:MouseEvent) : void
       {
-         if(LingEquipProcessor.current)
+         var _loc2_:DragManager = DragManager.getInstance();
+         var _loc3_:String = param1.currentTarget.name;
+         if(!_loc2_.dragData || _loc2_.dragSource != DragManager.ITEM_WINDOW || !LingEquipProcessor.current)
          {
-            LingEquipProcessor.current.requestLingQiSubUnequip(int(param1.currentTarget.name));
+            return;
          }
+         if(_loc3_ == "r")
+         {
+            if(ItemType.isItemARenJu(_loc2_.dragData.id))
+            {
+               API.client.requestMoveItem(_loc2_.dragData.category,_loc2_.dragData.position,-24);
+            }
+         }
+         else if(_loc3_.charAt(0) == "p" && ItemType.isItemALingQi(_loc2_.dragData.id))
+         {
+            LingEquipProcessor.current.requestLingQiSubEquip(_loc2_.dragData.position,int(_loc3_.substr(1)));
+         }
+         _loc2_.removeDragDataProxy();
       }
       
       public function clearLingQiEquipSlot(param1:int) : void
