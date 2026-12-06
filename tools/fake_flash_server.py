@@ -582,6 +582,8 @@ BYAKUGAN_CONFIG, BYAKUGAN_STATE_KEY, BYAKUGAN_OPEN_STAGE = "Byakugan", "白眼",
 BYAKUGAN_TENSEIGAN_STAGE, BYAKUGAN_BLESSING_KEY = 2, "白眼:祝福"
 BYAKUGAN_OPEN_ROUQUAN_STAGE = 3                                  # 柔拳-八卦宗掌波: the 柔拳 stage from which the 白眼 can be opened
 BYAKUGAN_FIST_BONUS_MULTIPLIER = 5
+BYAKUGAN_UNMULTIPLIED_ATTRIBUTES = frozenset({"wlkspeed", "atkspeed"})   # a 5x walk speed would make the character fly
+WALK_SPEED_CAP = 300                  # percent; 100 is walking pace, and every growth system adds on top of it
 BYAKUGAN_PALM_DAMAGE_MULTIPLIER = 2
 EIGHT_TRIGRAMS_PALM_SKILL_ID = 3_110
 SECOND_PHASE_BODY_SPACING = 120
@@ -53186,11 +53188,12 @@ class FakeFlashSession:
             1,
             round(base_value * max(0.0, 100.0 - slow) / 100.0),
         )
-        return self._apply_independent_percentage_bonuses(
+        walk_speed = self._apply_independent_percentage_bonuses(
             base_value,
             self._active_item_parameter("wlkspeed_rate"),
             flat_bonus=self._active_item_parameter("wlkspeed"),
         ) + self._editor_buff_bonus("移动速度")
+        return min(WALK_SPEED_CAP, walk_speed)
 
     def _current_walk_speed(self) -> int:
         return self._scale_edo_stat(self._unscaled_current_walk_speed())
@@ -59266,7 +59269,10 @@ class FakeFlashSession:
                 for name in names
             }
         if self._byakugan_complete():
-            result = {name: value * BYAKUGAN_FIST_BONUS_MULTIPLIER for name, value in result.items()}
+            result = {
+                name: value if name in BYAKUGAN_UNMULTIPLIED_ATTRIBUTES else value * BYAKUGAN_FIST_BONUS_MULTIPLIER
+                for name, value in result.items()
+            }
         return result
 
     @staticmethod

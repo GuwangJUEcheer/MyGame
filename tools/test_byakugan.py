@@ -138,6 +138,19 @@ class ByakuganTests(ByakuganCase):
         after = self.session._rouquan_current_attributes(3, '柔拳')
         self.assertEqual(after, {name: value * 5 for name, value in before.items()})
 
+    def test_a_full_byakugan_leaves_the_fist_speeds_alone(self):
+        self.store.state.progression.stages['柔拳'] = 11
+        self.set_state(game.BYAKUGAN_OPEN_STAGE, 0)
+        before = self.session._rouquan_current_attributes(11, '柔拳')
+        self.set_state(game.BYAKUGAN_OPEN_STAGE, SPIRITS_NEEDED)
+        after = self.session._rouquan_current_attributes(11, '柔拳')
+        self.assertEqual((after['wlkspeed'], after['atkspeed']), (before['wlkspeed'], before['atkspeed']))
+
+    def test_walk_speed_never_passes_the_cap(self):
+        self.store.state.progression.stages['柔拳'] = 11
+        self.set_state(game.BYAKUGAN_OPEN_STAGE, SPIRITS_NEEDED)
+        self.assertEqual(self.session._current_walk_speed(), game.WALK_SPEED_CAP)
+
     def test_eight_trigrams_palm_does_double_damage_only_with_a_full_byakugan(self):
         palm = self.catalog.get_skill_definition(game.EIGHT_TRIGRAMS_PALM_SKILL_ID)
         self.set_state(game.BYAKUGAN_OPEN_STAGE, SPIRITS_NEEDED - 1)
