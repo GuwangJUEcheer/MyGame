@@ -33994,26 +33994,21 @@ class FakeFlashSession:
         item.aptitude = min(4, max(1, int(aptitude)))
         item.strength_level = min(KUN_CHONG_MAX_STRENGTH, max(0, int(strength_level)))
         item.strength_info = [True] * item.strength_level
-        strength_root = GAME_DATA_CATALOG.get_equipment_system_config("KunChong").get(
-            "strength"
-        )
-        strength_row = (
-            strength_root.get(str(item.strength_level))
-            if item.strength_level > 0 and isinstance(strength_root, dict)
-            else None
-        )
-        ratio = (
-            self._safe_int(strength_row.get("addRatio"), 0)
-            if isinstance(strength_row, dict)
-            else 0
-        )
-        item.strength_value = round(item.base_attr_value * ratio / 100)
+        item.strength_value = self._kun_chong_strength_value(item)
         profile = KUN_CHONG_SIX_BASE_ATTRIBUTES.get(item.item_id)
         item.plus_attributes = (
             [[int(attribute_type), int(value)] for attribute_type, value in profile]
             if profile
             else []
         )
+
+    @classmethod
+    def _kun_chong_strength_value(cls, item: InventoryItem) -> int:
+        """What the star level adds to an insect: the KunChong.strength row's addRatio percent of its base value (not the gear table's)."""
+        strength_root = GAME_DATA_CATALOG.get_equipment_system_config("KunChong").get("strength")
+        row = strength_root.get(str(item.strength_level)) if item.strength_level > 0 and isinstance(strength_root, dict) else None
+        ratio = cls._safe_int(row.get("addRatio"), 0) if isinstance(row, dict) else 0
+        return round(item.base_attr_value * ratio / 100)
 
     def _apply_gift_equipment_profile(
         self,
@@ -61193,9 +61188,12 @@ class FakeFlashSession:
     def _renew_strength_value(self, item: InventoryItem) -> bool:
         """A piece strengthened under the old high-star rule carries a bonus many times the star's share: work it out again."""
         definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
-        if definition is None or not item.strength_level or item.strength_value == self._equipment_strength_value(item, definition):
+        if definition is None or not item.strength_level:
             return False
-        item.strength_value = self._equipment_strength_value(item, definition)
+        renewed = self._kun_chong_strength_value(item) if item.item_id in KUN_CHONG_ITEM_IDS else self._equipment_strength_value(item, definition)
+        if item.strength_value == renewed:
+            return False
+        item.strength_value = renewed
         return True
 
     def _cap_plus_attribute_values(self, item: InventoryItem) -> bool:

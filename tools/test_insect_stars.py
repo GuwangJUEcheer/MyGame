@@ -49,6 +49,19 @@ class InsectStarsTests(unittest.TestCase):
         self.session.handle_item_move(f"{game.op(game.ClientOpcode.ITEM_MOVE)}:0:6:-205")
         self.assertEqual({slot: item.item_id for slot, item in self.store.state.inventory.items()}, {-200: WORM, -201: CICADA})
 
+    def test_renewing_strength_values_leaves_an_insects_own_star_bonus_alone(self):
+        item = game.InventoryItem(item_id=WORM, quantity=1, slot=5)
+        self.session._apply_kun_chong_profile(item, 4, 19)
+        self.assertFalse(self.session._renew_strength_value(item))
+        self.assertEqual(item.strength_value, 2880)
+
+    def test_renewing_repairs_an_insect_that_carries_the_gear_tables_bonus(self):
+        item = game.InventoryItem(item_id=WORM, quantity=1, slot=5)
+        self.session._apply_kun_chong_profile(item, 4, 19)
+        item.strength_value = 20
+        self.assertTrue(self.session._renew_strength_value(item))
+        self.assertEqual(item.strength_value, 2880)
+
 
 if __name__ == "__main__":
     unittest.main()
