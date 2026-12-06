@@ -52455,6 +52455,8 @@ class FakeFlashSession:
             source_item = inventory.get(source)
             if source_item is None:
                 return
+            if destination == op(EquipmentPosition.KUN_CHONG_BAG):
+                destination = self._insect_slot_for_wearing(inventory)
             destination_item = inventory.get(destination)
             if destination < 0 and not self._can_equip(source_item, destination):
                 return
@@ -52789,6 +52791,12 @@ class FakeFlashSession:
                 self.store.state.storage[slot] = item
             self.store.save()
         self._send_storage_positions()
+
+    @staticmethod
+    def _insect_slot_for_wearing(inventory: dict[int, InventoryItem]) -> int:
+        """The client's 佩戴 button names the insect panel as a whole (-205); wear into the first free of its four slots, else the first."""
+        slots = [op(position) for position in KUN_CHONG_EQUIPPED_POSITIONS]
+        return next((slot for slot in slots if slot not in inventory), slots[0])
 
     def _can_equip(self, item: InventoryItem, destination: int) -> bool:
         """Check the original equipment slot, level, and job before accepting a wear request."""

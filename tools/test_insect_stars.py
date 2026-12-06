@@ -40,6 +40,15 @@ class InsectStarsTests(unittest.TestCase):
         star_19_gain = self.strength_value(CICADA, 19)[1] - self.strength_value(CICADA, 18)[1]
         self.assertEqual(gains, [round(star_19_gain * share) for share in (0.4, 0.5, 0.6, 0.7, 0.8, 0.9)])
 
+    def test_wear_button_puts_the_insect_into_the_first_free_insect_slot(self):
+        self.session.send_text = lambda text: None
+        self.session.character.level = 180
+        self.store.state.inventory[5] = game.InventoryItem(item_id=WORM, quantity=1, slot=5)
+        self.store.state.inventory[6] = game.InventoryItem(item_id=CICADA, quantity=1, slot=6)
+        self.session.handle_item_move(f"{game.op(game.ClientOpcode.ITEM_MOVE)}:0:5:-205")
+        self.session.handle_item_move(f"{game.op(game.ClientOpcode.ITEM_MOVE)}:0:6:-205")
+        self.assertEqual({slot: item.item_id for slot, item in self.store.state.inventory.items()}, {-200: WORM, -201: CICADA})
+
 
 if __name__ == "__main__":
     unittest.main()
