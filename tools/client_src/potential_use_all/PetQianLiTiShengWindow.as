@@ -11,6 +11,7 @@ package com.mxw.uifl.controls.equip
    import com.mxw.game.client.PetDataManage;
    import com.mxw.roles.data.PetAddValue;
    import com.mxw.uifl.base.controls.MButton3;
+   import com.mxw.uifl.base.controls.MDialog;
    import com.mxw.uifl.base.controls.MCheckBox;
    import com.mxw.uifl.base.controls.MLabel;
    import com.mxw.uifl.base.controls.MUIComponent;
@@ -49,6 +50,8 @@ package com.mxw.uifl.controls.equip
       
       private var _strengthBtn:MButton3;
       
+      private var _unlockBtn:MButton3;
+      
       private var _contentBox:MUIComponent;
       
       private var _propItemList:Array = [];
@@ -73,7 +76,7 @@ package com.mxw.uifl.controls.equip
       {
          this._caiLiaoItem = param1;
          this._caiLiao1.itemCell.itemData = this._caiLiaoItem;
-         this._caiLiao1.itemCell.label = "1";
+         this._caiLiao1.itemCell.label = useAllNext ? String(this._caiLiaoItem.quantity) : "1";
          this._caiLiao1.label.text = this._caiLiaoItem.name;
          this.drawPropView();
          this.updateView();
@@ -126,6 +129,19 @@ package com.mxw.uifl.controls.equip
          _loc8_.y = 60;
          this._descBox.addChild(_loc8_);
          this._propItemList.push(_loc8_);
+      }
+      
+      private function unlockHandler(param1:MouseEvent) : void
+      {
+         MDialog.showMessageDialog("花费10000元宝，让当前附身通灵兽能使用的通灵潜力符上限增加1000张（按大符折算）？",API.stage,this.unlockConfirmed,true,MDialog.OK | MDialog.CANCEL);
+      }
+      
+      private function unlockConfirmed(param1:int) : void
+      {
+         if(param1 == MDialog.OK)
+         {
+            API.client.requestUseItem(0,15023005);
+         }
       }
       
       private function strengthHandler(param1:MouseEvent) : void
@@ -204,10 +220,6 @@ package com.mxw.uifl.controls.equip
          }
          var _loc2_:Object = ImgUtil.getImg(ImgType.TeShuWuPin,this._caiLiaoItem.id);
          var _loc3_:int = int(ObjectAccessor.getFromObject(_loc2_,["spec","params",param1]));
-         if(this._caiLiaoItem.id == 15023001 || this._caiLiaoItem.id == 15023002 || this._caiLiaoItem.id == 15023003 || this._caiLiaoItem.id == 15023004)
-         {
-            _loc3_ *= 10;
-         }
          return _loc3_;
       }
       
@@ -278,10 +290,17 @@ package com.mxw.uifl.controls.equip
          this._strengthBtn = new MButtonF();
          this._strengthBtn.width = UIConfig.btn_width_five;
          this._strengthBtn.text = LangUtil.get("PETQIANLITISHENGWINDOW_BUTTON_NAME");
-         this._strengthBtn.x = (_width - this._strengthBtn.width) / 2;
+         this._strengthBtn.x = 60;
          this._strengthBtn.y = _height - this._strengthBtn.height - UIConfig.BORDER_GAP;
          addChild(this._strengthBtn);
          this._strengthBtn.addEventListener(MouseEvent.CLICK,this.strengthHandler,false,0,true);
+         this._unlockBtn = new MButtonF();
+         this._unlockBtn.width = 130;
+         this._unlockBtn.text = "元宝解锁上限";
+         this._unlockBtn.x = this._strengthBtn.x + this._strengthBtn.width + 14;
+         this._unlockBtn.y = this._strengthBtn.y;
+         addChild(this._unlockBtn);
+         this._unlockBtn.addEventListener(MouseEvent.CLICK,this.unlockHandler,false,0,true);
          EventManager.addEventListener(EventManager.ITEM_DATAS_CHANGED,this.itemDatachanged);
       }
       

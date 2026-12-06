@@ -1029,12 +1029,12 @@ LEVEL_ONE_JADE_ID, LEVEL_ONE_JADE_MIN, LEVEL_ONE_JADE_MAX = 13_101_900, 100, 5_0
 SPIRIT_JADE_BEAD_ID = 16_000_031
 ADVANCE_TALISMAN_ID, ADVANCE_TALISMAN_COUNTS = 16_000_012, (50, 99)                   # 进阶符 from the lowest to the highest Boss
 POTENTIAL_TALISMAN_ID, POTENTIAL_TALISMAN_COUNTS = 15_023_001, (10, 200)              # 通灵潜力符
-# A pet takes only so many 通灵潜力符 in all, counted in big ones (the small ones count by their share of a big one's 100 points): 1000 at stage 8 and
+# A pet takes only so many 通灵潜力符 in all, counted in big ones (the smaller ones count by their share of a big one's 10 points): 1000 at stage 8 and
 # below, 1500 at 9, 2000 at 10 and 3000 for the 尾兽. Each 潜力扩容符 (10000 yuanbao in the mall) adds 1000 more to one pet.
 POTENTIAL_EXPANSION_TALISMAN_ID = 15_023_005
 POTENTIAL_EXPANSION_MALL_PRICE = 10_000
 POTENTIAL_EXPANSION_BIG_TALISMANS = 1_000
-POTENTIAL_BIG_TALISMAN_POINTS = 100
+POTENTIAL_BIG_TALISMAN_POINTS = 10
 POTENTIAL_TALISMAN_CAP_BY_STAGE = {9: 1_500, 10: 2_000, 11: 3_000}
 POTENTIAL_TALISMAN_CAP_BELOW_STAGE_9 = 1_000
 
@@ -28217,7 +28217,8 @@ class FakeFlashSession:
             multiplier = max(0.0, float(override.get("priceMultiplier", 1.0)))
         except (TypeError, ValueError):
             multiplier = 1.0
-        item_ids = [item_id for item_id in dict.fromkeys(item_ids) if item_id not in MODELLESS_TRANSFORM_CARD_IDS]
+        item_ids = [item_id for item_id in dict.fromkeys(item_ids)
+                    if item_id not in MODELLESS_TRANSFORM_CARD_IDS and item_id != POTENTIAL_EXPANSION_TALISMAN_ID]
         return {"item_ids": item_ids, "prices": prices, "multiplier": multiplier}
 
     def _cash_shop_price(self, item_id: int, category_id: int | None = None) -> int:
@@ -53708,11 +53709,8 @@ class FakeFlashSession:
             )
         return total
 
-    # --- the potential beyond what a pet can be raised to without limit grows by the square root-like curve A(n) = C * ((1 + n / N) ** p - 1), not by the polynomial
-    # (whose square term made it quadratic). C makes it continue the polynomial's slope at the end of the free potential; N and p are placeholders until they
-    # are calibrated with the real potential materials (docs/数值方案2).
+    # --- past the free potential a pet's bonus grows in a straight line at the slope the curve has there (not by the original curves, whose square term made it quadratic).
     PET_FREE_POTENTIAL = 6_200
-    PET_TAIL_N, PET_TAIL_EXPONENT = 1_000, 0.65
     # what a pet's bonus is multiplied by so that three attached pets at full dream reach the budget: 通灵兽 (忍犬, 蛤蟆, 忍蛇) 20万 / 10万 / 70万, 尾兽 100万 / 55万 / 300万
     PET_BUDGET_SCALE = {
         "summon": {CultivationAttribute.ATTACK: 4.42, CultivationAttribute.DEFENCE: 2.59, CultivationAttribute.MAX_HP: 5.68},
@@ -53727,8 +53725,7 @@ class FakeFlashSession:
         base = curve(free, level)
         # measured over 100 points, not 1: the curves are integers, so a one-point step reads 0 for the slow ones (暴击)
         slope = max(0.0, (curve(free + 100, level) - base) / 100)
-        factor = slope * cls.PET_TAIL_N / cls.PET_TAIL_EXPONENT
-        return base + int(factor * ((1 + (potential - free) / cls.PET_TAIL_N) ** cls.PET_TAIL_EXPONENT - 1))
+        return base + int(slope * (potential - free))
 
     @classmethod
     def _pet_attack_bonus(cls, potential: int, level: int) -> int:
@@ -54324,6 +54321,78 @@ class FakeFlashSession:
             f"{self._encode_pet_update(pet)}"
         )
         return True
+
+    def _use_potential_charms(
+        self,
+        slot: int,
+        definition: ItemDefinition,
+        selection: dict[str, Any] | None,
+        requested_count: int,
+    ) -> None:
+        """Use up to `requested_count` 通灵潜力符 (or one 潜力扩容符) in one step: one bag update, one pet update."""
+        pet = self._active_pet_for_item()
+        if pet is None:
+            self._send_system_chat("请先选择一只宠物。")
+            return
+        if definition.item_id == POTENTIAL_EXPANSION_TALISMAN_ID:
+            self._use_potential_expansion(slot, definition, pet)
+            return
+        attr = selection.get("potent") if isinstance(selection, dict) else None
+        if attr not in {"atk", "def", "dex", "str"}:
+            self._send_system_chat("请选择需要提升的通灵兽属性。")
+            return
+        gain = max(0, self._safe_int(definition.parameters.get(attr), 0))
+        item = self.store.state.inventory.get(slot)
+        if gain <= 0 or item is None or slot <= 0 or item.item_id != definition.item_id:
+            return
+        cap = potential_talisman_cap_points(GAME_DATA_CATALOG.pet_stage(pet.item_id), pet.potential_expansions)
+        count = min(requested_count, item.quantity, (cap - pet.potential_talisman_points) // gain)
+        if count <= 0:
+            self._send_system_chat(
+                f"该通灵兽已经吃了{pet.potential_talisman_points // POTENTIAL_BIG_TALISMAN_POINTS}/{cap // POTENTIAL_BIG_TALISMAN_POINTS}张大潜力符（按大符折算），"
+                f"已到上限。可在商城购买潜力扩容符（{POTENTIAL_EXPANSION_MALL_PRICE}元宝）增加{POTENTIAL_EXPANSION_BIG_TALISMANS}张上限。"
+            )
+            return
+        added = gain * count
+        real_name, total_name = f"potential_real_{attr}", f"potential_total_{attr}"
+        with self.store.lock:
+            item.quantity -= count
+            if item.quantity == 0:
+                del self.store.state.inventory[slot]
+            pet.potential_talisman_points += added
+            setattr(pet, total_name, max(getattr(pet, real_name), getattr(pet, total_name), 0) + added)
+            setattr(pet, real_name, max(0, getattr(pet, real_name)) + added)
+            self.store.save()
+        if item.quantity == 0:
+            self._send_inventory_clear(slot, InventoryType.BAG)
+        else:
+            self._send_inventory_update(item, from_drop=0)
+        self.send_text(f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.UPDATE)}:{self._encode_pet_update(pet)}")
+        self._send_all_stats()
+        attr_name = {"atk": "攻击", "def": "防御", "dex": "灵巧", "str": "健体"}[attr]
+        self._send_character_notice(f"使用了{count}张，通灵兽{attr_name}潜力与潜力上限各提升{added}。")
+        self._advance_original_quests(
+            QuestObjectiveKind.USE_ITEM, definition.item_id, amount=count, map_id=self.character.map_id
+        )
+        self._refresh_all_original_quests()
+
+    def _buy_potential_expansion(self) -> None:
+        """Pay POTENTIAL_EXPANSION_MALL_PRICE yuanbao to raise the attached pet's 通灵潜力符 cap by POTENTIAL_EXPANSION_BIG_TALISMANS."""
+        pet = self._active_pet_for_item()
+        if pet is None:
+            self._send_system_chat("请先选择一只宠物。")
+            return
+        if self.store.state.cash_money < POTENTIAL_EXPANSION_MALL_PRICE:
+            self._send_native_server_message(f"元宝不足! 需要{POTENTIAL_EXPANSION_MALL_PRICE}元宝", 5)
+            return
+        with self.store.lock:
+            self.store.state.cash_money -= POTENTIAL_EXPANSION_MALL_PRICE
+            pet.potential_expansions += 1
+            self.store.save()
+        self.handle_cash_money("")
+        self.send_text(f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.UPDATE)}:{self._encode_pet_update(pet)}")
+        cap = potential_talisman_cap_points(GAME_DATA_CATALOG.pet_stage(pet.item_id), pet.potential_expansions)
+        self._send_character_notice(f"潜力符上限已提升到{cap // POTENTIAL_BIG_TALISMAN_POINTS}张（按大符折算）。")
 
     def _use_potential_expansion(self, slot: int, definition: ItemDefinition, pet: PetState) -> None:
         """One 潜力扩容符 raises how many 通灵潜力符 this pet may take by POTENTIAL_EXPANSION_BIG_TALISMANS."""
@@ -54998,14 +55067,11 @@ class FakeFlashSession:
                 ServerOpcode.LUN_HUI_YAN, "轮眼", "LunHuiYan"
             )
             return True
-        if kind in {"pet_potent", "wuxing", "zizhi", "huolishendan", "pet_dream"}:
+        if kind in {"wuxing", "zizhi", "huolishendan", "pet_dream"}:
             if pet is None:
                 self._send_system_chat("请先选择一只宠物。")
                 return True
             pet_stage = GAME_DATA_CATALOG.pet_stage(pet.item_id)
-            if definition.item_id == POTENTIAL_EXPANSION_TALISMAN_ID:
-                self._use_potential_expansion(slot, definition, pet)
-                return True
             if kind == "wuxing" and pet_stage < 8:
                 self._send_system_chat("超级悟性符仅限八阶及以上宠物使用。")
                 return True
@@ -55018,41 +55084,11 @@ class FakeFlashSession:
             if kind == "pet_dream" and pet.dream >= 100:
                 self._send_system_chat("当前宠物梦幻灵珠进度已经达到满值。")
                 return True
-            selected_attr: str | None = None
-            if kind == "pet_potent":
-                raw_attr = selection.get("potent") if isinstance(selection, dict) else None
-                if raw_attr in {"atk", "def", "dex", "str"}:
-                    selected_attr = raw_attr
-                else:
-                    self._send_system_chat("请选择需要提升的通灵兽属性。")
-                    return True
-            if kind == "pet_potent":
-                gain = max(0, self._safe_int(params.get(selected_attr), 0))
-                cap = potential_talisman_cap_points(pet_stage, pet.potential_expansions)
-                if pet.potential_talisman_points + gain > cap:
-                    self._send_system_chat(
-                        f"该通灵兽已经吃了{pet.potential_talisman_points // POTENTIAL_BIG_TALISMAN_POINTS}/{cap // POTENTIAL_BIG_TALISMAN_POINTS}张大潜力符（按大符折算），"
-                        f"已到上限。可在商城购买潜力扩容符（{POTENTIAL_EXPANSION_MALL_PRICE}元宝）增加{POTENTIAL_EXPANSION_BIG_TALISMANS}张上限。"
-                    )
-                    return True
             with self.store.lock:
                 consumed, _ = self._consume_parameter_item(slot, definition)
                 if consumed is None:
                     return True
-                if kind == "pet_potent":
-                    attr = selected_attr
-                    # Potential charms use GameData gain verbatim. Do not restore
-                    # the legacy gain *= 10 multiplier.
-                    gain = max(0, self._safe_int(params.get(attr), 0))
-                    pet.potential_talisman_points += gain
-                    total_name = f"potential_total_{attr}"
-                    real_name = f"potential_real_{attr}"
-                    old_real = max(0, getattr(pet, real_name))
-                    old_total = max(old_real, getattr(pet, total_name), 0)
-                    new_total = old_total + gain
-                    setattr(pet, total_name, new_total)
-                    setattr(pet, real_name, min(new_total, old_real + gain))
-                elif kind == "wuxing":
+                if kind == "wuxing":
                     pet.savvy = 100
                 elif kind == "zizhi":
                     maximum = GAME_DATA_CATALOG.get_pet_maximum_potential(
@@ -55086,9 +55122,6 @@ class FakeFlashSession:
                 self._send_character_notice("通灵兽悟性已提升至满值 100。")
             elif kind == "zizhi":
                 self._send_character_notice("通灵兽四项潜力已提升至当前满值。")
-            elif kind == "pet_potent":
-                attr_name = {"atk": "攻击", "def": "防御", "dex": "灵巧", "str": "健体"}.get(selected_attr, "")
-                self._send_character_notice(f"通灵兽{attr_name}潜力与潜力上限均已提升。")
             return True
         if kind == "vip_card":
             now = int(time.time())
@@ -55382,6 +55415,9 @@ class FakeFlashSession:
         definition = GAME_DATA_CATALOG.get_item_definition(requested_item_id)
         if definition is None or self.character.level < definition.required_level:
             return
+        if requested_item_id == POTENTIAL_EXPANSION_TALISMAN_ID and slot == 0:
+            self._buy_potential_expansion()      # the 潜力提升 window's 元宝解锁上限 button: no item in the bag
+            return
         if definition.mp_restore > 0 and self._is_mp_sealed():
             self._send_item_cooldown(requested_item_id, 0, 0)
             self._send_system_chat("五行封印期间无法使用回复查克拉的药品。")
@@ -55488,6 +55524,9 @@ class FakeFlashSession:
             if inventory_item is not None and inventory_item.item_id == requested_item_id
             else 0
         )
+        if definition.use_type.lower() == "pet_potent":
+            self._use_potential_charms(slot, definition, gift_selection, consume_count)
+            return
         if self._use_parameterized_item(slot, definition, gift_selection):
             consumed_count = max(
                 0,
