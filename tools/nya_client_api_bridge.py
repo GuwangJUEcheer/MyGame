@@ -16,6 +16,7 @@ from threading import Lock
 from typing import Any
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+from license_service import LICENSE_SERVICE, LicenseError, client_ip
 from multiplayer_backend import ACCOUNT_SERVICE
 
 
@@ -438,6 +439,7 @@ def handle_microclient_post(handler: Any) -> bool:
                     HTTPStatus.UNAUTHORIZED,
                 )
                 return True
+            LICENSE_SERVICE.check_login(account, str(payload.get("license_code", "")), client_ip(handler))
             session_id = issue_launcher_session(int(account["id"]), str(account["username"]))
             _send_bridge_json(
                 handler,
@@ -458,7 +460,7 @@ def handle_microclient_post(handler: Any) -> bool:
             confirm = str(payload.get("confirm_password", password))
             if password != confirm:
                 raise ValueError("两次密码不一致")
-            account = ACCOUNT_SERVICE.register(username, password)
+            account = LICENSE_SERVICE.register(username, password, str(payload.get("license_code", "")), client_ip(handler))
             # Email is accepted for contract compatibility but not persisted yet.
             _ = email
             _send_bridge_json(
@@ -486,6 +488,13 @@ def handle_microclient_post(handler: Any) -> bool:
                 {"success": True, "message": "密码已修改"},
             )
             return True
+    except LicenseError as exc:
+        _send_bridge_json(
+            handler,
+            {"success": False, "message": str(exc), "needs_license": exc.needs_code},
+            HTTPStatus.FORBIDDEN,
+        )
+        return True
     except (UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
         _send_bridge_json(
             handler,

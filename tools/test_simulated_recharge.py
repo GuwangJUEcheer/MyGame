@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 import fake_flash_server as game
 import gm_admin
 import static_flash_http
+from license_service import LicenseService
 
 
 class SimulatedRechargeTests(unittest.TestCase):
@@ -29,6 +30,7 @@ class SimulatedRechargeTests(unittest.TestCase):
             (game, "ACCOUNT_SERVICE", self.accounts),
             (game, "DEFAULT_HUB", self.hub),
             (static_flash_http, "ACCOUNT_SERVICE", self.accounts),
+            (static_flash_http, "LICENSE_SERVICE", LicenseService(root / "licenses.json", required=False)),
         ):
             patcher = mock.patch.object(module, name, value)
             patcher.start()

@@ -40,6 +40,7 @@ import max_equipment
 import sage_mode
 
 from save_persistence import SAVE_SERVICE, SaveFile
+from license_service import LICENSE_SERVICE, LicenseError
 from multiplayer_backend import (
     ACCOUNT_SERVICE,
     TUTOR_LEVEL,
@@ -13536,7 +13537,7 @@ class FakeFlashSession:
             self.send_original_packet(ServerOpcode.LOGIN_STATUS, b"\x0c")
             return
 
-        account = self.accounts.authenticate_game_login(username, password)
+        account = self._authenticate_licensed(username, password)
         self.native_flash_direct = (
             self.native_flash_direct or password.startswith("launch:")
         )
@@ -13545,6 +13546,8 @@ class FakeFlashSession:
                 self.send_original_packet(ServerOpcode.LOGIN_STATUS, b"\x04")
                 return
             try:
+                if LICENSE_SERVICE.required:
+                    raise ValueError("accounts are created on the login page with an activation code")
                 public = self.accounts.register(username, password)
             except ValueError:
                 self.send_original_packet(ServerOpcode.LOGIN_STATUS, b"\x04")
@@ -15756,7 +15759,7 @@ class FakeFlashSession:
             self.send_json({"jylx": ServerOpcode.LOGIN_STATUS, "loginStatus": 12})
             return
         username, password, requested_character_id, requested_line = credentials
-        account = self.accounts.authenticate_game_login(username, password)
+        account = self._authenticate_licensed(username, password)
         if account is None:
             self.send_json({"jylx": ServerOpcode.LOGIN_STATUS, "loginStatus": 4})
             return
@@ -15889,6 +15892,17 @@ class FakeFlashSession:
                 self.lan_ip = ticket.advertise_host
             self._bind_character(owner[1], channel_position=ticket.position)
         self.enter_game()
+
+    def _authenticate_licensed(self, username: str, password: str) -> dict[str, Any] | None:
+        """A launch token was issued by the gated login page; a bare password only works from an IP the account's activation code already unlocked."""
+        account = self.accounts.authenticate_game_login(username, password)
+        if account is None or password.startswith("launch:"):
+            return account
+        try:
+            LICENSE_SERVICE.check_login(account, "", str(self.address[0]))
+        except LicenseError:
+            return None
+        return account
 
     def _login_credentials(self, read_str: str) -> tuple[str, str, int, int] | None:
         """Decode the JSON emitted by LoginProcessor.loginFromUrl()."""

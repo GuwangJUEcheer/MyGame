@@ -24,6 +24,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlsplit
 from urllib.request import Request, urlopen
 
+from license_service import LICENSE_SERVICE, LicenseError, client_ip
 from multiplayer_backend import ACCOUNT_SERVICE
 
 
@@ -566,7 +567,9 @@ class FlashStaticHandler(SimpleHTTPRequestHandler):
                 request_host = self.headers.get("Host", "")
             native_advertise_host = runtime_advertise_host(request_host)
             if route == "/api/account/register":
-                account = ACCOUNT_SERVICE.register(username, password)
+                account = LICENSE_SERVICE.register(
+                    username, password, str(payload.get("licenseCode", "")), client_ip(self),
+                )
                 response = {
                     "ok": True,
                     "account": account,
@@ -588,6 +591,7 @@ class FlashStaticHandler(SimpleHTTPRequestHandler):
                     HTTPStatus.UNAUTHORIZED,
                 )
                 return
+            LICENSE_SERVICE.check_login(account, str(payload.get("licenseCode", "")), client_ip(self))
             response = {
                 "ok": True,
                 "account": ACCOUNT_SERVICE.public_account(account),
@@ -601,6 +605,11 @@ class FlashStaticHandler(SimpleHTTPRequestHandler):
                     )
                 )
             self._send_json(response)
+        except LicenseError as exc:
+            self._send_json(
+                {"ok": False, "error": str(exc), "needsLicense": exc.needs_code},
+                HTTPStatus.FORBIDDEN,
+            )
         except (UnicodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
             self._send_json(
                 {"ok": False, "error": str(exc) or "请求失败"},
