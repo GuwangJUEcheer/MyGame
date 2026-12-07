@@ -1,0 +1,70 @@
+[
+  {
+    "step": "key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a huge hulking grey-skinned brute with massive muscular arms, a torn brown loincloth and cloth wraps on the legs, heavy iron shackles with chains on the wrists. Draw ONE new key pose of a new attack animation of this same monster. Pose: wind-up: leaning back, the right arm pulled far back behind the body with the shackle chain trailing, the left fist guarding in front, weight on the back leg. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000077_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000077_attack2\\refs\\stand_0.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000077_key0-39f2c55973bbcc1b.png"
+  },
+  {
+    "step": "key3",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a huge hulking grey-skinned brute with massive muscular arms, a torn brown loincloth and cloth wraps on the legs, heavy iron shackles with chains on the wrists. The last picture is the previous key pose of the new attack animation. Draw ONE new key pose of a new attack animation of this same monster. Pose: mid-swing: the torso twisting forward, the right arm swinging in a wide horizontal arc at chest height in front, the chain whipping behind the fist. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000077_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000077_attack2\\refs\\stand_0.png",
+      "anim_samples\\1000077_attack2\\keys\\key_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "output": "cache\\anim_1000077_key3-4c4c4a876d147d0d.png"
+  },
+  {
+    "step": "key5",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first two pictures show the same game monster: a huge hulking grey-skinned brute with massive muscular arms, a torn brown loincloth and cloth wraps on the legs, heavy iron shackles with chains on the wrists. The last picture is the previous key pose of the new attack animation. Draw ONE new key pose of a new attack animation of this same monster. Pose: follow-through: the right arm fully extended forward at chest height, the body leaning far forward with one big step, the chain stretched out. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000077_attack2\\refs\\attack1_0.png",
+      "anim_samples\\1000077_attack2\\refs\\stand_0.png",
+      "anim_samples\\1000077_attack2\\keys\\key_3.png"
+    ],
+    "estimated_usd": 0.044,
+    "output": "cache\\anim_1000077_key5-373015dd92f4e5a7.png"
+  },
+  {
+    "step": "inbetween1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a huge hulking grey-skinned brute with massive muscular arms, a torn brown loincloth and cloth wraps on the legs, heavy iron shackles with chains on the wrists: the first picture is the starting pose (wind-up: leaning back, the right arm pulled far back behind the body with the shackle chain trailing, the left fist guarding in front, weight on the back leg), the second picture is the ending pose (mid-swing: the torso twisting forward, the right arm swinging in a wide horizontal arc at chest height in front, the chain whipping behind the fist). Draw ONE in-between pose that is one third of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000077_attack2\\keys\\key_0.png",
+      "anim_samples\\1000077_attack2\\keys\\key_3.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000077_inbetween1-6ba16b7dec32678e.png"
+  },
+  {
+    "step": "inbetween2",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a huge hulking grey-skinned brute with massive muscular arms, a torn brown loincloth and cloth wraps on the legs, heavy iron shackles with chains on the wrists: the first picture is the starting pose (wind-up: leaning back, the right arm pulled far back behind the body with the shackle chain trailing, the left fist guarding in front, weight on the back leg), the second picture is the ending pose (mid-swing: the torso twisting forward, the right arm swinging in a wide horizontal arc at chest height in front, the chain whipping behind the fist). Draw ONE in-between pose that is two thirds of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000077_attack2\\keys\\key_0.png",
+      "anim_samples\\1000077_attack2\\keys\\key_3.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000077_inbetween2-55f662cc39c29aee.png"
+  },
+  {
+    "step": "inbetween4",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a huge hulking grey-skinned brute with massive muscular arms, a torn brown loincloth and cloth wraps on the legs, heavy iron shackles with chains on the wrists: the first picture is the starting pose (mid-swing: the torso twisting forward, the right arm swinging in a wide horizontal arc at chest height in front, the chain whipping behind the fist), the second picture is the ending pose (follow-through: the right arm fully extended forward at chest height, the body leaning far forward with one big step, the chain stretched out). Draw ONE in-between pose that is halfway from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000077_attack2\\keys\\key_3.png",
+      "anim_samples\\1000077_attack2\\keys\\key_5.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000077_inbetween4-ff7c876e263b0d6e.png"
+  }
+]

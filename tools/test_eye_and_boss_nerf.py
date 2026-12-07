@@ -50,18 +50,18 @@ class EyeNerfTests(unittest.TestCase):
         self.temp.cleanup()
         self.patch.stop()
 
-    def test_the_eye_stages_in_the_data_are_a_tenth_of_what_they_were(self):
+    def test_the_eye_stages_in_the_data_follow_the_budget_curve(self):
         susanoo = {a['type']: a['value'] for a in CATALOG.get_cultivation_stage('XieLunYan', 7)['attrs'].values()}
-        self.assertEqual((susanoo['maxhp'], susanoo['atk'], susanoo['def']), (100_000, 42_000, 21_000))
+        self.assertEqual((susanoo['maxhp'], susanoo['atk'], susanoo['def']), (107_124, 153_035, 45_910))      # stage 7 on the 800万 budget curve (docs/数值方案2)
         six_paths = {a['type']: a['value'] for a in CATALOG.get_cultivation_stage('LunHuiYan', 9)['attrs'].values()}
-        self.assertEqual((six_paths['maxhp'], six_paths['atk']), (60_060_000, 6_012_000))
+        self.assertEqual((six_paths['maxhp'], six_paths['atk']), (1_800_000, 1_200_000))      # 六道 on the 800万 budget
 
     def test_the_small_counters_are_left_alone(self):
         values = {a['type']: a['value'] for a in CATALOG.get_cultivation_stage('XieLunYan', 7)['attrs'].values()}
         self.assertEqual((values['damage_reflect'], values['damage_reduce'], values['anqi_trigger']), (5, 4, 7))
 
-    def test_the_sage_benchmark_is_still_the_old_full_susanoo(self):
-        self.assertEqual(self.session._sage_benchmark()['atk'], 420_000)
+    def test_the_sage_benchmark_is_the_fixed_part_of_the_sage_budget(self):
+        self.assertEqual(self.session._sage_benchmark()['atk'], 20_000)
 
 if __name__ == '__main__':
     unittest.main()

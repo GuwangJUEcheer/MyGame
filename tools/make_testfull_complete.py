@@ -227,7 +227,6 @@ def complete_rewards_titles_and_rankings() -> None:
 
         progression.flower_sent = max(int(progression.flower_sent), 1_000_000)
         progression.local_pk_points = max(int(progression.local_pk_points), 1_000_000)
-        progression.fb_use_time_short = 1
         store.state = gm._normalize_and_validate_character_state(
             server, store, session
         )

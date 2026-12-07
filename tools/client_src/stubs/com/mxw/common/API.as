@@ -4,5 +4,7 @@ package com.mxw.common
    {
 
       public static var dataCenter:Object;
+
+      public static var client:Object;
    }
 }

@@ -64,6 +64,10 @@ NYA208_CASH_ROW_STRUCT = struct.Struct("<iii bb ii b ii bbb ii b")
 # them as explicit server-side additions so category/search/detail/purchase use
 # one native CashItemInfo contract without rewriting the evidence capture.
 NYA208_CASH_CATALOG_ADDITIONS = {
+    0: (
+        (16000190, 50000, 50000, 15027001),  # 能量灵符
+        (16000191, 50, 50, 16000027),  # 八门神符
+    ),
     3: (
         (4019, 3888, 1888, 16000184),
         (4020, 688, 488, 16000185),
@@ -1477,8 +1481,26 @@ def patch_nya208_protocol(module: ModuleType) -> None:
     session_class._nya208_protocol_patched = True
 
 
+def keep_thread_stacks_file(path: Path, every_seconds: float = 15.0) -> None:
+    """Rewrite `path` with every thread's stack now and then, so a server that stops answering shows where each thread is stuck."""
+    import faulthandler
+    import threading
+
+    def write() -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        while True:
+            with path.open("w", encoding="utf-8") as handle:
+                handle.write(time.strftime("%Y-%m-%d %H:%M:%S") + chr(10))
+                handle.flush()
+                faulthandler.dump_traceback(file=handle, all_threads=True)
+            time.sleep(every_seconds)
+
+    threading.Thread(target=write, name="thread-stacks", daemon=True).start()
+
+
 def main() -> None:
     preview_root = PROJECT_ROOT / "www" / PREVIEW_ROOT_NAME
+    keep_thread_stacks_file(PROJECT_ROOT / "logs" / "thread-stacks.txt")
     from patch_skill_effects_gamedata import patch_game_data
 
     patch_game_data(preview_root / "dat" / "GameData.dat")
@@ -1509,6 +1531,7 @@ def main() -> None:
     os.environ["NARUTO_ADVERTISE_HOST"] = PUBLIC_HOST
     if LOCAL_ONLY:
         os.environ.setdefault("NARUTO_GM_PASSWORD", "123456")
+    os.environ["PICTO_FLUSH_REQUEST_FILE"] = str(PROJECT_ROOT / "logs" / "flush.request")   # local_package_server.ps1 -Action Stop asks for a final save through it
     os.environ["NARUTO_GAME_DATA_PATH"] = str(preview_root / "dat" / "GameData.dat")
     os.environ["NARUTO_SAVE_PATH"] = str(PROJECT_ROOT / "save" / SAVE_NAME)
     os.environ["NARUTO_PREVIEW_ASSET_PREFIX"] = PREVIEW_ROOT_NAME.rstrip("/") + "/"

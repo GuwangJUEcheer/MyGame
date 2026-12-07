@@ -1,0 +1,21 @@
+{
+  "tile:top": "cache\\03_bonds_tile_top-a689a09e08e84dcc.png",
+  "sheet:bonds_flyer": "cache\\bonds_flyer-96f65dc5c8c65467.png",
+  "sheet:bonds_soldier": "cache\\bonds_soldier-3b4dbf005a78fce3.png",
+  "sheet:bonds_shinno": "cache\\bonds_shinno-ebe00b7bc8beffb5.png",
+  "tile:under": "cache\\03_bonds_tile_under-70fa4991b5980129.png",
+  "sheet:bonds_zero": "cache\\bonds_zero-b9692e5263655f0a.png",
+  "layer:map1-far": "cache\\03_bonds_map1_far-bda7fe65f61a0d67.png",
+  "tile:fill": "cache\\03_bonds_tile_fill-985f84b0f21e4861.png",
+  "layer:map1-mid": "cache\\03_bonds_map1_mid-dc269a8f0f2ed719.png",
+  "layer:map1-near": "cache\\03_bonds_map1_near-bbe9fd1b3cebc49f.png",
+  "layer:map2-far": "cache\\03_bonds_map2_far-99cf89734f228bc7.png",
+  "layer:map2-mid": "cache\\03_bonds_map2_mid-c867438390be8984.png",
+  "layer:map2-near": "cache\\03_bonds_map2_near-b34c5c8b5c7bb623.png",
+  "layer:map3-mid": "cache\\03_bonds_map3_mid-a4c9fdbb8f21c71b.png",
+  "layer:map3-far": "cache\\03_bonds_map3_far-94e42fac9ec23000.png",
+  "layer:map3-near": "cache\\03_bonds_map3_near-e037debc0f04872e.png",
+  "layer:map4-mid": "cache\\03_bonds_map4_mid-6ae2ffe11e9b6d28.png",
+  "layer:map4-far": "cache\\03_bonds_map4_far-00abc67e71919b3b.png",
+  "layer:map4-near": "cache\\03_bonds_map4_near-ca8ef7fa644533f9.png"
+}

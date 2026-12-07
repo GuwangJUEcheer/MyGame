@@ -2,7 +2,7 @@
 
 Opening the mode (1,000,000 查克拉精华) gives exactly what 万花筒写轮眼-须佐之男二阶段 gives (HP 1,000,000, attack
 420,000, defence 210,000 ...). After that the player can 精进 it for ever: every 100,000 查克拉精华 put in adds 100
-attack, 100 defence, 100 evasion and 1 critical, and there is no top.
+attack, 100 defence, 100 evasion and 1 critical for the first 1,000 of them, and less and less after that (no top).
 
   layer      1 once opened, then one more for every ten 精进 (a million essence). It names the mode, sets how much
              自然能量 can be held (100 + 10 per layer) and how hard a 仙术 hits (1.5 + 0.15 per layer).
@@ -23,18 +23,20 @@ ART_KEY_PREFIX = "仙术:"       # progression.stage_progress, 1 for every skill
 
 # --- the layers and the 精进 -----------------------------------------------------------------------------------
 LEVEL_NAMES = ("初窥仙道", "妙木山修行", "蛙组结印", "感知自然", "仙人化", "仙人之体", "完全仙人", "仙法·极", "仙人合一", "六道仙人之境")
-# What 须佐之男二阶段 gave before the eyes were cut to a tenth. Fixed here so the mode does not shrink with them.
-BENCHMARK = {"maxhp": 1_000_000, "maxmp": 105_000, "atk": 420_000, "def": 210_000, "atkspeed": 120, "wlkspeed": 60,
+# The fixed part of the mode on the 800万 budget (仙术: 40万 attack, 25万 defence, 100万 life, 15万 chakra in all): what the +5% adds to the rest of the player makes up the remainder.
+BENCHMARK = {"maxhp": 1_000_000, "maxmp": 150_000, "atk": 20_000, "def": 62_500, "atkspeed": 120, "wlkspeed": 60,
              "damage_reflect": 5, "damage_reduce": 4, "anqi_trigger": 7}
 OPEN_COST = 1_000_000
 REFINE_COST = 100_000
 REFINES_PER_LAYER = 10
 REFINE_GAIN = {"atk": 100, "def": 100, "avd": 100, "bsk": 1}    # per 精进
+FREE_REFINES = 1_000                     # the first 精进 each give the full gain; after them every one gives less and less (there is still no top)
+TAIL_REFINES, TAIL_EXPONENT = 1_000, 0.65
 ATTRIBUTE_CEILING = 1_000_000_000        # one attribute's bonus never goes past this (the wire format is a 32-bit integer)
 
 # --- what the mode does to the player's own stats and to the seals ---------------------------------------------
-STAT_MULTIPLIER = 4
-BOOSTED_STAT_RATE_PERCENT = (STAT_MULTIPLIER - 1) * 100   # attack, defence, critical and evasion are four times what they were
+STAT_MULTIPLIER = 1.05
+BOOSTED_STAT_RATE_PERCENT = round((STAT_MULTIPLIER - 1) * 100)   # attack, defence, critical and evasion are 5% more (they were four times)
 CURSE_SEAL_SKILL_IDS = (3002, 3003)                       # 天之咒印 and 地之咒印: the mode is their upper replacement, they cannot run together
 BUFF_SKILL_ID = 9461                                      # the skill whose icon shows in the Buff bar while the mode is on
 BUFF_ICON_TYPE = 28                                       # CombatBuffType.LIGHT_SIGHT: the client draws the skill's icon and applies nothing
@@ -75,12 +77,21 @@ def energy_cap(level: int) -> int:
     return ENERGY_BASE_CAP + ENERGY_CAP_PER_LEVEL * max(0, level)
 
 
+def effective_refines(refines: int) -> float:
+    """How many full-strength 精进 the given number is worth: all of the first FREE_REFINES, then a power-law tail, so each further one adds less."""
+    if refines <= FREE_REFINES:
+        return float(max(0, refines))
+    extra = refines - FREE_REFINES
+    return FREE_REFINES + TAIL_REFINES / TAIL_EXPONENT * ((1 + extra / TAIL_REFINES) ** TAIL_EXPONENT - 1)
+
+
 def attributes(benchmark: dict[str, int], refines: int) -> dict[str, int]:
-    """The mode's bonus: the benchmark plus the 精进 gains, each held under the ceiling."""
+    """The mode's bonus: the benchmark plus the 精进 gains (worth less and less past FREE_REFINES), each held under the ceiling."""
     result = dict(benchmark)
+    worth = effective_refines(refines)
     for name, gain in REFINE_GAIN.items():
         if refines > 0:
-            result[name] = result.get(name, 0) + gain * refines
+            result[name] = result.get(name, 0) + round(gain * worth)
     return {name: min(ATTRIBUTE_CEILING, value) for name, value in result.items()}
 
 

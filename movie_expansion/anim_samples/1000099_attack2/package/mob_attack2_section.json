@@ -1,0 +1,117 @@
+{
+  "0": {
+    "value": {
+      "swfName": "Mob_1000099_attack2",
+      "className": "Mob_1000099_attack2_0"
+    },
+    "origin": {
+      "x": 66,
+      "y": 118
+    },
+    "delay": "80",
+    "lt": {
+      "x": -49,
+      "y": -69
+    },
+    "rb": {
+      "x": 40,
+      "y": 6
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  },
+  "1": {
+    "value": {
+      "swfName": "Mob_1000099_attack2",
+      "className": "Mob_1000099_attack2_1"
+    },
+    "origin": {
+      "x": 66,
+      "y": 118
+    },
+    "delay": "80",
+    "lt": {
+      "x": -36,
+      "y": -76
+    },
+    "rb": {
+      "x": 35,
+      "y": 6
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  },
+  "2": {
+    "value": {
+      "swfName": "Mob_1000099_attack2",
+      "className": "Mob_1000099_attack2_2"
+    },
+    "origin": {
+      "x": 66,
+      "y": 118
+    },
+    "delay": "80",
+    "lt": {
+      "x": -48,
+      "y": -69
+    },
+    "rb": {
+      "x": 43,
+      "y": 6
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  },
+  "3": {
+    "value": {
+      "swfName": "Mob_1000099_attack2",
+      "className": "Mob_1000099_attack2_3"
+    },
+    "origin": {
+      "x": 66,
+      "y": 118
+    },
+    "delay": "80",
+    "lt": {
+      "x": -49,
+      "y": -70
+    },
+    "rb": {
+      "x": 48,
+      "y": 6
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  },
+  "4": {
+    "value": {
+      "swfName": "Mob_1000099_attack2",
+      "className": "Mob_1000099_attack2_4"
+    },
+    "origin": {
+      "x": 66,
+      "y": 118
+    },
+    "delay": "80",
+    "lt": {
+      "x": -47,
+      "y": -69
+    },
+    "rb": {
+      "x": 44,
+      "y": 6
+    },
+    "head": {
+      "x": 0,
+      "y": -94
+    }
+  }
+}

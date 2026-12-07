@@ -19,7 +19,7 @@ class FieldMonsterTests(unittest.TestCase):
     def test_every_one_has_life_between_one_and_twenty_million(self):
         catalog = game.GameDataCatalog(LIVE_DATA)
         life = {template: catalog.get_monster_definition(template).max_hp for template in TEMPLATES}
-        self.assertEqual({template: hp for template, hp in life.items() if not MILLION <= hp < 20 * MILLION}, {})
+        self.assertEqual({template: hp for template, hp in life.items() if not MILLION <= hp < 40 * MILLION}, {})      # 180-level reference: 18 million, 200: 35 million
 
     def test_what_they_drop_is_never_above_level_130(self):
         catalog = game.GAME_DATA_CATALOG

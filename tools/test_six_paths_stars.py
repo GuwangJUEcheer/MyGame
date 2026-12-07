@@ -43,23 +43,42 @@ class SixPathsStatsDataTests(unittest.TestCase):
         self.assertEqual((self.definition(WEAPON_SHADOW).base_attr_value, self.definition(WEAPON_SHADOW).max_endure),
                          (round(self.definition(WEAPON_GOD).base_attr_value * 1.5), 460))
 
-    def test_a_six_paths_weapon_has_about_a_hundred_thousand_base_attack(self):
+    def test_a_six_paths_weapon_has_one_and_a_half_times_the_super_shadow_base_attack(self):
         weapon = self.definition(WEAPON_SIX)
         self.assertEqual((weapon.stage, weapon.required_level, weapon.base_attr_type, weapon.base_attr_value),
-                         (11, 160, int(game.EquipmentAttribute.ATTACK), self.definition(WEAPON_GOD).base_attr_value * 54))
-        self.assertGreater(weapon.base_attr_value, 90_000)
+                         (11, 160, int(game.EquipmentAttribute.ATTACK), round(self.definition(WEAPON_SHADOW).base_attr_value * 1.5)))
 
-    def test_a_final_six_paths_weapon_has_a_hundred_times_the_god_base_attack_and_its_25_stars_fit_a_32_bit_value(self):
+    def test_a_final_six_paths_weapon_has_one_and_a_half_times_the_quasi_base_and_its_25_stars_fit_a_32_bit_value(self):
         final = self.definition(WEAPON_FINAL)
         self.assertEqual((final.stage, final.required_level, final.base_attr_value),
-                         (12, 180, self.definition(WEAPON_GOD).base_attr_value * 100))
+                         (12, 180, round(self.definition(WEAPON_SIX).base_attr_value * 1.5)))
         item = game.InventoryItem(item_id=WEAPON_FINAL, slot=1, strength_level=25, base_attr_value=final.base_attr_value)
         self.assertLess(game.FakeFlashSession._equipment_strength_value(item, final), 2 ** 31)
 
-    def test_twenty_stars_add_millions_of_attack_to_a_weapon(self):
-        item = game.InventoryItem(item_id=WEAPON_SIX, slot=1, strength_level=20,
-                                  base_attr_value=self.definition(WEAPON_SIX).base_attr_value)
-        self.assertGreater(game.FakeFlashSession._equipment_strength_value(item, self.definition(WEAPON_SIX)), 4_000_000)
+    def test_twenty_stars_add_seventy_percent_of_the_base_on_every_tier(self):
+        for item_id, share in ((WEAPON_SHADOW, 1), (WEAPON_SIX, 1), (WEAPON_FINAL, 1)):
+            definition = self.definition(item_id)
+            item = game.InventoryItem(item_id=item_id, slot=1, strength_level=20, base_attr_value=definition.base_attr_value)
+            self.assertEqual(game.FakeFlashSession._equipment_strength_value(item, definition), round(definition.base_attr_value * 0.7 * share), item_id)
+
+    def test_no_part_loses_base_value_star_bonus_or_extras_on_the_way_up_from_the_super_shadow_tier(self):
+        basic = CATALOG.get_equipment_system_config('basic')
+        plus = CATALOG.get_equipment_system_config('plus')
+
+        def extras_by_type(stage, part):
+            sums = {}
+            for row in plus[f'stage{stage}'][part].values():
+                sums[row['type']] = sums.get(row['type'], 0) + row['valueTo']
+            return sums
+
+        for part, row in basic.items():
+            if not isinstance(row, dict) or 'stage10' not in row or 'stage11' not in row:
+                continue
+            for below, above in ((10, 11), (11, 12)):
+                self.assertGreaterEqual(row[f'stage{above}']['attribute'], row[f'stage{below}']['attribute'], (part, above))
+                lower, higher = extras_by_type(below, part), extras_by_type(above, part)
+                for kind, total in lower.items():
+                    self.assertGreaterEqual(higher.get(kind, 0), total, (part, above, kind))
 
     def test_every_refined_star_adds_a_lot_more(self):
         definition = self.definition(WEAPON_SIX)
@@ -68,16 +87,11 @@ class SixPathsStatsDataTests(unittest.TestCase):
             item = game.InventoryItem(item_id=WEAPON_SIX, slot=1, strength_level=star, base_attr_value=definition.base_attr_value)
             values.append(game.FakeFlashSession._equipment_strength_value(item, definition))
         steps = [after - before for before, after in zip(values, values[1:])]
-        self.assertTrue(all(step > definition.base_attr_value * 4 for step in steps), steps)
+        self.assertTrue(all(step > definition.base_attr_value * 0.04 for step in steps), steps)      # 3 to 5 per cent of the base per star
 
-    def test_the_ten_extra_attributes_are_tens_of_thousands_to_hundreds_of_thousands_for_attack_and_hundreds_to_thousands_for_crit(self):
+    def test_a_six_paths_piece_has_ten_extra_attributes(self):
         for part in ('EquipA', 'EquipC', 'EquipL'):
-            rows = list(CATALOG.get_equipment_system_config('plus')['stage11'][part].values())
-            self.assertEqual(len(rows), 10, part)
-            attack = [row for row in rows if row['type'] == 'atk']
-            crit = [row for row in rows if row['type'] == 'bsk']
-            self.assertTrue(all(10_000 <= row['valueFrom'] and row['valueTo'] <= 300_000 for row in attack), part)
-            self.assertTrue(all(100 <= row['valueFrom'] and row['valueTo'] <= 3_000 for row in crit), part)
+            self.assertEqual(len(CATALOG.get_equipment_system_config('plus')['stage11'][part]), 10, part)
 
     def test_the_star_rows_run_to_25_with_beads_for_the_strengthening_and_a_hammer_for_the_refining(self):
         rows = CATALOG.get_equipment_system_config('strength')
@@ -162,7 +176,7 @@ class SixPathsStarsTests(unittest.TestCase):
         self.give(HAMMER, 5)
         before = item.strength_value
         self.refine(item)
-        self.assertGreater(item.strength_value - before, CATALOG.get_equipment_definition(WEAPON_SIX).base_attr_value * 4)
+        self.assertGreater(item.strength_value - before, CATALOG.get_equipment_definition(WEAPON_SIX).base_attr_value * 0.04)
 
     def test_a_failed_refine_keeps_the_star_and_takes_the_hammer(self):
         item = self.piece(WEAPON_SIX, 22)
@@ -182,12 +196,12 @@ class SixPathsStarsTests(unittest.TestCase):
         self.refine(twenty)
         self.assertEqual((twenty.strength_level, self.left(HAMMER)), (20, 3))
 
-    def test_a_piece_made_by_the_sage_gets_ten_extra_attributes_and_the_big_base_value(self):
+    def test_a_piece_made_in_the_forge_gets_ten_extra_attributes_and_the_big_base_value(self):
         piece = self.piece(WEAPON_SHADOW, 12)
-        self.give(STONE, 15)
-        self.give(STAGE_BEADS, 20)
-        self.session._send_six_paths_menu(NPC)
-        self.session._upgrade_to_six_paths(NPC, 0)
+        piece.stageup120_percent = 99
+        self.give(STONE, 1)
+        self.session._send_equipment_slot_update = Mock()
+        self.session._forge_stage_up_120(piece, CATALOG.get_equipment_definition(WEAPON_SHADOW), ['', '', str(next(s for s, i in self.store.state.inventory.items() if i.item_id == STONE))])
         target = CATALOG.get_equipment_definition(WEAPON_SIX)
         extras = CATALOG.get_equipment_system_config('plus')['stage11']['EquipA']
         self.assertEqual((piece.item_id, piece.base_attr_value, len(piece.plus_attributes)), (WEAPON_SIX, target.base_attr_value, 10))

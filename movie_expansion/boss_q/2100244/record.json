@@ -1,0 +1,46 @@
+[
+  {
+    "step": "design",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The picture(s) show one character. Draw this character as a Q-version chibi game boss sprite. The character: a figure with spiky black hair wearing a full orange spiral-patterned mask with a single eye hole, a dark navy high-collared cloak with a red inner collar and a red line down the front. Pose: standing still in a relaxed idle pose. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100244\\refs\\ref0.png"
+    ],
+    "estimated_usd": 0.028,
+    "status": "failed",
+    "error": "HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 02179640080933099a3f43520201fc0164769d66e52699fa81319\",\"param\":\"\",\"type\":\"BadRequest\"}}"
+  },
+  {
+    "step": "design",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The picture(s) show one character. Draw this character as a Q-version chibi game boss sprite. The character: a man with slicked-back light silver hair, a bare muscular chest, a black cloak with red clouds-shaped patterns open at the front, dark trousers, a large three-bladed red scythe on a long rope, and a pendant necklace. Pose: standing still in a relaxed idle pose. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100244\\refs\\ref0.png"
+    ],
+    "estimated_usd": 0.028,
+    "status": "failed",
+    "error": "HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 021796400833302378c141953f92ec627da9d675fe03be09699d6\",\"param\":\"\",\"type\":\"BadRequest\"}}"
+  },
+  {
+    "step": "design",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The picture(s) show one character. Draw this character as a Q-version chibi game boss sprite. The character: a young man with long blond hair tied in a high ponytail with a long fringe covering one eye, a black cloak with red cloud-shaped patterns, a small hand-shaped mouth on each palm, and a pouch at the hip. Pose: standing still in a relaxed idle pose. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100244\\refs\\ref0.png"
+    ],
+    "estimated_usd": 0.028,
+    "status": "failed",
+    "error": "HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 0217964008722827e031431b40d2024cf18919c414bfdfa1cb82c\",\"param\":\"\",\"type\":\"BadRequest\"}}"
+  },
+  {
+    "step": "design",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The picture(s) show one character. Draw this character as a Q-version chibi game boss sprite. The character: a young man with long blond hair tied in a high ponytail with a long fringe covering one eye, a black cloak with red cloud-shaped patterns, a small hand-shaped mouth on each palm, and a pouch at the hip. Pose: standing still in a relaxed idle pose. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100244\\refs\\ref0.png"
+    ],
+    "estimated_usd": 0.028,
+    "status": "failed",
+    "error": "HTTP 400: {\"error\":{\"code\":\"OutputImageSensitiveContentDetected.PolicyViolation\",\"message\":\"The request failed because the output image may be related to copyright restrictions. Request id: 02179640088279877dd13f2098096eba9569e39b59e750ce3d4c5\",\"param\":\"\",\"type\":\"BadRequest\"}}"
+  }
+]

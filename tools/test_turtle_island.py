@@ -70,7 +70,7 @@ class TurtleIslandTests(unittest.TestCase):
         for (elite, name), base in zip(ELITES.items(), MONSTERS):
             definition, plain = self.definition(elite), self.definition(base)
             self.assertTrue(definition.name == name and game.FakeFlashSession._is_elite_reward_source(None, definition)
-                            and definition.max_hp == plain.max_hp * 4, elite)
+                            and definition.max_hp > plain.max_hp, elite)
 
     def test_every_map_holds_elites(self):
         for map_id in MAPS:

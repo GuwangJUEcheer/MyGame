@@ -1,0 +1,12 @@
+{
+  "swf_root": "www/act_web_nya_208_isolated/swf",
+  "gamedata": "www/act_web_nya_208_isolated/dat/GameData.dat",
+  "manifest_dir": "assets/manifest",
+  "exported_dir": "assets/exported",
+  "cache_dir": "assets/cache",
+  "ffdec_jar": "../ffdec_25.1.3/ffdec-cli.jar",
+  "java_candidates": [
+    "C:/Program Files/JetBrains/*/jbr/bin/java.exe",
+    "C:/Program Files/Java/*/bin/java.exe"
+  ]
+}

@@ -16,6 +16,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from save_persistence import replace_with_retries
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MULTIPLAYER_ROOT = Path(
@@ -28,6 +30,8 @@ ACCOUNT_PATH = MULTIPLAYER_ROOT / "accounts.json"
 CHARACTER_ROOT = MULTIPLAYER_ROOT / "characters"
 LEGACY_SAVE_PATH = PROJECT_ROOT / "save" / "singleplayer.json"
 PASSWORD_ITERATIONS = 260_000
+ARENA_BOT_USERNAME_PREFIX = "arena"
+ARENA_BOT_NAME_PREFIX = "木叶精英"
 NATIVE_LAUNCH_TOKEN_TTL_SECONDS = 12 * 60 * 60.0
 NATIVE_LAUNCH_TOKEN_MAX_USES = 128
 MAX_CHARACTERS_PER_ACCOUNT = 1
@@ -240,7 +244,7 @@ class AccountService:
                 json.dumps(self.data, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
-            temporary.replace(self.path)
+            replace_with_retries(temporary, self.path)
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -401,6 +405,18 @@ class AccountService:
                 if int(character.get("id", 0)) > 0
             ]
         return sorted(rows, key=lambda row: int(row[1]["id"]))
+
+    def ranking_characters(self) -> list[tuple[int, dict[str, Any]]]:
+        """Characters that may appear on a leaderboard: the 木叶精英 arena bots never do."""
+        with self.lock:
+            bot_character_ids = {
+                int(character.get("id", 0))
+                for account in self.data["accounts"].values()
+                if str(account.get("username", "")).startswith(ARENA_BOT_USERNAME_PREFIX)
+                for character in account.get("characters", [])
+                if str(character.get("name", "")).startswith(ARENA_BOT_NAME_PREFIX)
+            }
+        return [row for row in self.characters() if int(row[1]["id"]) not in bot_character_ids]
 
     def character_name_exists(self, name: str) -> bool:
         """Return whether a persisted character already owns this display name."""

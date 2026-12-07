@@ -124,23 +124,50 @@ class TrainingTests(unittest.TestCase):
         self.assertTrue(all(len(wave["common"]) == 100 and len(wave["boss"]) == 1 for wave in cache["waves"]))
         self.assertEqual((cache["total_common"], cache["total_boss"]), (1800, 18))
 
-    def test_arena_is_stocked_with_fifty_trainees_on_distinct_slots_before_anyone_acts(self):
+    def test_arena_is_stocked_on_distinct_well_spaced_slots_away_from_the_player(self):
         result = arena()
+        positions = result._copy1_spawn_cache_build()["common_positions"]
+        result.x, result.y = positions[10][0], positions[10][1]
         result._start_copy1_wave([result])
         trainees = enemies(result)
-        self.assertEqual(len(trainees), 50)
-        self.assertEqual(len({m.copy_slot for m in trainees}), 50)
+        xs = sorted(m.x for m in trainees)
+        self.assertEqual(len({m.copy_slot for m in trainees}), len(trainees))
+        self.assertGreaterEqual(min(b - a for a, b in zip(xs, xs[1:])), 40)
+        self.assertTrue(all(abs(x - result.x) >= result.COPY1_SAFE_SPAWN_DISTANCE[0] for x in xs))
 
-    def test_a_killed_trainee_is_replaced_at_its_original_spot(self):
+    def test_a_killed_trainee_is_replaced_only_after_its_slot_has_rested(self):
         result = arena()
         result._start_copy1_wave([result])
-        victim = enemies(result)[7]
-        spot = (victim.x, victim.y, victim.copy_slot)
-        defeat(result, victim)
+        before = len(enemies(result))
+        defeat(result, enemies(result)[7])
         pump(result)
-        self.assertEqual(len(enemies(result)), 50)
-        replacement = next(m for m in enemies(result) if m.copy_slot == spot[2])
-        self.assertEqual((replacement.x, replacement.y), spot[:2])
+        resting = len(enemies(result))
+        result._copy1_spawn_cache_build()["slot_ready_at"].clear()
+        pump(result)
+        self.assertEqual((resting, len(enemies(result))), (before - 1, before))
+
+    def test_no_more_than_the_refill_batch_appears_in_one_tick(self):
+        result = arena()
+        result._start_copy1_wave([result])
+        for victim in enemies(result)[:6]:
+            defeat(result, victim)
+        result._copy1_spawn_cache_build()["slot_ready_at"].clear()
+        before = len(enemies(result))
+        pump(result)
+        self.assertEqual(len(enemies(result)) - before, result.COPY1_REFILL_BATCH)
+
+    def test_no_trainee_appears_next_to_a_player_and_a_new_one_waits_before_attacking(self):
+        result = arena()
+        result._start_copy1_wave([result])
+        for victim in enemies(result):
+            defeat(result, victim)
+        result._copy1_spawn_cache_build()["slot_ready_at"].clear()
+        result.x, result.y = result._copy1_spawn_cache_build()["common_positions"][5][:2]
+        pump(result)
+        reach_x, _ = result.COPY1_SAFE_SPAWN_DISTANCE
+        fresh = enemies(result)
+        self.assertTrue(fresh and all(abs(m.x - result.x) >= reach_x for m in fresh))
+        self.assertTrue(all(m.next_attack_at > time.monotonic() for m in fresh))
 
     def test_full_run_clears_eighteen_hundred_trainees_and_eighteen_instructors(self):
         result = arena()
@@ -148,8 +175,9 @@ class TrainingTests(unittest.TestCase):
         for _ in range(20_000):
             if result.active_copy_finished:
                 break
+            result._copy1_spawn_cache_build()["slot_ready_at"].clear()
             pump(result)
-            self.assertLessEqual(len(enemies(result)), 50)
+            self.assertLessEqual(len(enemies(result)), result.COPY1_MOBS_ON_MAP)
             if getattr(result, '_copy1_next_boss_at', 0.0):
                 result._copy1_next_boss_at = 1.0
             bosses = enemies(result, True)
@@ -248,7 +276,7 @@ class TrainingTests(unittest.TestCase):
         monster = enemies(result)[0]
         monster.hp = 0
         result._handle_monster_killed(monster)
-        result._advance_lianzhan_kill.assert_called_once_with(defer_save=True)
+        result._advance_lianzhan_kill.assert_called_once_with()
 
     def test_trainees_ignore_upstairs_player_but_follow_downstairs_player(self):
         result = arena()

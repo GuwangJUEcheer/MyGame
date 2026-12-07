@@ -94,11 +94,10 @@ class EliteSweepTests(unittest.TestCase):
                     self.assertEqual(rows[int(copy_id)]['goldReward'],
                                      round(base * game.HERO_COPY_DAILY_ENTRIES * game.HERO_COPY_GOLD_MULTIPLIER), copy_id)
 
-    def test_it_needs_vip(self):
+    def test_a_player_without_vip_can_sweep_too(self):
         result = sweeping_session()
         result._has_active_vip = lambda: False
-        self.assertEqual(sweep(result), [])
-        self.assertEqual(result.store.state.progression.hero_enter_counts, {})
+        self.assertNotEqual(sweep(result), [])
 
     def test_every_clear_rolls_twice_and_pays_four_times_the_gold(self):
         self.assertEqual((game.HERO_COPY_GOLD_MULTIPLIER, game.HERO_COPY_BONUS_ROLL_CHANCE_PER_10K), (4, 10_000))

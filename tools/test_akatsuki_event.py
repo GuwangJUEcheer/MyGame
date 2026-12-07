@@ -94,18 +94,10 @@ class AnnouncementTests(unittest.TestCase):
         row = event(13 if key == KEY else 7)
         self.session._announce_random_boss_round(key, round_key, tuple(row['mobs']), (row['maps'][0],))
 
-    def test_a_round_is_announced_once_with_the_boss_and_the_map(self):
-        self.announce('r1')
-        self.announce('r1')
-        self.session._broadcast_scrolling_announcement.assert_called_once()
-        text = self.session._broadcast_scrolling_announcement.call_args.args[0]
-        boss = CATALOG.get_monster_definition(game.FakeFlashSession._random_boss_of_round(KEY, 'r1', tuple(event()['mobs'])))
-        self.assertTrue(text.startswith('【晓组织出没】') and boss.name in text and CATALOG.map_names[event()['maps'][0]] in text, text)
-
-    def test_the_next_round_is_announced_again(self):
+    def test_the_appearance_of_a_member_is_never_announced(self):
         self.announce('r1')
         self.announce('r2')
-        self.assertEqual(self.session._broadcast_scrolling_announcement.call_count, 2)
+        self.session._broadcast_scrolling_announcement.assert_not_called()
 
     def test_the_tail_beast_event_is_announced_the_same_way(self):
         self.announce('r1', game.TAIL_BEAST_EVENT_KEY)
@@ -118,7 +110,7 @@ class AnnouncementTests(unittest.TestCase):
             self.session.world_state.scheduled_object_ids = {key: {5_700_010}}
             self.assertTrue(self.session._is_random_event_boss(monster), key)
 
-    def test_a_player_on_another_map_still_hears_the_announcement_when_a_round_starts(self):
+    def test_a_player_on_another_map_hears_only_the_tail_beast_announcement_when_a_round_starts(self):
         self.session.character.map_id = 999
         self.session.line_id = 1
         with patch.object(game.FakeFlashSession, '_scheduled_occurrence',
@@ -126,7 +118,7 @@ class AnnouncementTests(unittest.TestCase):
             with patch.object(game.GM_STATE, 'active_event', return_value=None):
                 self.session._sync_monster_activity_events(time.time(), publish=False)
         texts = [call.args[0] for call in self.session._broadcast_scrolling_announcement.call_args_list]
-        self.assertEqual(sorted(text.split('】')[0] + '】' for text in texts), ['【尾兽来袭】', '【晓组织出没】'])
+        self.assertEqual(sorted(text.split('】')[0] + '】' for text in texts), ['【尾兽来袭】'])
 
 
 class BonusDropTests(unittest.TestCase):

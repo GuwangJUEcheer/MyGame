@@ -1,0 +1,52 @@
+[
+  {
+    "step": "key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "A single 2D side-view game monster sprite in a clean cel-shaded anime game art style with dark outlines and flat colours. The monster faces LEFT, is shown full body with its feet on the lower part of the picture, and fills about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture. The monster: a nimble raccoon-like brawler with grey fur and a dark eye mask, a ringed bushy tail, a red sash and bare feet with wrapped ankles. Pose: crouched low, the body wound up and the arms pulled back.",
+    "references": [],
+    "estimated_usd": 0.02,
+    "output": "cache\\anim_1000081_key0-b84e7862770268e9.png"
+  },
+  {
+    "step": "key2",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "A single 2D side-view game monster sprite in a clean cel-shaded anime game art style with dark outlines and flat colours. The monster faces LEFT, is shown full body with its feet on the lower part of the picture, and fills about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture. The monster: a nimble raccoon-like brawler with grey fur and a dark eye mask, a ringed bushy tail, a red sash and bare feet with wrapped ankles. The picture shows this same monster in the previous key pose of an attack animation; draw this same monster, same design and same size, in a new pose. Pose: spinning with a high kick sweeping forward.",
+    "references": [
+      "anim_samples\\1000081_attack2\\keys\\key_0.png"
+    ],
+    "estimated_usd": 0.028,
+    "output": "cache\\anim_1000081_key2-d0f9b97a9dae2e5b.png"
+  },
+  {
+    "step": "key4",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "A single 2D side-view game monster sprite in a clean cel-shaded anime game art style with dark outlines and flat colours. The monster faces LEFT, is shown full body with its feet on the lower part of the picture, and fills about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture. The monster: a nimble raccoon-like brawler with grey fur and a dark eye mask, a ringed bushy tail, a red sash and bare feet with wrapped ankles. The picture shows this same monster in the previous key pose of an attack animation; draw this same monster, same design and same size, in a new pose. Pose: a low sweeping kick, one leg extended along the ground, the arms out for balance.",
+    "references": [
+      "anim_samples\\1000081_attack2\\keys\\key_2.png"
+    ],
+    "estimated_usd": 0.028,
+    "output": "cache\\anim_1000081_key4-aa76090516a678be.png"
+  },
+  {
+    "step": "inbetween1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a nimble raccoon-like brawler with grey fur and a dark eye mask, a ringed bushy tail, a red sash and bare feet with wrapped ankles: the first picture is the starting pose (crouched low, the body wound up and the arms pulled back), the second picture is the ending pose (spinning with a high kick sweeping forward). Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000081_attack2\\keys\\key_0.png",
+      "anim_samples\\1000081_attack2\\keys\\key_2.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000081_inbetween1-3f641d23169e66af.png"
+  },
+  {
+    "step": "inbetween3",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of one attack animation of a nimble raccoon-like brawler with grey fur and a dark eye mask, a ringed bushy tail, a red sash and bare feet with wrapped ankles: the first picture is the starting pose (spinning with a high kick sweeping forward), the second picture is the ending pose (a low sweeping kick, one leg extended along the ground, the arms out for balance). Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. Keep exactly the same character design, proportions, colours, line work, shading and 2D game-sprite art style as the reference pictures. Side view, the character faces LEFT like in the references. Full body, the same size and the same foot position on the picture as in the references. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no effects, nothing else in the picture.",
+    "references": [
+      "anim_samples\\1000081_attack2\\keys\\key_2.png",
+      "anim_samples\\1000081_attack2\\keys\\key_4.png"
+    ],
+    "estimated_usd": 0.036,
+    "output": "cache\\anim_1000081_inbetween3-6c82c463bbc5e51d.png"
+  }
+]

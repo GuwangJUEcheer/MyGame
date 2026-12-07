@@ -17,20 +17,25 @@ BENCHMARK = sage_mode.BENCHMARK
 
 
 class SageRulesTests(unittest.TestCase):
-    def test_the_benchmark_is_the_susanoo_second_stage(self):
+    def test_the_benchmark_is_the_fixed_part_of_the_sage_budget(self):
         self.assertEqual(CATALOG.get_cultivation_stage('XieLunYan', 7)['name'], '万花筒写轮眼-须佐之男二阶段')
-        self.assertEqual((BENCHMARK['maxhp'], BENCHMARK['atk'], BENCHMARK['def']), (1_000_000, 420_000, 210_000))
-        self.assertEqual(game.FakeFlashSession._cultivation_attributes_from_catalog('XieLunYan', 7)['atk'], 42_000)
+        self.assertEqual((BENCHMARK['maxhp'], BENCHMARK['atk'], BENCHMARK['def']), (1_000_000, 20_000, 62_500))      # the fixed part on the 800万 budget; the +5% of the rest makes up the 40万 / 25万
+        self.assertEqual(game.FakeFlashSession._cultivation_attributes_from_catalog('XieLunYan', 7)['atk'], 153_035)      # the stage on the 800万 budget curve; the sage benchmark is its own constant
 
     def test_opening_the_mode_gives_exactly_the_benchmark(self):
         self.assertEqual(sage_mode.attributes(BENCHMARK, 0), BENCHMARK)
 
-    def test_every_refine_adds_100_attack_defence_evasion_and_1_critical_and_there_is_no_top(self):
-        for refines in (1, 10, 1_000, 100_000):
+    def test_each_of_the_first_thousand_refines_adds_100_attack_defence_evasion_and_1_critical(self):
+        for refines in (1, 10, 1_000):
             bonus = sage_mode.attributes(BENCHMARK, refines)
             self.assertEqual([bonus[k] - BENCHMARK.get(k, 0) for k in ('atk', 'def', 'avd', 'bsk')],
                              [100 * refines, 100 * refines, 100 * refines, refines], refines)
             self.assertEqual(bonus['maxhp'], BENCHMARK['maxhp'])
+
+    def test_past_the_free_refines_each_one_adds_less_but_the_bonus_never_stops_growing(self):
+        attack = [sage_mode.attributes(BENCHMARK, refines)['atk'] for refines in (1_000, 2_000, 11_000, 101_000)]
+        steps = [(b - a) / n for a, b, n in zip(attack, attack[1:], (1_000, 9_000, 90_000))]
+        self.assertEqual((attack == sorted(set(attack)), steps == sorted(steps, reverse=True), steps[0] < 100), (True, True, True))
 
     def test_only_the_wire_ceiling_stops_the_numbers(self):
         huge = sage_mode.attributes(BENCHMARK, 10 ** 12)
@@ -166,14 +171,14 @@ class SageSessionTests(unittest.TestCase):
         return [session._unscaled_current_attack(), session._unscaled_current_defence(),
                 session._unscaled_current_critical(), session._unscaled_current_evasion()]
 
-    def test_the_mode_makes_attack_defence_critical_and_evasion_four_times_what_they_were(self):
+    def test_the_mode_makes_attack_defence_critical_and_evasion_five_per_cent_more(self):
         base = {attribute: 1_000 for attribute in game.CultivationAttribute}
         self.session._base_attribute_bonuses = Mock(return_value=base)
         self.reach(1, refines=0, active=False)
         self.assertEqual(self.stats(), [1_000] * 4)
         self.reach(1, refines=0, active=True)
         flat = [BENCHMARK['atk'], BENCHMARK['def'], 0, 0]
-        self.assertEqual(self.stats(), [4 * (1_000 + extra) for extra in flat])
+        self.assertEqual(self.stats(), [round(1.05 * (1_000 + extra)) for extra in flat])      # 5% more, no longer four times
 
     def test_turning_the_mode_on_shows_its_icon_and_turning_it_off_takes_it_away(self):
         self.reach(3, energy=50)
@@ -210,7 +215,7 @@ class SageSessionTests(unittest.TestCase):
     def test_the_refines_raise_the_bonus_without_end(self):
         for refines in (10, 1_000, 100_000):
             self.reach(1, refines=refines, active=True)
-            self.assertEqual(self.session._sage_attributes()['atk'], BENCHMARK['atk'] + 100 * refines, refines)
+            self.assertEqual(self.session._sage_attributes()['atk'], sage_mode.attributes(BENCHMARK, refines)['atk'], refines)
 
     def test_the_mode_burns_one_energy_every_six_seconds_and_ends_at_zero(self):
         self.reach(1, energy=sage_mode.ENTER_MINIMUM)
@@ -316,7 +321,7 @@ class SageSessionTests(unittest.TestCase):
         self.assertEqual((level_name, refines), ('六道仙人之境', 90))
         self.assertEqual((level, energy, cap, active, next_cost, absorb_cost, absorb_gain, art_cost, multiplier),
                          (10, 77, 200, 1, 100_000, 100_000, 20, 300_000, 300))
-        self.assertEqual((bonus[0], bonus[2], bonus[3]), (1_000_000, 420_000 + 9_000, 210_000 + 9_000))
+        self.assertEqual((bonus[0], bonus[2], bonus[3]), (1_000_000, 20_000 + 9_000, 62_500 + 9_000))
         self.assertEqual((count, arts), (2, [FIRE_JUTSU, 1, '火遁·烈炎斩', FIRE_JUTSU_2, 0, '火遁·凤仙花之术']))
 
     def test_every_request_answers_with_the_status(self):

@@ -17,8 +17,27 @@ class PetExperienceCapTests(unittest.TestCase):
             session.send_text = Mock()
             pet = game.PetState(unique_id=1, item_id=1, name='宠物')
             pet.level, pet.experience = game.PET_MAX_LEVEL, game.INT32_MAX - 5
-            session._grant_pet_experience(pet, 1_000, defer_save=True)
+            session._grant_pet_experience(pet, 1_000)
             self.assertEqual(pet.experience, game.INT32_MAX - 5)
+            store.flush_background_writes()
+            session._outbound_stop.set()
+            session._outbound_queue.put(None)
+            connection.close()
+
+
+    def test_a_pet_never_outgrows_its_owner(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = game.SinglePlayerStore(Path(folder) / 'player.json')
+            connection, _ = socket.socketpair()
+            session = game.FakeFlashSession(connection, ('127.0.0.1', 0), '127.0.0.1', store=store)
+            session.send_text = Mock()
+            session.character.level = 20
+            pet = game.PetState(unique_id=1, item_id=1, name='宠物')
+            pet.level, pet.experience = 18, 0
+            session._grant_pet_experience(pet, 10_000_000)
+            level_after_first_grant = pet.level
+            session._grant_pet_experience(pet, 10_000_000)
+            self.assertEqual((level_after_first_grant, pet.level), (20, 20))
             store.flush_background_writes()
             session._outbound_stop.set()
             session._outbound_queue.put(None)

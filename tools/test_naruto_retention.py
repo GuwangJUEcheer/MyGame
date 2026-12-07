@@ -60,15 +60,15 @@ class NarutoRetentionTests(unittest.TestCase):
         ids = self.session.world_state.scheduled_object_ids.get('monster-event:3', set())
         return [self.session.monsters[key] for key in ids if key in self.session.monsters]
 
-    def test_schedule_remains_one_daily_round_at_1830_on_line_three(self):
+    def test_schedule_is_four_daily_rounds_on_line_three(self):
         events = [row for row in self.catalog.scheduled_monster_events() if 5200017 in row['mobs']]
         self.assertEqual(len(events), 1)
-        self.assertEqual((events[0]['times'], events[0]['channel'], events[0]['duration']), (((18,30,0),),3,86400))
+        self.assertEqual((events[0]['times'], events[0]['channel'], events[0]['duration']), (((9,0,0),(11,30,0),(13,30,0),(18,30,0)),3,86400))
 
     def test_surviving_naruto_keeps_identity_and_hp_past_old_timeout_and_midnight(self):
         unit, = self.sync(epoch(15,18,30))
         unit.hp -= 1234
-        for when in (epoch(15,20,30), epoch(16,0), epoch(16,18,29,59)):
+        for when in (epoch(15,20,30), epoch(16,0), epoch(16,8,59,59)):         # the next round is 9:00
             units = self.sync(when)
             self.assertEqual(len(units), 1)
             self.assertIs(units[0], unit)
@@ -93,10 +93,10 @@ class NarutoRetentionTests(unittest.TestCase):
             count = len(self.session.drops)
             self.session._handle_monster_killed(unit)
         self.assertEqual(len(self.session.drops), count)
-        for when in (epoch(15,21), epoch(16,18,29,59)):
+        for when in (epoch(15,21), epoch(16,8,59,59)):
             self.sync(when)
             self.assertFalse(any(monster.hp > 0 for monster in self.session.monsters.values() if monster.template_id == 5200017))
-        new, = self.sync(epoch(16,18,30))
+        new, = self.sync(epoch(16,9,0))
         self.assertGreater(new.hp, 0)
 
     def test_first_visit_after_old_timeout_still_finds_naruto_only_on_correct_line(self):

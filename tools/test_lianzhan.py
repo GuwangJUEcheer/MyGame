@@ -1,4 +1,4 @@
-"""连斩 counts kills of monsters at or above the player's level, and any monster of level 80 or more."""
+"""连斩: a player of level 100 or lower counts monsters of his level minus 15 or more; a higher player counts monsters of level 100 or more."""
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -21,20 +21,26 @@ CARD_POOL = set(game.GAME_DATA_CATALOG.collection_card_candidates())
 
 
 def counts(player_level, monster_level):
+    session = game.FakeFlashSession
     player = SimpleNamespace(character=SimpleNamespace(level=player_level),
-                             LIANZHAN_ALWAYS_COUNTS_FROM_LEVEL=game.FakeFlashSession.LIANZHAN_ALWAYS_COUNTS_FROM_LEVEL)
+                             LIANZHAN_LOW_LEVEL_PLAYER_UP_TO=session.LIANZHAN_LOW_LEVEL_PLAYER_UP_TO,
+                             LIANZHAN_LEVEL_MARGIN=session.LIANZHAN_LEVEL_MARGIN,
+                             LIANZHAN_HIGH_LEVEL_MONSTER_FROM=session.LIANZHAN_HIGH_LEVEL_MONSTER_FROM)
     return game.FakeFlashSession._counts_for_lianzhan(player, monster_level)
 
 
 class LianzhanTests(unittest.TestCase):
-    def test_a_monster_at_or_above_the_player_counts(self):
-        self.assertEqual([counts(100, level) for level in (100, 101, 170, 300)], [True] * 4)
+    def test_a_player_of_level_100_or_lower_counts_monsters_of_his_level_minus_15_or_more(self):
+        self.assertEqual([counts(player, monster) for player, monster in ((45, 30), (45, 45), (45, 90), (100, 85), (100, 99), (10, 1))], [True] * 6)
 
-    def test_a_monster_of_level_80_or_more_counts_even_below_the_player(self):
-        self.assertEqual([counts(150, level) for level in (80, 99, 149)], [True] * 3)
+    def test_a_player_of_level_100_or_lower_does_not_count_monsters_more_than_15_below(self):
+        self.assertEqual([counts(player, monster) for player, monster in ((45, 29), (45, 1), (100, 84), (60, 20))], [False] * 4)
 
-    def test_a_weaker_monster_below_level_80_does_not_count(self):
-        self.assertEqual([counts(150, level) for level in (79, 50, 1)] + [counts(60, 59)], [False] * 4)
+    def test_a_player_above_level_100_counts_monsters_of_level_100_or_more(self):
+        self.assertEqual([counts(150, level) for level in (100, 101, 149, 170, 300)], [True] * 5)
+
+    def test_a_player_above_level_100_does_not_count_weaker_monsters(self):
+        self.assertEqual([counts(150, level) for level in (99, 80, 50, 1)] + [counts(101, 99)], [False] * 5)
 
 
 class NinthTierTests(unittest.TestCase):

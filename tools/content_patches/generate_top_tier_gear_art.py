@@ -1,13 +1,14 @@
 """Paint the 超影 / 六道 icons: one image-edit call per job of prepare_top_tier_gear_art.py, the reference board attached.
 
 The API key is read from the OPENAI_IMAGE_API_KEY environment variable and is never written to disk. Finished icons are skipped,
-so an interrupted run continues where it stopped. Item ids given as arguments limit the run to those items; --final paints the level-180 set.
+so an interrupted run continues where it stopped. Item ids given as arguments limit the run to those items; --final paints the level-180 set; --art-dir paints another brief's folder.
 """
 import base64
 import argparse
 import json
 import os
 import time
+from pathlib import Path
 import uuid
 import urllib.error
 import urllib.request
@@ -53,8 +54,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ids", type=int, nargs="*")
     parser.add_argument("--final", action="store_true")
+    parser.add_argument("--art-dir", type=Path, help="the folder of another brief (jobs.jsonl and originals), e.g. prepare_metal_holy_gear_art's")
     arguments = parser.parse_args()
-    art = FINAL_ART if arguments.final else ART
+    art = arguments.art_dir or (FINAL_ART if arguments.final else ART)
     jobs = [json.loads(line) for line in (art / "jobs.jsonl").read_text(encoding="utf-8").splitlines()]
     only = set(arguments.ids)
     for job in (job for job in jobs if not only or job["id"] in only):

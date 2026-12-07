@@ -2,6 +2,7 @@
 import socket
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -85,6 +86,33 @@ class SwordWarTests(unittest.TestCase):
         holder._warp_to_map(KONOHA)
         state = self.hub.artifact_wars[KUSANAGI]
         self.assertEqual((state.holder_id, bool(state.ground_drop_id), self.holds(holder, KUSANAGI)), (0, True, False))
+
+    def clock_packets_after_tick_with(self, seconds_left, ticks=1):
+        holder = self.sessions[0]
+        season_key = game.FakeFlashSession._artifact_war_phase()[2]
+        holder.artifact_war_last_exp_at = game.time.monotonic()
+        holder.send_text.reset_mock()
+        with patch.object(game.FakeFlashSession, '_artifact_war_phase', staticmethod(lambda now=None: ('open', seconds_left, season_key))):
+            for _ in range(ticks):
+                holder._tick_artifact_war()
+        clock = f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:'
+        return [call.args[0] for call in holder.send_text.call_args_list if call.args[0].startswith(clock)]
+
+    def test_the_countdown_over_the_head_waits_until_the_last_thirty_seconds(self):
+        self.assertEqual(self.clock_packets_after_tick_with(game.WARFIELD_CLOCK_SECONDS + 1), [])
+
+    def test_the_countdown_starts_once_with_the_seconds_left_when_thirty_remain(self):
+        packets = self.clock_packets_after_tick_with(game.WARFIELD_CLOCK_SECONDS, ticks=3)
+        self.assertEqual(packets, [f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30'])
+
+    def test_the_countdown_is_started_once_by_whatever_calls_it_in_the_last_thirty_seconds(self):
+        holder = self.sessions[0]
+        holder.send_text.reset_mock()
+        holder._send_system_chat = Mock()
+        for seconds_left in (3_000, 31, 30, 29):
+            holder._show_warfield_clock_when_due(seconds_left, '神器战场')
+        self.assertEqual(([call.args[0] for call in holder.send_text.call_args_list], holder._send_system_chat.call_args_list),
+                         ([f'{game.op(game.ServerOpcode.OPEN_PVP_ACTION)}:8:30'], [unittest.mock.call('神器战场即将关闭，30秒后将被传送出去。')]))
 
     def test_when_the_war_ends_the_holder_keeps_the_sword_for_seven_days(self):
         holder = self.sessions[0]

@@ -1,14 +1,24 @@
-# Backups, generated output, player data, logs and bundled runtimes are not tracked
+﻿# Backups, generated output, player data and logs are not tracked. The bundled Python (runtime/) and browser (FlashBrowser/) ARE, so that a
+# git clone runs as it is; only the browser's caches and logs stay out, and libcef.dll (over GitHub's 100 MB limit) travels zipped.
 backups/
 output/
 save/
 logs/
 tmp/
-runtime/
 resources/
-NyaMicroClient/
+FlashBrowser/Caches/
+FlashBrowser/Logs/
+FlashBrowser/Assets/CefSharp/libcef.dll
+launcher-settings.json
 *.bak
 *.bak-*
 *.pyc
 __pycache__/
 local-server.pid
+# Asset pipeline (tools/asset_pipeline): exported PNG/SVG/GIF and scan caches are regenerated; manifest/ is tracked.
+assets/exported/
+assets/cache/
+assets/asset_pipeline.local.json
+
+# staged copies of the movie art (rebuilt from movie_expansion/cache by tools/content_patches/add_movie_expansion.py)
+movie_expansion/*/art/

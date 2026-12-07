@@ -1,0 +1,424 @@
+[
+  {
+    "step": "design",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The picture(s) show one character. Draw this character as a Q-version chibi game boss sprite. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: standing still in a relaxed idle pose. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png"
+    ],
+    "estimated_usd": 0.028,
+    "status": "ok",
+    "output": "boss_q\\2100259\\design.png"
+  },
+  {
+    "step": "stand_key2",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'stand' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: standing still in the same idle pose, body slightly lower as if breathing out, a tiny sway. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\stand_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\stand_2.png"
+  },
+  {
+    "step": "move_key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 1 pictures show the original character and its Q-version design; Draw ONE new key pose of the animation 'move' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: a walking step, the front foot reaching forward, the back foot behind, body leaning slightly forward (contact pose of a walk cycle). A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.036,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\move_0.png"
+  },
+  {
+    "step": "move_key2",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'move' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: mid-stride of the walk, the feet passing each other, the body at its highest point (passing pose). A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\move_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\move_2.png"
+  },
+  {
+    "step": "move_key4",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'move' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: the opposite walking step, the other foot reaching forward, body leaning slightly forward (the other contact pose). A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\move_2.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\move_4.png"
+  },
+  {
+    "step": "attack1_key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 1 pictures show the original character and its Q-version design; Draw ONE new key pose of the animation 'attack1' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: wind-up of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame is the first part: drawing back and crouching, anticipation. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.036,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\attack1_0.png"
+  },
+  {
+    "step": "attack1_key3",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'attack1' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: charge of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame: gathering power at the fullest wind-up, about to release. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\attack1_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\attack1_3.png"
+  },
+  {
+    "step": "attack1_key5",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'attack1' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: impact of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame: the strike at its farthest reach, the moment of hitting. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\attack1_3.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\attack1_5.png"
+  },
+  {
+    "step": "attack1_key7",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'attack1' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: recovery of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame: straightening back up after the strike. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\attack1_5.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\attack1_7.png"
+  },
+  {
+    "step": "attack2_key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 1 pictures show the original character and its Q-version design; Draw ONE new key pose of the animation 'attack2' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: wind-up of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame is the first part: drawing back, anticipation. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.036,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\attack2_0.png"
+  },
+  {
+    "step": "attack2_key3",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'attack2' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: charge of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame: gathering power at its fullest, about to release. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\attack2_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\attack2_3.png"
+  },
+  {
+    "step": "attack2_key5",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'attack2' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: release of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame: the moment the attack is fired out, at its farthest reach. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\attack2_3.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\attack2_5.png"
+  },
+  {
+    "step": "attack2_key7",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'attack2' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: recovery of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame: lowering and settling back after the attack. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\attack2_5.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\attack2_7.png"
+  },
+  {
+    "step": "hit1_key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 1 pictures show the original character and its Q-version design; Draw ONE new key pose of the animation 'hit1' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: getting hit: flinching, the head and body jerked back a little, eyes squeezed. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.036,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\hit1_0.png"
+  },
+  {
+    "step": "hit1_key1",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'hit1' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: getting hit: recoiling hard, leaning far back with the head thrown back, off balance. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\hit1_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\hit1_1.png"
+  },
+  {
+    "step": "die1_key0",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 1 pictures show the original character and its Q-version design; Draw ONE new key pose of the animation 'die1' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: defeated: staggering, hunched over, one knee or leg buckling. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.036,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\die1_0.png"
+  },
+  {
+    "step": "die1_key2",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'die1' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: defeated: falling, the body tipping over backwards, arms flung out. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\die1_0.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\die1_2.png"
+  },
+  {
+    "step": "die1_key4",
+    "model": "dola-seedream-5-5-261028",
+    "prompt": "The first 2 pictures show the original character and its Q-version design; the last picture is the previous key pose of this animation. Draw ONE new key pose of the animation 'die1' of the same Q-version character, same design, same size. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. Pose: defeated: lying flat and motionless on the ground, completely collapsed, the final settled pose. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\refs\\ref0.png",
+      "boss_q\\2100259\\design.png",
+      "boss_q\\2100259\\keys\\die1_2.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\keys\\die1_4.png"
+  },
+  {
+    "step": "stand_inter1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'stand' of one Q-version character: the first picture is the starting pose (standing still in a relaxed idle pose, chest slightly raised as if breathing in), the second picture is the ending pose (standing still in the same idle pose, body slightly lower as if breathing out, a tiny sway); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\stand_0.png",
+      "boss_q\\2100259\\keys\\stand_2.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\stand_1.png"
+  },
+  {
+    "step": "stand_inter3",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'stand' of one Q-version character: the first picture is the starting pose (standing still in the same idle pose, body slightly lower as if breathing out, a tiny sway), the second picture is the ending pose (standing still in a relaxed idle pose, chest slightly raised as if breathing in); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\stand_2.png",
+      "boss_q\\2100259\\keys\\stand_0.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\stand_3.png"
+  },
+  {
+    "step": "move_inter1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'move' of one Q-version character: the first picture is the starting pose (a walking step, the front foot reaching forward, the back foot behind, body leaning slightly forward (contact pose of a walk cycle)), the second picture is the ending pose (mid-stride of the walk, the feet passing each other, the body at its highest point (passing pose)); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\move_0.png",
+      "boss_q\\2100259\\keys\\move_2.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\move_1.png"
+  },
+  {
+    "step": "move_inter3",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'move' of one Q-version character: the first picture is the starting pose (mid-stride of the walk, the feet passing each other, the body at its highest point (passing pose)), the second picture is the ending pose (the opposite walking step, the other foot reaching forward, body leaning slightly forward (the other contact pose)); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\move_2.png",
+      "boss_q\\2100259\\keys\\move_4.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\move_3.png"
+  },
+  {
+    "step": "move_inter5",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'move' of one Q-version character: the first picture is the starting pose (the opposite walking step, the other foot reaching forward, body leaning slightly forward (the other contact pose)), the second picture is the ending pose (a walking step, the front foot reaching forward, the back foot behind, body leaning slightly forward (contact pose of a walk cycle)); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\move_4.png",
+      "boss_q\\2100259\\keys\\move_0.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\move_5.png"
+  },
+  {
+    "step": "attack1_inter1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'attack1' of one Q-version character: the first picture is the starting pose (wind-up of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame is the first part: drawing back and crouching, anticipation), the second picture is the ending pose (charge of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame: gathering power at the fullest wind-up, about to release); the third picture is the character's design. Draw ONE in-between pose that is 33 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\attack1_0.png",
+      "boss_q\\2100259\\keys\\attack1_3.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\attack1_1.png"
+  },
+  {
+    "step": "attack1_inter2",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'attack1' of one Q-version character: the first picture is the starting pose (wind-up of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame is the first part: drawing back and crouching, anticipation), the second picture is the ending pose (charge of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame: gathering power at the fullest wind-up, about to release); the third picture is the character's design. Draw ONE in-between pose that is 67 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\attack1_0.png",
+      "boss_q\\2100259\\keys\\attack1_3.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\attack1_2.png"
+  },
+  {
+    "step": "attack1_inter4",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'attack1' of one Q-version character: the first picture is the starting pose (charge of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame: gathering power at the fullest wind-up, about to release), the second picture is the ending pose (impact of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame: the strike at its farthest reach, the moment of hitting); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\attack1_3.png",
+      "boss_q\\2100259\\keys\\attack1_5.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\attack1_4.png"
+  },
+  {
+    "step": "attack1_inter6",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'attack1' of one Q-version character: the first picture is the starting pose (impact of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame: the strike at its farthest reach, the moment of hitting), the second picture is the ending pose (recovery of this attack: a quick palm strike: steps back, draws one hand back, then steps in and thrusts the open hand forward. This frame: straightening back up after the strike); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\attack1_5.png",
+      "boss_q\\2100259\\keys\\attack1_7.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\attack1_6.png"
+  },
+  {
+    "step": "attack2_inter1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'attack2' of one Q-version character: the first picture is the starting pose (wind-up of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame is the first part: drawing back, anticipation), the second picture is the ending pose (charge of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame: gathering power at its fullest, about to release); the third picture is the character's design. Draw ONE in-between pose that is 33 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\attack2_0.png",
+      "boss_q\\2100259\\keys\\attack2_3.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\attack2_1.png"
+  },
+  {
+    "step": "attack2_inter2",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'attack2' of one Q-version character: the first picture is the starting pose (wind-up of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame is the first part: drawing back, anticipation), the second picture is the ending pose (charge of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame: gathering power at its fullest, about to release); the third picture is the character's design. Draw ONE in-between pose that is 67 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\attack2_0.png",
+      "boss_q\\2100259\\keys\\attack2_3.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\attack2_2.png"
+  },
+  {
+    "step": "attack2_inter4",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'attack2' of one Q-version character: the first picture is the starting pose (charge of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame: gathering power at its fullest, about to release), the second picture is the ending pose (release of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame: the moment the attack is fired out, at its farthest reach); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\attack2_3.png",
+      "boss_q\\2100259\\keys\\attack2_5.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\attack2_4.png"
+  },
+  {
+    "step": "attack2_inter6",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'attack2' of one Q-version character: the first picture is the starting pose (release of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame: the moment the attack is fired out, at its farthest reach), the second picture is the ending pose (recovery of this attack: a ranged spell: both hands raised, dark purple energy gathers between them, then pushes both palms forward. This frame: lowering and settling back after the attack); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\attack2_5.png",
+      "boss_q\\2100259\\keys\\attack2_7.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\attack2_6.png"
+  },
+  {
+    "step": "die1_inter1",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'die1' of one Q-version character: the first picture is the starting pose (defeated: staggering, hunched over, one knee or leg buckling), the second picture is the ending pose (defeated: falling, the body tipping over backwards, arms flung out); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\die1_0.png",
+      "boss_q\\2100259\\keys\\die1_2.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\die1_1.png"
+  },
+  {
+    "step": "die1_inter3",
+    "model": "dola-seedream-5-0-flash-260915",
+    "prompt": "Two key poses of the animation 'die1' of one Q-version character: the first picture is the starting pose (defeated: falling, the body tipping over backwards, arms flung out), the second picture is the ending pose (defeated: lying flat and motionless on the ground, completely collapsed, the final settled pose); the third picture is the character's design. Draw ONE in-between pose that is 50 percent of the way from the first pose to the second, as a smooth middle step of the same movement, without changing the character. The character: a woman with long straight light-brown hair framing her face, pale grey eyes, a purple mark on her cheek, and a confident half-smile; dark outfit. A cute Q-version chibi 2D game boss sprite: a big head, short body, thick clean dark outlines, flat cel shading, bright clear colours. Keep the character's design as close to the reference picture as possible: the same silhouette, hair, costume, accessories, colour scheme and proportions of its parts. Side view, the character faces LEFT. Full body, feet on the lower part of the picture, filling about 80 percent of the picture height. Plain flat pure magenta (#FF00FF) background, no ground, no shadow, no text, no frame, no other characters, nothing else in the picture.",
+    "references": [
+      "boss_q\\2100259\\keys\\die1_2.png",
+      "boss_q\\2100259\\keys\\die1_4.png",
+      "boss_q\\2100259\\design.png"
+    ],
+    "estimated_usd": 0.044,
+    "status": "ok",
+    "output": "boss_q\\2100259\\inbetween\\die1_3.png"
+  }
+]

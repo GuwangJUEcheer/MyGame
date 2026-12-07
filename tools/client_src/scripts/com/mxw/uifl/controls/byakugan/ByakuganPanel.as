@@ -29,6 +29,10 @@ package com.mxw.uifl.controls.byakugan
 
       private var _banner:MovieClip;
 
+      private var _tenseiganBanner:MovieClip;
+
+      private var _blessing:int;
+
       private var _stateLabel:MLabel;
 
       private var _progressBar:MBar;
@@ -38,8 +42,6 @@ package com.mxw.uifl.controls.byakugan
       private var _descField:TextArea2;
 
       private var _openButton:MButton3;
-
-      private var _feedButton:MButton3;
 
       private var _stage:int;
 
@@ -70,37 +72,72 @@ package com.mxw.uifl.controls.byakugan
          this._descField = new TextArea2();
          this._descField.paddingH = this._descField.paddingV = 0;
          this._descField.hasGlow = true;
-         this._descField.setSize(300,44);
+         this._descField.setSize(300,58);
          this._descField.setPosition(15,304);
          addChild(this._descField);
-         this._openButton = this.createButton("激活白眼",ByakuganProcessor.OPEN,312);
-         this._feedButton = this.createButton("注入精魄",ByakuganProcessor.FEED,334);
-         this.showStatus(ByakuganManager.getInstance().stage,ByakuganManager.getInstance().count);
+         this._openButton = this.createButton("激活白眼",-1,312);
+         this._openButton.addEventListener(MouseEvent.CLICK,this.onMainButton);
+         this.showStatus(ByakuganManager.getInstance().stage,ByakuganManager.getInstance().count,ByakuganManager.getInstance().blessing);
+      }
+
+      private function onMainButton(param1:MouseEvent) : void
+      {
+         ByakuganProcessor.getInstance().request(this._stage < 1 ? ByakuganProcessor.OPEN : ByakuganProcessor.BREAKTHROUGH);
       }
 
       public function refresh() : void
       {
          ByakuganProcessor.getInstance().request(ByakuganProcessor.STATUS);
-         this.showStatus(ByakuganManager.getInstance().stage,ByakuganManager.getInstance().count);
+         this.showStatus(ByakuganManager.getInstance().stage,ByakuganManager.getInstance().count,ByakuganManager.getInstance().blessing);
       }
 
-      public function showStatus(param1:int, param2:int) : void
+      public function showStatus(param1:int, param2:int, param3:int) : void
       {
          this._stage = param1;
          this._count = param2;
-         var _loc3_:int = this.requirement();
-         this._progressBar.setData(param2,_loc3_);
-         this.updateAttributes(_loc3_);
-         this._stateLabel.htmlText = this.stateText(_loc3_);
+         this._blessing = param3;
+         var _loc4_:int = this.requirement();
+         this.showBanner();
+         this._progressBar.setData(param2,_loc4_);
+         this.updateAttributes(_loc4_);
+         this._stateLabel.htmlText = this.stateText(_loc4_);
          this._descField.htmlText = this.descriptionText();
-         this._openButton.enabled = param1 < 1;
-         this._feedButton.enabled = param1 >= 1 && param2 < _loc3_;
+         this._openButton.text = param1 < 1 ? "激活白眼" : (param1 == 1 ? "突破转生眼" : "转生眼");
+         this._openButton.enabled = param1 < 1 || param1 == 1 && param2 >= _loc4_;
+      }
+
+      private function showBanner() : void
+      {
+         if(this._stage >= 2 && this._tenseiganBanner == null)
+         {
+            this._tenseiganBanner = new UISwfMovieClipAgent("UISwf_BaiYan2_Image",true).mcIgnoreLoading;
+            this._tenseiganBanner.x = this._tenseiganBanner.y = 3;
+            this._tenseiganBanner.mouseChildren = this._tenseiganBanner.mouseEnabled = false;
+            addChildAt(this._tenseiganBanner,getChildIndex(this._banner) + 1);
+         }
+         this._banner.visible = this._stage < 2;
+         if(this._tenseiganBanner != null)
+         {
+            this._tenseiganBanner.visible = this._stage >= 2;
+         }
       }
 
       private function stageConfig(param1:String) : Object
       {
          var _loc2_:Object = ImgUtil.getImg(ImgType.Etc,"Byakugan");
+         return ObjectAccessor.getFromObject(_loc2_,[this._stage >= 2 ? "stage2" : "stage1",param1]);
+      }
+
+      private function firstStageConfig(param1:String) : Object
+      {
+         var _loc2_:Object = ImgUtil.getImg(ImgType.Etc,"Byakugan");
          return ObjectAccessor.getFromObject(_loc2_,["stage1",param1]);
+      }
+
+      private function breakthroughConfig() : Object
+      {
+         var _loc1_:Object = ImgUtil.getImg(ImgType.Etc,"Byakugan");
+         return ObjectAccessor.getFromObject(_loc1_,["stage2","stageUp"]);
       }
 
       private function requirement() : int
@@ -115,27 +152,37 @@ package com.mxw.uifl.controls.byakugan
          {
             return "状态：<font color='#ff6666'>未激活</font>";
          }
+         var _loc2_:String = this._stage >= 2 ? "转生眼　" : "";
          if(this._count >= param1)
          {
-            return "状态：<font color='#66ff66'>圆满</font>";
+            if(this._stage < 2)
+            {
+               return "状态：<font color='#66ff66'>圆满</font>　祝福值：" + this._blessing + "/" + int(this.breakthroughConfig()["zhufu_show"]);
+            }
+            return _loc2_ + "状态：<font color='#66ff66'>圆满</font>";
          }
-         return "状态：修炼中（" + this._count + "/" + param1 + "）";
+         return _loc2_ + "状态：修炼中（" + this._count + "/" + param1 + "）";
       }
 
       private function descriptionText() : String
       {
-         var _loc1_:Object = this.stageConfig("stageUp");
+         var _loc1_:Object = this.firstStageConfig("stageUp");
          var _loc2_:Object = this.stageConfig("levelUp");
-         var _loc3_:String = "";
-         if(_loc1_)
+         var _loc3_:Object = this.breakthroughConfig();
+         var _loc4_:String = "";
+         if(this._stage < 2 && _loc1_)
          {
-            _loc3_ += "激活：" + StringTool.getItemString(int(_loc1_["needItemId"])) + "×" + _loc1_["needItemCnt"] + "<br/>";
+            _loc4_ += "激活：柔拳达到八卦宗掌波以上，" + StringTool.getItemString(int(_loc1_["needItemId"])) + "×" + _loc1_["needItemCnt"] + "<br/>";
          }
          if(_loc2_)
          {
-            _loc3_ += "修炼：" + StringTool.getItemString(int(_loc2_["itemId"])) + "×" + _loc2_["maxItemCnt"] + "<br/>";
+            _loc4_ += "修炼：在背包中使用" + StringTool.getItemString(int(_loc2_["itemId"])) + "×" + _loc2_["maxItemCnt"] + "<br/>";
          }
-         return _loc3_ + "圆满后：柔拳加成×5，八卦空掌伤害×2";
+         if(this._stage < 2 && _loc3_)
+         {
+            _loc4_ += "突破转生眼：" + StringTool.getItemString(int(_loc3_["needItemId"])) + "×" + _loc3_["needItemCnt"] + "/次，祝福值" + _loc3_["zhufu_min"] + "-" + _loc3_["zhufu_max"] + "<br/>";
+         }
+         return _loc4_ + "白眼圆满后：柔拳加成×5，八卦空掌伤害×2";
       }
 
       private function updateAttributes(param1:int) : void
@@ -202,10 +249,13 @@ package com.mxw.uifl.controls.byakugan
          _loc4_.y = param3;
          _loc4_.text = param1;
          addChild(_loc4_);
-         _loc4_.addEventListener(MouseEvent.CLICK,function(event:MouseEvent):void
+         if(action >= 0)
          {
-            ByakuganProcessor.getInstance().request(action);
-         });
+            _loc4_.addEventListener(MouseEvent.CLICK,function(event:MouseEvent):void
+            {
+               ByakuganProcessor.getInstance().request(action);
+            });
+         }
          return _loc4_;
       }
    }

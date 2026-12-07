@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Standard-library local game server with persistent accounts and multiplayer worlds."""
 
 from __future__ import annotations
@@ -26,17 +26,20 @@ import time
 import traceback
 import zlib
 from contextlib import nullcontext
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from dataclasses import asdict, dataclass, field, replace
 from enum import Enum, IntEnum
 from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from amf3 import Amf3Reader
 import eye_mastery
+import imported_transform_cards
 import max_equipment
 import sage_mode
 
+from save_persistence import SAVE_SERVICE, SaveFile
 from multiplayer_backend import (
     ACCOUNT_SERVICE,
     TUTOR_LEVEL,
@@ -45,6 +48,7 @@ from multiplayer_backend import (
     AccountService,
 )
 from arena_bots import ArenaBotRoster
+from pack_drops import PackDropRules
 from editor_runtime_config import (
     BALANCE_DEFAULTS,
     FORMULA_DEFAULTS,
@@ -53,7 +57,7 @@ from editor_runtime_config import (
     conditions_match,
     deep_merge as runtime_deep_merge,
 )
-from gm_state import GM_STATE, MANUAL_RANK_TYPES
+from gm_state import GM_STATE
 
 
 XOR_KEY = "nehc6666123.."
@@ -75,8 +79,15 @@ DEFAULT_SCHEDULED_MONSTER_EVENT_SECONDS = 2 * 60 * 60
 WELCOME_ANNOUNCEMENT_REPEAT_SECONDS = 5 * 60
 # Leaderboards the operator turned off: never counted, never awarded a title.
 CARD_NODES_PER_LEVEL = 100  # node ids are scanned 0..99 within one album level
+def opened_mai_count(progression: Any) -> int:
+    """The 八门 ranking counts opened acupoints (the per-point 八门:<gate>:<mai> counters), not the gate stage."""
+    return sum(
+        max(0, count) for key, count in progression.stage_progress.items() if key.startswith("八门:")
+    )
+
+
+SPECIAL_SKILL_IDS = range(9_029, 9_034)  # the five skills of the client's 特别技能 tab (Job0.SpecialSkill1..5)
 UNRANKED_BADGE_TYPES = frozenset({"BYAKUGAN"})  # everyone who qualifies gets the badge, not only the top ten
-HIDDEN_RANKING_TYPES = frozenset({"MENGMEI_PH", "SHUAIGE_PH"})
 SHINRA_TENSEI_SKILL_ID = 4_009
 SHINRA_TENSEI_FIXED_COOLDOWN_MS = 5_000
 # A large-area hit can create one money packet plus several item packets for
@@ -142,17 +153,41 @@ TOTSUKA_BLADE_FORMS = frozenset({20_100_001, 20_200_001})
 KUSANAGI_SWORD_ITEM_ID = 17_100_001
 KUSANAGI_SHARINGAN_FACE_ID = 10_000_097
 KUSANAGI_SHARINGAN_REQUIRED_STAGE = 9
-# 须佐能乎 shows on its own once the 写轮眼 reaches the stage: the purple 十拳剑
-# effect for 须佐一/二阶段, and the purple gourd-sword body for 完全体须佐能乎 onward.
-SUSANOO_FIRST_STAGE, SUSANOO_COMPLETE_STAGE = 6, 8
-SUSANOO_STAGE_FACE = 10_000_091  # 2.5x copy of 10_000_039; the original stays the equippable 十拳剑 effect
-SUSANOO_COMPLETE_FACE = 10_000_090
+# 须佐能乎 shows on its own once the 写轮眼 reaches the stage: one form per stage from SUSANOO_FIRST_STAGE on (the skeleton 一阶, the muscled
+# 二阶, the armoured 完全体). It follows the 写轮眼 panel's own effect switch (跟随实际 or any stage), so a player picks a form, or none by picking a stage below 6.
+SUSANOO_FACES = (10_000_091, 10_000_092, 10_000_090)
+SUSANOO_FIRST_STAGE = 6
+SUSANOO_COMPLETE_STAGE = SUSANOO_FIRST_STAGE + len(SUSANOO_FACES) - 1
+SUSANOO_SLANT_FACE = 10_000_093          # the complete 须佐 seen slanting from above; the default one stands level
+SLANT_OPTION = 1_000 + SUSANOO_COMPLETE_STAGE     # its value in the effect switch (not a stage: the client never sees it as one)
+# Painted 须佐 variants the player picks in the 写轮眼 effect switch: option value -> (effect face, menu label, 写轮眼 stage that unlocks it).
+SWORD_OPTION = 2_010      # the equipped 十拳剑's own effect, picked in the same switch; equipping the sword alone never shows it
+SUSANOO_VARIANTS = {
+    2_001: (10_000_300, "须佐二阶段特殊1", SUSANOO_FIRST_STAGE + 1),
+    2_002: (10_000_301, "须佐二阶段特殊2", SUSANOO_FIRST_STAGE + 1),
+    2_003: (10_000_302, "须佐一阶段赤红", SUSANOO_FIRST_STAGE),
+}
 
 
-def susanoo_face_for_stage(sharingan_stage: int) -> int:
-    if sharingan_stage >= SUSANOO_COMPLETE_STAGE:
-        return SUSANOO_COMPLETE_FACE
-    return SUSANOO_STAGE_FACE if sharingan_stage >= SUSANOO_FIRST_STAGE else 0
+SUSANOO_FORM_NAMES = ("骷髅", "二阶", "完全体")
+STATE_QUERY_BELOW = -50      # a client value below this asks for the effect switch state (it opens the picker) instead of choosing
+
+
+def susanoo_form_for_stage(shown_stage: int) -> int:
+    """1-based form shown at this stage of the 写轮眼 (the newest one from the last stage on); 0 when the stage shows none."""
+    return max(0, min(len(SUSANOO_FACES), shown_stage - SUSANOO_FIRST_STAGE + 1))
+
+
+def susanoo_face_for_stage(shown_stage: int, slanted: bool = False) -> int:
+    form = susanoo_form_for_stage(shown_stage)
+    face = SUSANOO_FACES[form - 1] if form > 0 else 0
+    return SUSANOO_SLANT_FACE if slanted and face == SUSANOO_FACES[-1] else face
+
+
+def susanoo_option_label(stage_name: str, stage: int) -> str:
+    """The name of a stage in the effect switch's menu (only 120 px wide): a stage that shows a 须佐 form is named after the form."""
+    form = susanoo_form_for_stage(stage)
+    return f"须佐·{SUSANOO_FORM_NAMES[form - 1]}" if form else stage_name
 
 
 def resolve_ling_face(
@@ -160,8 +195,11 @@ def resolve_ling_face(
     ling_item_id: int | None,
     kusanagi_item_id: int | None,
     sharingan_stage: int,
+    shown_stage: int | None = None,
+    slanted: bool = False,
+    variant: int = 0,
 ) -> int:
-    """The avatar's effect face: Kusanagi's, an equipped 十拳剑's, else the stage's 须佐."""
+    """The avatar's effect face: Kusanagi's, an equipped 十拳剑's, else the stage's 须佐 (the complete one level, or slanting when the player picked that)."""
     selected_face = max(0, selected_face)
     if selected_face == KUSANAGI_SHARINGAN_FACE_ID:
         owns_kusanagi = (
@@ -169,9 +207,11 @@ def resolve_ling_face(
             and sharingan_stage >= KUSANAGI_SHARINGAN_REQUIRED_STAGE
         )
         return selected_face if owns_kusanagi else 0
-    if ling_item_id in TOTSUKA_BLADE_FORMS:
+    if ling_item_id in TOTSUKA_BLADE_FORMS and variant == SWORD_OPTION:
         return selected_face or GAME_DATA_CATALOG.ling_qi_advance_face(ling_item_id)
-    return susanoo_face_for_stage(sharingan_stage)
+    if variant in SUSANOO_VARIANTS and sharingan_stage >= SUSANOO_VARIANTS[variant][2]:
+        return SUSANOO_VARIANTS[variant][0]
+    return susanoo_face_for_stage(sharingan_stage if shown_stage is None else shown_stage, slanted)
 
 
 @dataclass(frozen=True)
@@ -217,6 +257,10 @@ OROCHIMARU_BOSS_ID = 2_100_101
 EDO_HOKAGE_IDS = (2_100_098, 2_100_099, 2_100_118, 2_100_128)
 # 九尾之乱: the event's boss is the masked man, who keeps five shields and calls a 大佛 as his life falls (see BOSS_SUMMONS).
 MASKED_MAN_ID, GREAT_BUDDHA_ID = 2_100_165, 2_100_166
+# 【四战】鸣人影分身 stays in the world, changing map every half hour (Huodong event 19), and turns into the 九尾 form when he falls.
+# While either body is on a map he goes after every player there who carries crime and leaves the others alone.
+SAGE_NARUTO_CLONE_ID, NARUTO_NINE_TAILS_ID, NINE_TAIL_CLONE_ID = 2_100_170, 2_100_171, 2_100_061
+CRIMINAL_HUNTER_TEMPLATES = frozenset({SAGE_NARUTO_CLONE_ID, NARUTO_NINE_TAILS_ID})
 WATER_WALL_SKILL_ID = 9_466
 FOUR_WAR_BOSS_IDS = FIVE_KAGE_BOSS_IDS + OBITO_IDS + EDO_KAGE_IDS + (MASKED_MAN_ID,)   # the bosses that keep shields and may turn into a second form
 GAARA_BOSS_ID, SHUKAKU_BOSS_ID = 2_100_073, 2_100_074
@@ -231,11 +275,18 @@ KAGE_SHIELD_SKILLS = {
     9_415: ("copy_add_atk", 100.0, 30.0),          # 八门遁甲: 迈特凯's attack doubles for 30 seconds
     WATER_WALL_SKILL_ID: ("copy_damage_reduce", 80.0, 8.0),   # 水陣壁: the masked man takes 80% less for 8 seconds
     9_461: ("copy_add_atk", 40.0, 20.0),           # 仙人模式: 仙人兜's attack rises by 40% for 20 seconds
+    9_478: ("kaiten_reflect", 15.0, 6.0),          # 回天: 日向宁次 sends 15% of every hit on him back at the attacker for 6 seconds
 }
 DUST_RELEASE_SKILL_ID = 9_405
 
 # 元宝袋: a bag on the ground that, picked up, adds yuanbao (the paid balance, cash_money) at once.
 YUANBAO_BAG_ID, YUANBAO_BAG_USE_TYPE = 15_050_001, "yuanbao_bag"
+# A public world Boss also drops one 元宝袋 that holds its level x 20 yuanbao.
+WORLD_BOSS_YUANBAO_PER_LEVEL = 20
+# ... and, every time, one of ten 写轮眼 helpers at 10% each (unbound): the nine 写轮眼祝福丹 from 小 to 尊 and the 写轮眼幸运符.
+LUCKY_CHARM_ID, BLESSING_PILL_FIRST_ID, BLESSING_PILL_TIERS = 15_025_001, 15_025_002, 9
+WORLD_BOSS_EYE_ITEM_IDS = (LUCKY_CHARM_ID, *range(BLESSING_PILL_FIRST_ID, BLESSING_PILL_FIRST_ID + BLESSING_PILL_TIERS))
+WORLD_BOSS_EYE_ITEM_COUNT = 1
 # The Kage of the arenas pay on their death (风影 on that of the 一尾 he turns into): 10 money bags, 10 元宝袋 and
 # 70-80 different prizes: the cards, 点券 cards, gift packs, spirits, beads, charms, stones and souls below.
 FIVE_KAGE_REWARD_TEMPLATES = (2_100_070, 2_100_071, 2_100_072, 2_100_074, 2_100_075,
@@ -279,8 +330,9 @@ TAILED_BOSS_LEVELS = {
     2_100_138: 200, 2_100_139: 196, 2_100_140: 197, 2_100_141: 198, 2_100_142: 197, 2_100_143: 197, 2_100_144: 198,
     2_100_145: 205, 2_100_146: 210, 2_100_147: 195,
 }
-# These Tailed Beasts arc bosses stand in the open and go for any player who comes near, as the public world bosses do.
-TAILED_ARC_BOSS_IDS = frozenset((2_100_138, 2_100_139, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_147))
+# 日向宁次 stands in the 忍者学校试炼场.
+# How they and the other special bosses act is in BOSS_BEHAVIORS.
+NEJI_ID = 2_100_124
 # The five 晓 members of the 晓组织出没 event (2100148-2100152) pay like the story bosses of their level.
 AKATSUKI_BOSS_LEVELS = {2_100_148: 188, 2_100_149: 187, 2_100_150: 186, 2_100_151: 189, 2_100_152: 192}
 for _boss_id, _level in AKATSUKI_BOSS_LEVELS.items():
@@ -313,7 +365,100 @@ LOW_DROP_LEVEL_IDS = frozenset(FIELD_MONSTER_IDS + ZONE_ELITE_IDS)
 LOW_DROP_LEVEL = 130
 FIVE_KAGE_CARD_KINDS = 25
 # template -> (item, count, chance per 10000) every kill rolls; a 四战 boss drops each transform card 1% of the time
+# Transform cards whose character model (swf/Char/Char_<face>.swf) is not in the package yet: until the models are made they are not dropped, sold, exchanged or kept.
+MODELLESS_TRANSFORM_CARD_IDS = frozenset({
+    1_210_319, 1_210_320,                      # 可爱萝莉（7天普通 / 7天特殊）
+    1_210_332, 1_210_333, 1_210_334,           # 鼠状元变身卡（普通 / 试用 / 特别）
+    1_210_637, 1_210_638, 1_210_639, 1_210_640, 1_210_643,   # 六道斑, 大筒木因陀罗, 漩涡博人, 漩涡博人(青年), 宇智波止水 (终极)
+    1_210_697, 1_210_698, 1_210_699,           # 六道带土, 宇智波鼬(秽土转生), 夜凯
+})
 FOUR_WAR_TRANSFORM_CARD_PER_10K = 100
+KAGE_KILL_CRIME = 2_000                                    # crime points the killer of 雷影 / 火影 / 土影 / 风影 takes on
+KAGE_KILL_CRIME_TEMPLATES = frozenset({
+    2_100_071, 2_100_083, 2_100_022,        # 雷影: the arena Kage, the 四战 one, the ladder world Boss
+    2_100_072, 2_100_080,                   # 火影·纲手: arena, 四战
+    2_100_075, 2_100_085, 2_100_024,        # 土影: arena, 四战, the ladder world Boss
+    2_100_074, 2_100_082,                   # 风影·我爱罗 dies as the 一尾·守鹤 he turns into: arena, 四战
+})
+# 宇智波斑's 木遁: 木遁·木人之术 (9477) raises a 【木遁】木人 beside him, one at a time at most; 木遁·木龙 (9476) is a skill of effect type
+# suck_mp: it drains a share of the target's chakra and holds it still (stunned) for the skill's duration.
+WOOD_GOLEM_SKILL_ID, WOOD_GOLEM_ID, WOOD_GOLEM_LIMIT = 9_477, 2_100_172, 1
+WOOD_GOLEM_OFFSETS = (-340, 340)
+SUMMON_EDGE_MARGIN = 80      # a summoned body stands this far in from the end of a platform
+# 【四战】鸣人影分身 casts 影分身之术 (9482): four copies of himself (2100173, his numbers and picture, without the skill) stand beside him
+# until they fall.
+SHADOW_CLONE_SKILL_ID, SHADOW_CLONE_BODY_ID = 9_482, 2_100_173
+SHADOW_CLONE_OFFSETS = (-420, -210, 210, 420)
+# The boss jutsu 9503-9522 (add_elemental_jutsu.py) hit for this share of the boss's attack; the stronger ones are the big signature jutsu.
+ELEMENTAL_JUTSU_DAMAGE_PERCENT = {
+    9_503: 220, 9_504: 180, 9_505: 140, 9_506: 160,      # 火遁: 灭却火炎, 龙火之术, 凤仙火之术, 烈火爪
+    9_507: 160, 9_508: 180, 9_509: 150, 9_510: 170,      # 水遁: 水碰波, 水鲛弹之术, 水喇叭, 爆水冲波
+    9_511: 150, 9_512: 130, 9_513: 140, 9_514: 170,      # 风遁: 风之镰, 大突破, 旋风, 螺旋刃
+    9_515: 190, 9_516: 150, 9_517: 230, 9_518: 200,      # 雷遁: 雷兽追牙, 蛇雷, 雷龙, 落雷
+    9_519: 120, 9_520: 170, 9_521: 160, 9_522: 110,      # 木遁: 四柱牢之术, 花树界降诞, 木枪, 木之锁
+    9_523: 130, 9_524: 190, 9_525: 150, 9_526: 200, 9_527: 120, 9_528: 160,      # 土遁: 土流壁, 土龙弹, 地割, 岩雨, 土牢堂无, 土陵返
+    9_529: 200, 9_530: 240, 9_531: 170, 9_532: 160,      # 冰遁 (the 雪姬忍法帖 Bosses'): 黑龙暴风雪, 双龙暴风雪, 狼牙雪崩, 一角白鲸
+}
+
+
+@dataclass(frozen=True)
+class BossBehavior:
+    """How a boss acts in the world, apart from its numbers and jutsu. Every boss follows the common rules (one tick loop, one chase distance,
+    one attack rate) except where BOSS_BEHAVIORS says otherwise: add a boss or a group of bosses there, not as one more set of ids."""
+
+    engages_on_sight: bool = False        # goes for any player who comes near, as the public world bosses do
+    attack_seconds: float | None = None   # seconds between its attacks; None keeps the common boss rate (BOSS_ATTACK_INTERVAL_SECONDS)
+    chases_across_floors: bool = False    # follows its target to another platform, and jumps to it when no path leads there (even a plain monster)
+    teleport_cooldown_seconds: float = 12.0   # how seldom it may jump to a target it cannot walk to
+    passive_until_hit: bool = False       # never goes for a player who only comes near, even as a public world boss: it fights back only against one who hit it
+
+
+ON_SIGHT = BossBehavior(engages_on_sight=True)
+CHASER = BossBehavior(chases_across_floors=True)
+BOSS_BEHAVIORS: dict[int, BossBehavior] = {
+    **dict.fromkeys((*range(2_100_138, 2_100_145), 2_100_147), ON_SIGHT),             # the Tailed Beasts arc: they stand in the open
+    **dict.fromkeys(range(2_100_180, 2_100_188), ON_SIGHT),                           # the 木叶崩溃 arc (add_konoha_crush_arc.py)
+    **dict.fromkeys(range(2_200_006, 2_200_013), ON_SIGHT),                           # the bosses of the 草薙剑争夺战 map
+    NEJI_ID: BossBehavior(engages_on_sight=True, attack_seconds=0.8),
+    SAGE_NARUTO_CLONE_ID: BossBehavior(attack_seconds=0.7),                           # he hunts the players who carry crime: CRIMINAL_HUNTER_TEMPLATES
+    SHADOW_CLONE_BODY_ID: BossBehavior(attack_seconds=0.7),
+    WOOD_GOLEM_ID: CHASER,                                                            # a summoned body: it must reach the players wherever they stand
+    **dict.fromkeys(range(2_100_090, 2_100_093), BossBehavior(passive_until_hit=True)),   # the three 【四战】 Obito world bosses
+    **dict.fromkeys((2_100_080, 2_100_081, 2_100_083), BossBehavior(attack_seconds=0.6)),   # the fast world Kage 纲手, 我爱罗, 雷影
+    **dict.fromkeys((*range(2_100_210, 2_100_214), *range(2_100_230, 2_100_265)), BossBehavior(engages_on_sight=True, chases_across_floors=True, attack_seconds=1.2)),   # the 雪姬忍法帖 bosses and every Boss of the seven movie dungeons (finals, hidden and the map 1-3 Bosses) run after the players
+}
+
+
+def boss_behavior(template_id: int) -> BossBehavior:
+    return BOSS_BEHAVIORS.get(template_id, BossBehavior())
+
+CONSECRATION_HAMMER_ID = 16_000_116                       # 开光锤
+CONSECRATION_HAMMER_MALL_PRICE = 9_000                    # yuanbao, in the 召唤 tab of the mall
+SOFT_FIST_SCROLL_IDS = tuple(range(15_033_001, 15_033_009))     # 百烈掌秘笈 ... 空天秘笈: each adds progress to one 柔拳 stage
+# The three scrolls of the stages after 空天 are not in the ordinary rare-book roll: a normal monster of these levels drops one on top of its other drops, 6 times in 100.
+SOFT_FIST_BAND_DROPS = ((100, 120, 15_033_009), (121, 140, 15_033_010), (141, 180, 15_033_011))   # level from, level to (both included), scroll
+SOFT_FIST_BAND_DROP_PER_10K = 600
+SIX_PATHS_ESSENCE_ID = 15_022_015                                # 六道精华: fills the 转生眼 stage of the 白眼
+BASIC_ESSENCE_ID = 15_022_016                                    # 基础精华: fills the first stage of the 白眼
+BYAKUGAN_ESSENCE_IDS = frozenset((BASIC_ESSENCE_ID, SIX_PATHS_ESSENCE_ID))
+NEJI_COUPON_IDS = (                                              # 20 kinds of 点券 pack: 1 2 6 8 10 12 15 18 20 28 30 32 50 68 80 100 188 200 365 388
+    11_000_375, 11_000_486, 11_000_154, 11_000_463, 11_000_160, 11_000_155, 11_000_527, 11_000_148, 11_000_161, 11_000_149,
+    11_000_493, 11_000_464, 11_000_162, 11_000_150, 11_000_499, 11_000_163, 11_000_169, 11_000_484, 11_000_405, 11_000_156,
+)
+NEJI_PRIZES = (
+    *((scroll, 5, 10_000) for scroll in SOFT_FIST_SCROLL_IDS),
+    (11_010_057, 10, 10_000),                                    # 雏田礼包
+    (1_210_494, 1, 10_000),                                      # 日向奈绪变身卡 (1 day)
+    (1_210_343, 1, 1_000),                                       # 终极日向宁次变身卡, 10%
+    *((coupon, 1, 10_000) for coupon in NEJI_COUPON_IDS),
+    (15_050_001, 10, 10_000),                                    # 元宝袋
+    (SIX_PATHS_ESSENCE_ID, 20, 10_000),                          # 六道精华
+)
+BOSS_RANDOM_DROPS = {                                      # template -> ((item, count, per 10,000), ...), rolled on every kill
+    2_100_113: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬
+    2_100_152: ((CONSECRATION_HAMMER_ID, 1, 1_000),),      # 宇智波鼬·晓
+    NEJI_ID: NEJI_PRIZES,                                  # 日向宁次
+}
 FIVE_KAGE_THEMED_PRIZES = {
     2_100_070: ((11_010_101, 1, 10_000), (16_000_156, 1, 10_000), (1_210_354, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (11_010_099, 1, 10_000), (1_210_353, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
     2_100_071: ((1_210_465, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_464, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (15_029_001, 5, 10_000), (1_210_439, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
@@ -324,19 +469,23 @@ FIVE_KAGE_THEMED_PRIZES = {
         (11_010_023, 1, 10_000), (11_000_351, 1, 10_000), (15_038_001, 1, 10_000), (1_210_321, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
         (65_000_011, 1, 500), (1_210_207, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
-    2_100_075: ((11_000_292, 1, 10_000), (1_210_517, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_516, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (16_000_184, 3, 10_000)),
+    2_100_075: ((11_000_292, 1, 10_000), (1_210_517, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_516, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K)),
     OBITO_ORANGE_ID: (
         (12_100_023, 1, 10_000), (1_210_253, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_306, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (8_000_129, 1, 10_000), (11_000_423, 1, 10_000),
-        (16_000_184, 3, 10_000), (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
+        (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
     OBITO_WHITE_ID: (
         (12_100_023, 1, 10_000), (1_210_540, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_520, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_521, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (8_000_129, 1, 10_000),
-        (12_100_053, 1, 10_000), (16_000_184, 4, 10_000), (1_210_641, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
+        (12_100_053, 1, 10_000), (1_210_641, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
     OBITO_SIX_PATHS_ID: (
         (12_100_023, 1, 10_000), (12_100_074, 1, 10_000), (12_100_054, 1, 10_000), (1_410_011, 1, 10_000), (13_200_009, 5, 10_000),
-        (8_000_129, 1, 10_000), (16_000_184, 5, 10_000), (1_210_697, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
+        (8_000_129, 1, 10_000), (1_210_697, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K), (1_210_305, 1, FOUR_WAR_TRANSFORM_CARD_PER_10K),
     ),
+}
+FIVE_KAGE_THEMED_PRIZES = {
+    boss: tuple(row for row in rows if row[0] not in MODELLESS_TRANSFORM_CARD_IDS)
+    for boss, rows in FIVE_KAGE_THEMED_PRIZES.items()
 }
 # the shared pool the rest of the 70-80 kinds is drawn from: (item, count)
 FIVE_KAGE_PRIZE_POOL = (
@@ -352,7 +501,7 @@ FIVE_KAGE_PRIZE_POOL = (
     *((item, 5) for item in (15_009_003, 15_009_004, 15_009_005)),                                        # essence dew
     *((item, 10) for item in (16_000_012, 16_000_014, 16_000_015)),                                       # stage / aptitude / luck charms
     *((item, 3) for item in (15_011_001, 15_017_001, 15_024_001, 15_039_001, 16_000_556, 15_010_010)),   # rare charms
-    (15_029_001, 10), (16_000_184, 3),                                                                    # forging stones
+    (15_029_001, 10),                                                                                     # forging stones
     *((item, 2) for item in range(13_200_000, 13_200_010)),                                               # tail-beast badge stones
     *((item, 10) for item in (16_000_150, 16_000_151, 16_000_152, 16_000_178, *range(16_000_210, 16_000_215))),   # tail-beast souls
     *((item, 1) for item in (8_000_034, 8_000_035, 8_000_036)),                                           # forbidden scrolls
@@ -376,13 +525,13 @@ BELL_EXCHANGE = (
 ARTIFACT_WAR_EVENT_KEY = "artifact-war"
 ARTIFACT_WAR_START_SECONDS = 20 * 3600
 ARTIFACT_WAR_MINUTES = 60
+WARFIELD_CLOCK_SECONDS = 30                          # the countdown over the head (battlefields, hidden maps) starts this many seconds before the end
 ARTIFACT_OWNERSHIP_SECONDS = 7 * 24 * 60 * 60
 # Two swords, one of each on the whole server: each drops from its own boss, is lost when its holder dies, logs off or leaves the map,
 # and stays with whoever holds it when the war ends: the 草薙剑 for seven days, the 真•草薙剑 until the evening before the next war.
 TRUE_KUSANAGI_SWORD_ITEM_ID = 17_200_001
 ARTIFACT_SWORD_IDS = (KUSANAGI_SWORD_ITEM_ID, TRUE_KUSANAGI_SWORD_ITEM_ID)
 ARTIFACT_WAR_BOSS_SWORD = {2_200_006: KUSANAGI_SWORD_ITEM_ID, 2_200_012: TRUE_KUSANAGI_SWORD_ITEM_ID}
-ARTIFACT_WAR_MAP_BOSS_IDS = frozenset(range(2_200_006, 2_200_013))     # every boss of the map goes for the players on its own
 # 草薙剑争夺战 (map 501000000): its bosses drop this many kinds of the prize pool at once.
 ARTIFACT_WAR_BOSS_IDS = frozenset({2_200_006, 2_200_012})
 ARTIFACT_WAR_BOSS_PRIZE_KINDS = (15, 20)
@@ -421,14 +570,20 @@ BOSS_SUMMONS = {
     MASKED_MAN_ID: SummonRule((0.7, 0.35), (GREAT_BUDDHA_ID,), (320,), "面具男结印——一尊大佛从地下升了起来！"),
     OROCHIMARU_BOSS_ID: SummonRule(
         (), EDO_HOKAGE_IDS, (-540, -270, 270, 540), "大蛇丸结印——秽土转生！初代、二代、三代、四代火影从棺木中复活了！", trigger="notice"),
+    SAGE_NARUTO_CLONE_ID: SummonRule(
+        (0.75, 0.5, 0.25), (NINE_TAIL_CLONE_ID,) * 2, (-300, 300), "鸣人影分身结印——通灵之术！两只九尾分身从烟雾里冲了出来！"),
 }
 # The Kage-level ninjas (雷影, 水影, 土影 and the Akatsuki pair 角都, 飞段) each drop 20 more album cards.
 KAGE_LEVEL_BOSS_IDS = (2_100_022, 2_100_023, 2_100_024, KAKUZU_BOSS_ID, 2_100_026)
 KAGE_BONUS_CARD_COUNT = 20
-# 白眼 is its own cultivation page beside the 写轮眼: one stage opened with 柔拳灵符 and
-# filled with 叛忍精魄. A full 白眼 multiplies the 柔拳 bonuses and strengthens 八卦空掌.
+# 白眼 is its own cultivation page beside the 写轮眼: stage 1 is opened with 柔拳灵符 and filled with 叛忍精魄, stage 2 (转生眼) is broken
+# through to with 轮回灵符 and filled with 六道精华. A full 白眼 multiplies the 柔拳 bonuses and strengthens 八卦空掌.
 BYAKUGAN_CONFIG, BYAKUGAN_STATE_KEY, BYAKUGAN_OPEN_STAGE = "Byakugan", "白眼", 1
+BYAKUGAN_TENSEIGAN_STAGE, BYAKUGAN_BLESSING_KEY = 2, "白眼:祝福"
+BYAKUGAN_OPEN_ROUQUAN_STAGE = 3                                  # 柔拳-八卦宗掌波: the 柔拳 stage from which the 白眼 can be opened
 BYAKUGAN_FIST_BONUS_MULTIPLIER = 5
+BYAKUGAN_UNMULTIPLIED_ATTRIBUTES = frozenset({"wlkspeed", "atkspeed"})   # a 5x walk speed would make the character fly
+WALK_SPEED_CAP = 300                  # percent; 100 is walking pace, and every growth system adds on top of it
 BYAKUGAN_PALM_DAMAGE_MULTIPLIER = 2
 EIGHT_TRIGRAMS_PALM_SKILL_ID = 3_110
 SECOND_PHASE_BODY_SPACING = 120
@@ -436,6 +591,13 @@ SECOND_PHASE_CARD_COUNT = 10
 SECOND_PHASE_SPIRIT_COUNT = 100
 ITACHI_SPIRIT_EACH_COUNT = 50        # 宇智波鼬's second phase drops this many of EVERY kind of 写轮眼 spirit
 LUNHUI_SPIRIT_BOX_ID = 15_036_001  # 轮回精魄盒, the 轮回精魄 item
+REFINING_HAMMER_ID = 15_028_002
+SHURIKEN_TALISMAN_ID = 15_020_001  # 手里剑修炼符
+# What an ordinary monster of a hidden map drops besides its pack, per 10,000 kills
+HIDDEN_SMALL_HAMMER_PER_10K = 150
+HIDDEN_SMALL_TALISMAN_PER_10K = 400
+HIDDEN_MUTANT_SPIRIT_PER_10K = 2_500
+HIDDEN_SMALL_GEAR_PER_10K = 300
 
 
 # These four rows are Nya-project additions. Values are deliberately kept in a
@@ -547,7 +709,20 @@ FORBIDDEN_SKILL_BALANCE: dict[int, dict[str, int]] = {
     4_011: {"cooldown_ms": 240_000, "max_mp_percent": 35, "zq_cost": 1_200, "damage_percent": 320},
     # Rinne Tensei pays this cost and cooldown once per revived player.
     4_012: {"cooldown_ms": 180_000, "max_mp_percent": 30, "zq_cost": 1_500, "damage_percent": 0},
+    # 昼虎 and 夜凯 (add_secret_arts.py): screen-wide attacks, every monster they name takes the full damage, five minutes of cooldown.
+    9_533: {"cooldown_ms": 300_000, "max_mp_percent": 20, "zq_cost": 1_000, "damage_percent": 2_500},
+    9_534: {"cooldown_ms": 300_000, "max_mp_percent": 30, "zq_cost": 3_000, "damage_percent": 8_000},
 }
+DAYTIME_TIGER_SKILL_ID, NIGHT_GAI_SKILL_ID = 9_533, 9_534
+# Every other skill's reach is capped at 500 px; these two reach the whole screen, as far as the client's own hit box for range type 4 (1200 px either side).
+SCREEN_WIDE_SKILL_RANGE = {DAYTIME_TIGER_SKILL_ID: 1_200.0, NIGHT_GAI_SKILL_ID: 1_200.0}
+SECRET_ART_ZQ_COST = {DAYTIME_TIGER_SKILL_ID: 1_000, NIGHT_GAI_SKILL_ID: 10_000}      # 查克拉精华 per cast, the same at every level
+# What opens them: skill -> (八门 list, gate id, name). The gate counts as open when every one of its points is.
+SECRET_ART_GATES = {DAYTIME_TIGER_SKILL_ID: (3, 6, "印八门的惊门"), NIGHT_GAI_SKILL_ID: (4, 7, "仙八门的死门")}
+# Every monster 夜凯 hits has its walking slowed by 60% and its attacks come at half the pace for 8 seconds. The caster's attacks hit twice as hard for 20 seconds
+# afterwards, and he loses 3% of his life every second of it (never his last point).
+NIGHT_GAI_SLOW_PERCENT, NIGHT_GAI_ATTACK_SLOW_PERCENT, NIGHT_GAI_DEBUFF_MS = 60, 100, 8_000
+NIGHT_GAI_SECONDS, NIGHT_GAI_DAMAGE_MULTIPLIER, NIGHT_GAI_DRAIN_PERCENT = 20, 2, 3
 IZANAGI_DURATION_MS = 15_000
 IZANAGI_INVINCIBLE_MS = 5_000
 SHIKI_FUJIN_MARK_DURATION_MS = 30_000
@@ -557,10 +732,29 @@ SHIKI_FUJIN_MARK_DURATION_MS = 30_000
 # not hit a newcomer); players of SPARE_EXEMPT_LEVEL and above are never spared.
 SPARE_ATTACK_RATIO = 10
 SPARE_EXEMPT_LEVEL = 70
+# The world Boss 宇智波斑 never attacks a player below this level, whatever their attack.
+MADARA_MIN_TARGET_LEVEL = 30
+
+
+def players_below_madara_level(players_by_id: dict) -> set[int]:
+    return {
+        character_id for character_id, player in players_by_id.items()
+        if player.character.level < MADARA_MIN_TARGET_LEVEL
+    }
 TAIL_BEAST_EVENT_KEY = "monster-event:7"
 AKATSUKI_EVENT_KEY = "monster-event:13"      # 晓组织出没: a random 晓 member in a random map, several times a day
 # Events whose boss is chosen at random for each round (the same for everyone) and announced to all when the round starts.
 RANDOM_BOSS_EVENTS = {TAIL_BEAST_EVENT_KEY: "尾兽来袭", AKATSUKI_EVENT_KEY: "晓组织出没"}
+# Authored monster events whose rows are changed here: the 晓 member goes for players by himself and is not announced when
+# he appears (only his defeat is); the daily 漩涡鸣人 trial comes at these times.
+NARUTO_TRIAL_EVENT_ID, AKATSUKI_EVENT_ID = 8, 18
+MONSTER_EVENT_OVERRIDES = {
+    NARUTO_TRIAL_EVENT_ID: {"times": ((9, 0, 0), (11, 30, 0), (13, 30, 0), (18, 30, 0))},
+    AKATSUKI_EVENT_ID: {"firstAttack": 1, "beginNotice": ""},
+}
+# The 漩涡鸣人 boss now and then drops a 尾兽徽章: template id -> (item id, chance per 10000).
+NARUTO_TRIAL_BOSS_ID = 5_200_017
+TAIL_BEAST_BADGE_DROPS = {NARUTO_TRIAL_BOSS_ID: (1_410_001, 1_000)}
 TAIL_BEAST_EVENT_TEMPLATES = (
     2_100_082, 2_100_147, 2_100_140, 2_100_141, 2_100_142, 2_100_143, 2_100_144, 2_100_106, 2_100_145,
 )                                                      # 一尾 .. 九尾
@@ -570,17 +764,20 @@ TAIL_BEAST_BOMB_FIRST_DELAY_SECONDS = (8.0, 14.0)
 TAIL_BEAST_BOMB_INTERVAL_SECONDS = (28.0, 42.0)
 TAIL_BEAST_BOMB_ENRAGED_INTERVAL_SECONDS = (16.0, 24.0)   # once the beast is below half of its life
 TAIL_BEAST_BOMB_BASE_PERCENT, TAIL_BEAST_BOMB_PERCENT_PER_TAIL = 30, 5   # of a player's maximum life: 一尾 35% .. 九尾 75%
-# 六道仙人 (NPC 82, in Konoha) lifts a piece one tier up (id + 10): a 神 piece (level 140) becomes the 超影 piece (150), that the 准六道
-# piece (160), that the 六道 piece (180). Monsters never drop equipment of level 160 and up: it is only made this way.
+# A piece is lifted one tier up (id + 10) in the forge's 快速进阶 window with 升阶灵石: a 神 piece (level 140) becomes the 超影 piece (150),
+# that the 准六道 piece (160), that the 六道 piece (180). Monsters never drop equipment of level 160 and up: it is only made this way.
+# 六道仙人 (NPC 82, in Konoha) sells the stones for gold.
 SIX_PATHS_NPC_ID = 82
-SIX_PATHS_UPGRADE_COST = ((16_000_122, 15), (16_000_019, 20))      # 升阶灵石 x15, 升阶灵珠 x20
-FINAL_UPGRADE_COST = ((16_000_122, 40), (16_000_019, 50))          # 准六道 -> 六道
-GOD_LEVEL, SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL, SIX_PATHS_LEVEL, SIX_PATHS_ID_STEP = 140, 150, 160, 180, 10
-TIER_UPGRADES = {                              # level of the piece -> (level it becomes, what it costs)
-    GOD_LEVEL: (SUPER_SHADOW_LEVEL, SIX_PATHS_UPGRADE_COST),
-    SUPER_SHADOW_LEVEL: (QUASI_SIX_PATHS_LEVEL, SIX_PATHS_UPGRADE_COST),
-    QUASI_SIX_PATHS_LEVEL: (SIX_PATHS_LEVEL, FINAL_UPGRADE_COST),
-}
+STONE_ID, DIVINE_STONE_ID = 16_000_122, 16_000_123
+STONE_SHOP = (                                  # (item, count, gold)
+    (STONE_ID, 1, 100_000),
+    (STONE_ID, 10, 1_000_000),
+    (STONE_ID, 100, 10_000_000),
+    (DIVINE_STONE_ID, 1, 300_000),
+    (DIVINE_STONE_ID, 10, 3_000_000),
+)
+FINAL_STEP_STONE_DIVISOR = 3                    # a stone fills a third of the bar when the piece is 准六道 (160): 4% instead of 13%
+SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL, SIX_PATHS_LEVEL = 150, 160, 180
 UPGRADE_ONLY_EQUIPMENT_LEVEL = QUASI_SIX_PATHS_LEVEL
 SIX_PATHS_EXTRA_ATTRIBUTE_COUNT = 10         # a 准六道 or 六道 piece carries ten extra attributes
 # Stars 12-20 (strengthening) and 21 and up (refining with 精炼锤) are rows of EquipSystem.strength; each row names the lowest
@@ -592,8 +789,29 @@ TEN_TAIL_BADGE_ID = 1_410_011
 TRUE_TAIL_BADGE_STAGES = 10
 TAIL_BADGE_STONE_IDS = tuple(range(13_200_000, 13_200_010))
 EDO_TENSEI_COPY_ID = 4
-EDO_TENSEI_WAVE_MONSTERS = 100        # ordinary monsters in every wave of the 秽土转生 copy (the bosses come on top)
-EDO_TENSEI_BOSS_WAVE_EVERY = 5        # every fifth wave of the 秽土转生 copy brings a boss
+EDO_TENSEI_WAVE_MONSTERS = 30         # ordinary monsters in every wave of the 秽土转生 copy (the wave's Boss comes on top, once they are down)
+EDO_TENSEI_BOSS_WAVE_EVERY = 5        # every fifth wave of the 秽土转生 copy drops its album cards
+# Every wave ends with one Boss, who comes once the wave's ordinary monsters are down. Over the run the Boss's level climbs from the
+# player's level - 10 to the player's level; each wave sends the highest ladder Boss not above that level (a level-55 player meets 白, then 君麻吕).
+EDO_TENSEI_BOSS_LEVEL_SPAN = 10
+EDO_TENSEI_BOSS_LADDER = (
+    (20, 2_100_001), (30, 2_100_002), (40, 2_100_003), (50, 2_100_004), (60, 2_100_005), (70, 2_100_006), (80, 2_100_007),
+    (90, 2_100_008), (100, 2_100_009), (110, 2_100_022), (120, 2_100_023), (140, 2_100_024),
+)
+EDO_TENSEI_BOSS_STATS_FIRST, EDO_TENSEI_BOSS_STATS_LAST = 1.1, 1.5     # the Boss's life and attack, a little above his own, rising wave by wave
+EDO_TENSEI_ROUTES_PER_WAVE = 1                                         # the ordinary monsters of a wave all come from one direction
+
+
+def edo_tensei_boss_template(player_level: int, wave_index: int, wave_count: int) -> int:
+    """The Boss that ends wave `wave_index` (0-based) of `wave_count` for a player of this level."""
+    progress = wave_index / max(1, wave_count - 1)
+    target_level = player_level - EDO_TENSEI_BOSS_LEVEL_SPAN * (1 - progress)
+    fitting = [template for level, template in EDO_TENSEI_BOSS_LADDER if level <= target_level]
+    return fitting[-1] if fitting else EDO_TENSEI_BOSS_LADDER[0][1]
+
+
+def edo_tensei_boss_stats(wave_index: int, wave_count: int) -> float:
+    return EDO_TENSEI_BOSS_STATS_FIRST + (EDO_TENSEI_BOSS_STATS_LAST - EDO_TENSEI_BOSS_STATS_FIRST) * wave_index / max(1, wave_count - 1)
 EDO_TENSEI_BOSS_CARD_COUNT = 30        # every boss of the 秽土转生 copy drops this many different album cards
 EDO_TENSEI_CONTROL_SECONDS = 30.0
 EDO_TENSEI_PROMPT_SECONDS = 8.0
@@ -657,7 +875,6 @@ UNHANDLED_OPCODE_COOLDOWN_SECONDS = 30.0
 _UNHANDLED_OPCODE_LAST_SEEN: dict[tuple[int | None, str], float] = {}
 _UNHANDLED_OPCODE_LOG_LOCK = threading.Lock()
 _SAVE_PATH_LOCKS: dict[str, threading.RLock] = {}
-_SAVE_PATH_WRITE_LOCKS: dict[str, threading.Lock] = {}
 _SAVE_PATH_LOCKS_GUARD = threading.Lock()
 
 
@@ -666,13 +883,6 @@ def _save_path_lock(path: Path) -> threading.RLock:
     key = os.path.normcase(str(path.resolve()))
     with _SAVE_PATH_LOCKS_GUARD:
         return _SAVE_PATH_LOCKS.setdefault(key, threading.RLock())
-
-
-def _save_path_write_lock(path: Path) -> threading.Lock:
-    """Serialize atomic replacements without keeping live character state locked."""
-    key = os.path.normcase(str(path.resolve()))
-    with _SAVE_PATH_LOCKS_GUARD:
-        return _SAVE_PATH_WRITE_LOCKS.setdefault(key, threading.Lock())
 
 
 def _load_simplified_translation() -> dict[int, str]:
@@ -777,7 +987,100 @@ SPIRIT_DROP_ITEM_IDS = frozenset((*SHARINGAN_SPIRIT_ITEM_IDS, 15_036_001))
 SPIRIT_DROP_COUNT_RANGE = (1, 5)
 FIRE_TEMPLE_HIDAN_ID = 2_100_026
 MICE_BOSS_COPY_ID = 20_001
+# 雪姬忍法帖 (add_snow_movie_dungeon.py): four maps entered through a portal that a 波之国 monster's death may open; every entry gets its own instance, so a new portal
+# means a fresh, full dungeon. The client has no copy row for it, as for the mouse base.
+SNOW_MOVIE_COPY_ID = 30_001
+SNOW_MOVIE_FINAL_BOSS_ID = 2_100_213
+SNOW_MOVIE_PORTAL_MAPS = frozenset({104_010_000, 104_020_000, 104_030_000, 104_040_000})
+SNOW_MOVIE_PORTAL_CHANCE_PER_10K = 300     # an ordinary 波之国 monster's death opens the entrance this often (3%)
+SNOW_MOVIE_PORTAL_SECONDS = 60
+SNOW_MOVIE_EXIT_SECONDS = 60               # after the last Boss falls, the party stays this long to pick up before it is sent back
+SNOW_MOVIE_RATE_MULTIPLIER = 2             # inside: experience, yuanbao, 柔拳秘籍 and card drop rates are doubled
+
+
+def load_movie_dungeons() -> dict[int, dict]:
+    """The seven movie dungeons (movie_expansion/): copy id -> its entrance maps, chances, Bosses and theme drops, written by tools/content_patches/add_movie_expansion.py."""
+    path = Path(__file__).with_name("movie_dungeons.json")
+    if not path.exists():
+        return {}
+    return {int(copy_id): row for copy_id, row in json.loads(path.read_text(encoding="utf-8")).items()}
+
+
+MOVIE_DUNGEONS = load_movie_dungeons()
+
+
+def load_movie_map_bosses() -> dict[int, dict]:
+    """The Bosses standing on the first map of each movie dungeon (id -> level, special jutsu, map), written by tools/content_patches/add_movie_map_bosses.py."""
+    path = Path(__file__).with_name("movie_map_bosses.json")
+    if not path.exists():
+        return {}
+    return {int(boss_id): row for boss_id, row in json.loads(path.read_text(encoding="utf-8")).items()}
+
+
+MOVIE_MAP_BOSSES = load_movie_map_bosses()
+# What one of those Bosses drops, all on the ground and every time: money bags of (level x 1000) gold, coupon packs (10 / 20 / 50), 手里剑木桩, 手里剑替身木桩 and 轮回灵符, one pile of level-1 勾玉
+# (shown as one item that adds the whole count when picked up), 精玉灵珠, 进阶符, 通灵潜力符, 通灵祝福丹 and 柔拳祝福丹 (小, 中 or 大 by level) and 2-20 random gift packs. The amounts grow with the
+# Boss's level, and again with the map he stands in: the second map's amounts are 1.5 times the first's, the third's 1.2 times the second's, each rounded down.
+MOVIE_MAP_BOSS_GOLD_PER_LEVEL = 1_000
+MOVIE_MAP_BOSS_LEVELS = (35, 165)                       # the level range the "grows with the level" amounts run over
+MOVIE_MAP_BOSS_MAP_SCALE = (1.5, 1.2)                   # second map vs first, third map vs second
+MOVIE_MAP_BOSS_FIXED_ITEMS = ((11_000_160, 20), (11_000_161, 20), (11_000_162, 20),     # 10 / 20 / 50 点券
+                              (16_000_032, 20), (16_000_036, 20), (16_000_062, 20))     # 手里剑木桩, 手里剑替身木桩, 轮回灵符
+MOVIE_MAP_BOSS_MONEY_BAGS = 20
+LEVEL_ONE_JADE_ID, LEVEL_ONE_JADE_MIN, LEVEL_ONE_JADE_MAX = 13_101_900, 100, 5_000
+SPIRIT_JADE_BEAD_ID = 16_000_031
+ADVANCE_TALISMAN_ID, ADVANCE_TALISMAN_COUNTS = 16_000_012, (50, 99)                   # 进阶符 from the lowest to the highest Boss
+POTENTIAL_TALISMAN_ID, POTENTIAL_TALISMAN_COUNTS = 15_023_001, (10, 200)              # 通灵潜力符
+# A pet takes only so many 通灵潜力符 in all, counted in big ones (the smaller ones count by their share of a big one's 10 points): 1000 at stage 8 and
+# below, 1500 at 9, 2000 at 10 and 3000 for the 尾兽. Each 潜力扩容符 (10000 yuanbao in the mall) adds 1000 more to one pet.
+POTENTIAL_EXPANSION_TALISMAN_ID = 15_023_005
+POTENTIAL_EXPANSION_MALL_PRICE = 10_000
+POTENTIAL_EXPANSION_BIG_TALISMANS = 1_000
+POTENTIAL_BIG_TALISMAN_POINTS = 10
+POTENTIAL_TALISMAN_CAP_BY_STAGE = {9: 1_500, 10: 2_000, 11: 3_000}
+POTENTIAL_TALISMAN_CAP_BELOW_STAGE_9 = 1_000
+
+
+def potential_talisman_cap_points(pet_stage: int, expansions: int) -> int:
+    """How many potential points a pet may take from 通灵潜力符 in all, at its stage and with its 潜力扩容符 used."""
+    big_talismans = POTENTIAL_TALISMAN_CAP_BY_STAGE.get(min(pet_stage, 11), POTENTIAL_TALISMAN_CAP_BELOW_STAGE_9)
+    return (big_talismans + expansions * POTENTIAL_EXPANSION_BIG_TALISMANS) * POTENTIAL_BIG_TALISMAN_POINTS
+SPIRIT_BLESSING_PILL_IDS = (15_010_002, 15_010_003, 15_010_004)                       # 通灵祝福丹 小 / 中 / 大
+SOFT_FIST_BLESSING_PILL_IDS = (15_034_002, 15_034_003, 15_034_004)                    # 柔拳祝福丹 小 / 中 / 大
+BLESSING_PILL_COUNT = 10
+RANDOM_GIFT_PACK_IDS = (11_010_132, 11_010_044, 11_010_043, 11_010_045, 11_010_131)   # 通灵兽技能, 残卷, 忍术, 奥义残卷, 卡片 随机礼包
+RANDOM_GIFT_PACK_COUNTS = (2, 20)
+MOVIE_COPY_OF_MAP = {map_id: copy_id for copy_id, row in MOVIE_DUNGEONS.items() for map_id in row["portalMaps"]}
+HIDDEN_MAP_COPY_IDS = frozenset({SNOW_MOVIE_COPY_ID, *MOVIE_DUNGEONS})
+HIDDEN_MAP_TIME_LIMIT_SECONDS = 40 * 60                   # a run is ended and everyone sent back this long after going in
+HIDDEN_MAP_FINAL_BOSS_IDS = frozenset(
+    {SNOW_MOVIE_FINAL_BOSS_ID}
+    | {boss for row in MOVIE_DUNGEONS.values() for boss in (row.get("finalBossId"), row.get("hiddenBossId")) if boss}
+)
+MOVIE_PORTAL_OBJECT_BASE = 930_000_000
+BOSS_TURN_DEAD_ZONE_PX = 40               # a Boss turns to its target only once the target is this far to one side of it
+MOVIE_HIDDEN_BOSS_OBJECT_ID = 7_100
+MOVIE_HIDDEN_BOSS_PATROL = 260        # the hidden Boss walks this far either side of where the final Boss fell (a copy-spawned monster has no map range of its own)
+HIDDEN_PORTAL_COPY_IDS = frozenset({MICE_BOSS_COPY_ID, SNOW_MOVIE_COPY_ID, *MOVIE_DUNGEONS})
+ENHANCE_BEAD_ID = 16_000_016               # 强化灵珠
+EXPERIENCE_SCROLL_ID = 15_012_003          # 修炼灵符（大）: 100,000 experience
+EIGHT_GATES_TALISMAN_ID = 16_000_027       # 八门神符 (also sold in the 商城, 召唤 tab)
+TALISMAN_WORLD_BOSS_MIN_LEVEL = 60         # a world Boss of this level or more drops one 八门神符
+AKATSUKI_DUNGEON_MAPS = frozenset({110_010_000, 110_020_000, 110_030_000})     # 晓组织基地, 魂冢, 地窟: their ordinary monsters may drop one too
+AKATSUKI_TALISMAN_PER_10K = 800
+for _boss_id in AKATSUKI_BOSS_LEVELS:        # the 晓 members are not world Bosses, so each one drops its own 八门神符 on every kill
+    BOSS_RANDOM_DROPS[_boss_id] = (*BOSS_RANDOM_DROPS.get(_boss_id, ()), (EIGHT_GATES_TALISMAN_ID, 1, 10_000))
+BOSS_LOOT_NAMES_SHOWN = 8                      # a boss's loot message names this many kinds
+SNOW_MOVIE_SHOP_TABS = (0, 1, 2)           # the 商城 tabs (常用, 药品, 召唤) a random 商城 item of the dungeon's drops comes from
+SNOW_MOVIE_GIFTS = (11_010_123, 11_010_044, 11_010_043, 11_000_250)    # 40级卡片随机礼包, 残卷随机礼包, 忍术随机礼包, 精玉灵珠(10颗)礼包
+SNOW_MOVIE_BOSS_GIFT = 11_010_124                                      # 50级卡片随机礼包
+RAIKAGE_AY_ID = 2_100_200                                        # 雷影·艾, sometimes stands in 大蛇丸秘密基地
+RAIKAGE_AY_CHANCE_PER_10K = 5_000
+RAIKAGE_AY_CARD_IDS = (1_210_700, 1_210_701, 1_210_702)          # Q版宇智波斑 / 黄色小忍者 / 大号黄色小忍者 变身卡; he drops one
 MICE_BOSS_PORTAL_ID = 32_000
+SNOW_MOVIE_PORTAL_ID = 32_002
+TREASURE_CAVE_EXIT_PORTAL_ID = 32_001
+TREASURE_CAVE_EXIT_OBJECT_ID = 910_000_001
 # A frenzied public world Boss also drops one time-limited transform card of itself.
 # Shuimu has no 1-day card; the shortest one authored for him lasts 3 days.
 # The permanent 终极 transform cards drop from the Boss of their own character, as the 四战 Kage drop theirs: 1% of the time each.
@@ -799,7 +1102,6 @@ ULTIMATE_TRANSFORM_CARD_DROPS = {
     2_100_135: (1_210_252,),             # 宇智波斑
     2_100_122: (1_210_436, 1_210_637),   # 终极六道斑
     2_100_126: (1_210_408,),             # 秋道丁次
-    2_100_124: (1_210_303, 1_210_343, 1_210_493),   # 日向宁次, and 日向奈绪 of his clan
     2_100_109: (1_210_304,),             # 小南
     2_100_151: (1_210_308,),             # 小南·式纸
     2_100_160: (1_210_330,),             # 仙人兜: 终极大蛇兜
@@ -813,6 +1115,12 @@ ULTIMATE_TRANSFORM_CARD_DROPS = {
     2_100_146: (1_210_638,),             # 六道仙人: 大筒木因陀罗
     2_100_103: (1_210_699,),             # 迈特凯: 夜凯
 }
+ULTIMATE_TRANSFORM_CARD_DROPS = {
+    boss: cards for boss, cards in (
+        (boss, tuple(card for card in cards if card not in MODELLESS_TRANSFORM_CARD_IDS))
+        for boss, cards in ULTIMATE_TRANSFORM_CARD_DROPS.items()
+    ) if cards
+}
 # 白绝 can turn into anyone: one time in five his death leaves one to three 终极 cards of any character (never an elite's).
 WHITE_ZETSU_ID = 1_000_062
 WHITE_ZETSU_CARD_PER_10K = 2_000
@@ -823,6 +1131,7 @@ ULTIMATE_CHARACTER_CARD_IDS = (
     1_210_433, 1_210_435, 1_210_436, 1_210_439, 1_210_441, 1_210_442, 1_210_445, 1_210_493, 1_210_529, 1_210_637, 1_210_638,
     1_210_639, 1_210_640, 1_210_641, 1_210_642, 1_210_643, 1_210_698, 1_210_699,
 )
+ULTIMATE_CHARACTER_CARD_IDS = tuple(card for card in ULTIMATE_CHARACTER_CARD_IDS if card not in MODELLESS_TRANSFORM_CARD_IDS)
 FRENZY_TRANSFORM_CARD_PER_10K = 2_000          # and it is dropped one time in five
 FRENZY_TRANSFORM_CARD_DROPS = {
     2_100_001: 1_210_289,  # 水木 (1 day)
@@ -904,6 +1213,15 @@ NINJA_SNAKE_CARDS_BY_STAGE = {
     8: {2: 15_005_225, 3: 15_005_226, 4: 15_005_227},
 }
 HIGH_LEVEL_WORLD_BOSS_MIN_LEVEL = 100
+# World Bosses of level 80 and up also drop 六道精华, with a chance and a count that grow with the level (10% and 10 at level 80, 100% and 60 from level 180).
+SIX_PATHS_ESSENCE_LEVELS, SIX_PATHS_ESSENCE_CHANCE_PER_10K, SIX_PATHS_ESSENCE_COUNTS = (80, 180), (1_000, 10_000), (10, 60)
+# World Bosses below level 80 drop 基础精华 the same way (10% and 10 at level 20, 100% and 60 from level 70); an ordinary monster that drops no 精魄 drops one
+# 基础精华 with 1% chance at level 1 rising to 5% at level 180.
+BASIC_ESSENCE_BOSS_LEVELS = (20, 70)
+BASIC_ESSENCE_MONSTER_LEVELS, BASIC_ESSENCE_MONSTER_CHANCE_PER_10K = (1, 180), (100, 500)
+# World Bosses of level 120 and up also drop ten piles each of 通灵潜力符 and 秘印灵珠 (a pile is 10 and 5, or 20 and 10 from the big ones, level 160 and up).
+WORLD_BOSS_PILE_MIN_LEVEL, BIG_WORLD_BOSS_PILE_MIN_LEVEL, WORLD_BOSS_PILE_COUNT = 120, 160, 10
+WORLD_BOSS_PILES = ((15_023_001, 10, 20), (16_000_035, 5, 10))           # item, items in a pile, items in a pile from a big Boss
 HIGH_LEVEL_WORLD_BOSS_BOOK_GROUPS = (
     ((8_000_034, 8_000_035, 8_000_036), 500),  # 月读/天照/神罗天征残卷: 5%
     ((6_000_057, 6_000_058, 6_000_070), 50),  # 月读/天照/神罗天征: 0.5%
@@ -933,7 +1251,6 @@ NINE_TAILS_EXTRA_DROPS = (
     (15_023_001, 20), (15_023_002, 10), (15_023_003, 10), (15_023_004, 10),  # 通灵潜力符 and the small ones
     (13_200_008, 5),                                             # 九尾徽章打造石
     (15_029_001, 10),                                            # 传说装备打造石
-    (16_000_184, 3, 5_000),                                      # 神话装备打造石: 50%
     (15_040_001, 10),                                            # 梦幻灵珠
     (15_009_005, 5),                                             # 终极精华露
     (15_011_001, 3), (15_017_001, 3), (15_024_001, 3),           # 超级资质符 / 超级悟性符 / 梦幻属性符
@@ -1198,6 +1515,7 @@ COMMON_PROBABILITY_SKILL_IDS = frozenset(
     }
 )
 NON_UPGRADABLE_BOND_SKILL_IDS = frozenset(range(3_301, 3_307))
+UPGRADE_TO_LIMIT_FLAG = 100_000_000                  # added to a skill id in an upgrade request: raise it as far as it can go
 
 
 def _skill_requirement_rows(packed: str) -> tuple[tuple[int, int], ...]:
@@ -1894,7 +2212,7 @@ class NpcMenuAction(IntEnum):
     BULK_SELL_POTIONS = 42
     BULK_SELL_CARDS = 43
     CLEAR_GIFT_PACKS = 44
-    SIX_PATHS_UPGRADE = 45
+    STONE_SHOP = 45
     BELL_WAR = 46
     BELL_EXCHANGE = 47
 
@@ -2003,6 +2321,8 @@ COMBAT_DEBUFF_TYPE_BY_EFFECT = {
 
 PLAYER_PERIODIC_DAMAGE_EFFECTS = frozenset({"poison", "tian_zhao", "atk_buff"})
 
+BOSS_POISON_ATTACK_PERCENT_PER_VALUE = 10      # each second a poisoned boss loses (the poison's value x this)% of the poisoner's attack, not a share of its own life
+
 # 盾术 (the shield ninjutsu 9301-9305) follow the five elements: 火克风, 风克雷, 雷克土, 土克水, 水克火.
 # An attack of the element that beats a shield's element breaks that shield, unless the shield's level
 # is above 50: then it holds and takes a further 50% off that hit (反克制). A shield resists the element
@@ -2011,10 +2331,19 @@ SHIELD_ELEMENT_BY_SKILL = {9_301: "fire", 9_302: "water", 9_303: "thunder", 9_30
 SHIELD_NAME_BY_SKILL = {
     9_301: "火遁·炎环盾", 9_302: "水遁·水镜盾", 9_303: "雷遁·雷光盾", 9_304: "风遁·风旋盾", 9_305: "土遁·岩壁盾",
 }
-ELEMENT_BEATS = {"fire": "wind", "wind": "thunder", "thunder": "earth", "earth": "water", "water": "fire"}
-ELEMENT_NAMES = {"fire": "火遁", "water": "水遁", "thunder": "雷遁", "wind": "风遁", "earth": "土遁"}
+ELEMENT_BEATS = {"fire": "wind", "wind": "thunder", "thunder": "earth", "earth": "water", "water": "fire", "wood": "earth"}
+# 木遁 sits outside the cycle (it is a blend of earth and water): it beats earth, and fire beats it.
+ELEMENT_BEATEN_ALSO_BY = {"wood": "fire"}
+ELEMENT_NAMES = {"fire": "火遁", "water": "水遁", "thunder": "雷遁", "wind": "风遁", "earth": "土遁", "wood": "木遁"}
 ATTACK_ELEMENT_BY_SKILL_FAMILY = {1_001: "fire", 2_001: "water", 3_001: "thunder", 4_001: "wind"}   # skill id // 1000
-ATTACK_ELEMENT_BY_SKILL_ID = {3_120: "earth", 8_016: "thunder", 8_017: "thunder"}
+# The boss jutsu 9503-9522 come four to an element, in this order.
+ELEMENTAL_JUTSU_ELEMENTS = ("fire", "water", "wind", "thunder", "wood")
+ATTACK_ELEMENT_BY_SKILL_ID = {
+    3_120: "earth", 8_016: "thunder", 8_017: "thunder",
+    **{9_503 + index: ELEMENTAL_JUTSU_ELEMENTS[index // 4] for index in range(20)},
+    **{skill_id: "earth" for skill_id in range(9_523, 9_529)},         # 土遁 (add_earth_jutsu.py)
+    **{skill_id: "water" for skill_id in range(9_529, 9_533)},         # 冰遁 counts as water (add_snow_movie_dungeon.py)
+}
 SHIELD_CONTROL_IMMUNE_ABOVE_LEVEL = 25
 SHIELD_REVERSE_COUNTER_ABOVE_LEVEL = 50
 SHIELD_REVERSE_COUNTER_REDUCTION = 50
@@ -2026,6 +2355,7 @@ JUTSU_REVERSE_COUNTER_ABOVE_LEVEL = 50     # 反克制: being countered turns in
 ELEMENT_BY_JOB = {100: "fire", 200: "water", 300: "thunder", 400: "wind"}
 # 水影, 土影; 角都 uses all four, so he has none; the others follow their jutsu
 ELEMENT_BY_MONSTER_TEMPLATE = {
+    2_100_098: "wood", 2_100_107: "wood",           # 秽土转生·初代火影, 大和: the 木遁 users
     2_100_023: "water", 2_100_024: "earth", 2_100_025: None,
     2_100_070: "water", 2_100_071: "thunder", 2_100_072: None, 2_100_073: "earth", 2_100_074: "wind", 2_100_075: "earth",
     2_100_080: None, 2_100_081: "earth", 2_100_082: "wind", 2_100_083: "thunder", 2_100_084: "water", 2_100_085: "earth",
@@ -2134,6 +2464,12 @@ def cash_shop_default_price(definition: Any, category_id: int) -> int:
     most mall-only rows.  The local editor/runtime therefore use a small,
     explicit fallback instead of displaying every missing price as 1.
     """
+    if is_pet_skill_book(definition.item_id):
+        return PET_BOOK_MALL_PRICE
+    if definition.item_id == CONSECRATION_HAMMER_ID:
+        return CONSECRATION_HAMMER_MALL_PRICE
+    if definition.item_id == POTENTIAL_EXPANSION_TALISMAN_ID:
+        return POTENTIAL_EXPANSION_MALL_PRICE
     authored_price = max(0, int(getattr(definition, "price", 0) or 0))
     if authored_price:
         return authored_price
@@ -2231,14 +2567,23 @@ class PetSpeedField(str, Enum):
 # 写轮眼 and 轮回眼 gave too much when full: what they add is a tenth of their authored stage values.
 # The world bosses 纲手 / 我爱罗 / 雷影: they swing every 1.2 seconds (other Bosses every 2.5); 纲手's critical hits do four times the
 # damage (others twice); her 创造再生 and 掌仙术 heal her by this share of her maximum HP.
-FAST_WORLD_KAGE_ATTACK_SECONDS = 0.6
-FAST_WORLD_KAGE_IDS = frozenset({2_100_080, 2_100_081, 2_100_083})
 WORLD_KAGE_CRITICAL_MULTIPLIER = {2_100_080: 4}
 MONSTER_HEAL_PERCENT = {3_001: 8, 3_000: 3}
 # 挑战第七班 paid forty times its 800 尾兽残魂宝箱; its chests are now 100 (copy id -> item id -> the count paid, multiplier or not)
-COPY_FIXED_ITEM_COUNTS = {5: {11_010_091: 100}}
+COPY_FIXED_ITEM_COUNTS = {
+    1: {11_010_057: 10, 16_000_032: 99, 16_000_036: 20, 16_000_057: 99},    # 第1演习场: 雏田礼包, 手里剑木桩, 手里剑替身木桩, 柔拳灵符
+    4: {15_025_004: 5},                                                      # 秽土转生: 写轮眼祝福丹（大）
+    5: {11_010_091: 100},
+    7: {16_000_015: 50},                                                     # 血之羁绊: 幸运符
+}
 AN_QI_MAX_STAGE = 8            # 手里剑: the eighth is 仙法螺旋手里剑 ...
 SAGE_SHURIKEN_STAGE = 8        # ... which only a player with 仙人模式 active can break through to
+# 仙法螺旋手里剑 only works while 仙人模式 is on (else the shuriken acts as stage 7). The hit does 5x attack, then for 6 seconds the target takes
+# 5x attack every second (the hit itself is the first of six beats): 30x attack in all.
+SAGE_SHURIKEN_IMPACT_TIMES = 5
+SAGE_SHURIKEN_BLEED_TIMES = 5
+SAGE_SHURIKEN_BLEED_SECONDS = 6
+SAGE_SHURIKEN_BLEED_ICON_SKILL = 9100
 CLONE_ROAM_RADIUS = 700     # how far sideways a 多重影分身 clone goes from the spot its owner used the skill at ...
 CLONE_ROAM_HEIGHT = 400     # ... and how far up or down
 CLONE_POST_OFFSETS = (-240, -100, 100, 240)    # where the four clones stand at first: two to the left, two to the right
@@ -2323,11 +2668,12 @@ class CultivationRequestAction(IntEnum):
 
 
 class ByakuganRequest(IntEnum):
-    """What the 白眼 page asks for: its status, to open it, or to pour in 叛忍精魄."""
+    """What the 白眼 page asks for: its status, to open it, to pour in the stage's material, or to break through to 转生眼."""
 
     STATUS = 0
     OPEN = 1
     FEED = 2
+    BREAKTHROUGH = 3
 
 
 class SageRequest(IntEnum):
@@ -2347,6 +2693,10 @@ class CultivationResponseAction(IntEnum):
     RESULT = 2
 
 
+LING_QI_SUB_PAGE_ROWS = 6       # how many bag 灵器 the 灵器 tab lists
+LING_QI_SUB_PLACES = 4          # the 灵器 tab has five places: the one worn on the character page and these four
+
+
 class LingQiAction(IntEnum):
     """Original LingEquipProcessor actions for the Totsuka Blade."""
 
@@ -2357,6 +2707,8 @@ class LingQiAction(IntEnum):
     FACE_LIST = 4
     CHANGE_FACE = 5
     CHANGE_COLOR = 6
+    SUB_EQUIP = 7
+    SUB_UNEQUIP = 8
 
 
 class RenJuAction(IntEnum):
@@ -2485,6 +2837,26 @@ CHARACTER_EQUIPPED_POSITIONS = tuple(
     for position in EquipmentPosition
     if position != EquipmentPosition.KUN_CHONG_BAG
 )
+# The twelve body slots (client EquipmentPosition EquipA..EquipL) that 全身满星 and the other full-body checks count.
+BODY_EQUIPMENT_POSITIONS = tuple(EquipmentPosition(slot) for slot in range(-1, -13, -1))
+FULL_STAR_LEVEL = 10  # client ItemFactory.getStrengthState: strength level 10 and up is shown as 满星
+PET_RARE_APTITUDE = 4  # client PetAptitude.PREEMINENCE, displayed as 稀有; 品级 only goes 1..4
+PET_FULL_SAVVY = 100  # the pet 悟性 cap: _increase_pet_savvy refuses to go past it
+STARTER_PET_UNIQUE_ID = 90_001  # the companion every character starts with, already 稀有 and never raised by 提升品级
+# GameData labels these ChengJiu nodes with a condition type that contradicts their description. The description is
+# authoritative, so each is evaluated by the metric it describes; drop an entry once GameData carries the right type.
+INSECT_ITEM_TYPE_PREFIX = 131  # item_id // 10_000 of every 昆虫; its strength level (1-19) is the 阶 the achievements ask for
+ACHIEVEMENT_LOGIN_TIMEZONE = timezone(timedelta(hours=8))  # 累计登录天数 counts UTC+8 calendar days
+ACHIEVEMENT_NOTICE_BATCH_LIMIT = 3  # more completions than this in one pass are announced by a single summary line
+STRICTLY_ABOVE_CONDITIONS = {"WU_GONG"}  # 描述是"高于N层",恰好N层不算
+ACHIEVEMENT_METRIC_OVERRIDES = {
+    (4, 21): "CHONG_WU_PING_JI",      # 获得稀有品级的通灵兽      (GameData: CHONG_WU_JINT_JIE, sourceid 9)
+    (4, 22): "CHONG_WU_MAN_WU_XING",  # 悟性提升至最高              (GameData: CHONG_WU_JINT_JIE, sourceid 10)
+    (4, 23): "CHONG_WU_MAN_QIAN_LI",  # 四项潜力提升至最大          (GameData: CHONG_WU_PING_JI)
+    (4, 24): "CHONG_WU_MAN_JI_NENG",  # 学习获得八个技能            (GameData: CHONG_WU_MAN_WU_XING)
+    (4, 25): "KUNCHONG_QIANG_HUA",    # 获得十一阶昆虫(阶 = 强化星级,最高 19)(GameData: CHONG_WU_JINT_JIE)
+    (4, 26): "KUNCHONG_QIANG_HUA",    # 获得十二阶昆虫              (GameData: CHONG_WU_JINT_JIE)
+}
 
 
 class QuestState(IntEnum):
@@ -2733,7 +3105,6 @@ def migrate_level_attribute_rules(
 
 PURPLE_APTITUDE, ORANGE_APTITUDE = 4, 5
 PLUS_ATTRIBUTES_OF_TOP_QUALITY = {PURPLE_APTITUDE: 5, ORANGE_APTITUDE: 6}
-TOP_QUALITY_MIN_STAGE = 10          # 超影 and above have the six candidate rows (add_super_shadow_attribute_rows.py)
 
 
 def equipment_plus_attribute_count(aptitude: int, rng: Any) -> int:
@@ -2749,11 +3120,137 @@ def equipment_plus_attribute_count(aptitude: int, rng: Any) -> int:
 
 
 def missing_plus_attributes(aptitude: int, stage: int, current_count: int) -> int:
-    """How many extra attributes a purple or orange piece of 超影 or above still lacks (0 for anything else)."""
+    """How many extra attributes a purple or orange piece still lacks (0 for any other quality); a stage with fewer kinds than lines repeats kinds."""
     wanted = PLUS_ATTRIBUTES_OF_TOP_QUALITY.get(int(aptitude), 0)
-    if stage < TOP_QUALITY_MIN_STAGE:
-        return 0
     return max(0, wanted - current_count)
+
+
+RING_PACK_KINDS = 10                                         # kinds of gift pack paid at each ring milestone
+DAILY_RING_YUANBAO = 5_000                                   # paid when the day's 20 rings are done
+WEEKLY_RING_BATCH, WEEKLY_RING_YUANBAO = 20, 3_000           # paid at every 20 of the week's rings
+WEEKLY_RING_FINAL_CARDS = 5                                  # ultimate transform cards paid when all 100 are done
+
+
+@functools.lru_cache(maxsize=1)
+def ring_gift_pack_ids() -> tuple[int, ...]:
+    """Every gift pack (礼包) the ring milestones may pay, the 成长礼包 aside."""
+    catalog = GAME_DATA_CATALOG
+    definitions = ((int(item_id), catalog.get_item_definition(int(item_id))) for item_id in catalog.raw_item_sections["LiBao"])
+    return tuple(item_id for item_id, definition in definitions if definition and "礼包" in definition.name and "成长" not in definition.name)
+
+
+@functools.lru_cache(maxsize=1)
+def ring_ultimate_card_ids() -> tuple[int, ...]:
+    """Every permanent ultimate transform card (终极…变身卡, not the timed ones)."""
+    catalog = GAME_DATA_CATALOG
+    definitions = ((int(item_id), catalog.get_item_definition(int(item_id))) for item_id in catalog.raw_item_sections["ZhuangBei"])
+    return tuple(item_id for item_id, definition in definitions
+                 if definition and definition.name.startswith("终极") and definition.name.endswith("变身卡"))
+
+
+@dataclass(frozen=True)
+class RingMilestoneReward:
+    """What finishing the day's rings, or every 20 of the week's, pays on top of the quest's own reward."""
+
+    items: tuple[tuple[int, int], ...]
+    yuanbao: int
+
+
+MONSTER_YUANBAO_CHANCE_PER_10K = 500          # an ordinary monster's kill pays yuanbao this often (5%)
+MONSTER_YUANBAO_LEVEL_STEP = 15               # every 15 monster levels the payout range moves up by one step
+MONSTER_YUANBAO_STEP = 5                      # 1-15: 1..5, 16-30: 5..10, 31-45: 10..15 ...
+MONSTER_YUANBAO_MUTANT_MULTIPLIER = 5
+BOSS_BOOK_CHANCE_PER_10K = 1_000              # a world / dungeon Boss drops ONE book 10% of the time: a pet, 世界忍术, 家族忍术, 奥义禁书, 特别忍术 or 轮回眼 book, the kind drawn evenly
+PET_BOOK_MALL_PRICE = 3_000                   # yuanbao, in the 召唤 tab of the mall
+CASH_MONEY_CAP = 2_000_000_000                # a character keeps at most this many yuanbao; anything above is cut off
+BOSS_ELEMENTAL_BOOK_CHANCE_PER_10K = 800      # and one of the 26 元素忍术 books (add_elemental_jutsu_books.py) at 8%
+ELEMENTAL_SKILL_IDS = range(9_503, 9_529)
+REINCARNATION_SKILL_IDS = range(2_020, 2_025)
+WORLD_SKILL_IDS = (*range(2_000, 2_015), *range(3_000, 3_008))
+FAMILY_SKILL_IDS = range(3_100, 3_300)        # skill ids whose hundreds are 31 and 32, as in SkillDefinition.upgrade_requirements
+
+
+@functools.lru_cache(maxsize=1)
+def boss_book_pools() -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+    """The skill books a Boss may drop: (世界忍术, 家族忍术, 奥义禁书); the forbidden ones are left out of the other two."""
+    catalog = GAME_DATA_CATALOG
+
+    def books_of(skill_ids) -> tuple[int, ...]:
+        found = []
+        for skill_id in skill_ids:
+            skill = catalog.get_skill_definition(skill_id)
+            book = catalog.get_item_definition(skill.book_item_id) if skill and skill.book_item_id else None
+            if book is not None and book.section == "JiNengShu":
+                found.append(skill.book_item_id)
+        return tuple(found)
+
+    forbidden = tuple(sorted(AUTO_SELL_PROTECTED_SKILL_BOOKS))
+    return (
+        tuple(book for book in books_of(WORLD_SKILL_IDS) if book not in forbidden),
+        tuple(book for book in books_of(FAMILY_SKILL_IDS) if book not in forbidden),
+        forbidden,
+    )
+
+
+def is_pet_skill_book(item_id: int) -> bool:
+    definition = GAME_DATA_CATALOG.get_item_definition(item_id)
+    return definition is not None and definition.section == "JiNengShu" and item_id // 1_000_000 == 7 and definition.skill_id > 0
+
+
+@functools.lru_cache(maxsize=1)
+def pet_book_pool() -> tuple[int, ...]:
+    """The pet skill books (the original 07 JiNengShu rows that teach a pet skill)."""
+    return tuple(item_id for item_id in GAME_DATA_CATALOG.shop_item_ids_by_section().get("JiNengShu", ()) if is_pet_skill_book(item_id))
+
+
+def _books_teaching(skill_ids) -> tuple[int, ...]:
+    books = []
+    for skill_id in skill_ids:
+        skill = GAME_DATA_CATALOG.get_skill_definition(skill_id)
+        if skill is not None and skill.book_item_id > 0:
+            books.append(skill.book_item_id)
+    return tuple(books)
+
+
+@functools.lru_cache(maxsize=1)
+def special_book_pool() -> tuple[int, ...]:
+    """The skill books of the five 特别技能 (SPECIAL_SKILL_IDS)."""
+    return _books_teaching(SPECIAL_SKILL_IDS)
+
+
+@functools.lru_cache(maxsize=1)
+def reincarnation_book_pool() -> tuple[int, ...]:
+    """The skill books of the five 轮回眼 secret arts (轮回·灵魂吞噬 to 轮回·万象天引)."""
+    return _books_teaching(REINCARNATION_SKILL_IDS)
+
+
+_SECTIONS: dict[bytes, Any] = {}      # GameData byte node -> its parsed form; GameData.dat never changes while the server runs, the parsed objects are only read
+
+
+def _inflated_section(value: bytes) -> Any:
+    parsed = _SECTIONS.get(value)
+    if parsed is None:
+        parsed = _SECTIONS.setdefault(value, Amf3Reader(zlib.decompress(value)).read_value())     # setdefault: two threads parsing at once end up sharing one object
+    return parsed
+
+
+@functools.lru_cache(maxsize=1)
+def snow_movie_shop_pool() -> tuple[int, ...]:
+    """The 商城 items (常用, 药品 and 召唤 tabs) the dungeon's monsters may drop one of at random."""
+    by_tab = GAME_DATA_CATALOG.cash_shop_item_ids_by_category()
+    return tuple(item_id for tab in SNOW_MOVIE_SHOP_TABS for item_id in by_tab.get(tab, ()))
+
+
+@functools.lru_cache(maxsize=1)
+def elemental_book_pool() -> tuple[int, ...]:
+    """The skill books of the 26 元素忍术 (火遁, 水遁, 风遁, 雷遁, 木遁, 土遁), which a Boss may also drop."""
+    books = []
+    for skill_id in ELEMENTAL_SKILL_IDS:
+        skill = GAME_DATA_CATALOG.get_skill_definition(skill_id)
+        book = GAME_DATA_CATALOG.get_item_definition(skill.book_item_id) if skill and skill.book_item_id > 0 else None
+        if book is not None and book.section == "JiNengShu":
+            books.append(skill.book_item_id)
+    return tuple(books)
 
 
 @dataclass
@@ -2817,8 +3314,22 @@ LIANZHAN_MAX_STAGE = 9
 LIANZHAN_MAX_COUNT = 1_000
 # The native wire format packs Boss HP as a signed 32-bit integer.
 INT32_MAX = 2_147_483_647
-PET_MAX_LEVEL = 120
-QUICK_STAGE_UP_STAGES = (6, 7, 8, 9, 10)  # 升阶灵石 fill one stage's bar for these stages (eight stones each): 100 .. 神 .. 超影 pieces
+
+
+def combat_rate(value: float) -> float:
+    """The chance (0..1) that a critical or an evasion stat of `value` per mille comes up: value / 1000 up to 50%, then 1 - 250 / value.
+    The two parts meet at 500 with the same slope, so a stat is never wasted, and no value reaches 100% (1,000 gives 75%, 2,500 gives 90%)."""
+    value = max(0.0, float(value))
+    return value / 1000 if value <= 500 else 1 - 250 / value
+
+
+def ratio_damage(attack: float, defence: float) -> int:
+    """One blow of `attack` against `defence`: attack^2 / (attack + defence). The same curve whoever hits whom, so a defence equal to the attack halves the blow,
+    a defence far above it still lets something through, and a defence of 0 lets all of it through."""
+    attack, defence = max(0.0, float(attack)), max(0.0, float(defence))
+    return round(attack * attack / (attack + defence)) if attack > 0 else 0
+PET_MAX_LEVEL = 180
+QUICK_STAGE_UP_STAGES = (6, 7, 8, 9, 10, 11)  # 升阶灵石 fill one stage's bar for these stages: 100 .. 神 .. 超影 .. 准六道 pieces
 # Spendable attribute points per stat; the 5-point groups turn into at most 40 HP each, so 10M stays far below int32.
 ATTRIBUTE_POINT_LIMIT = 10_000_000
 MAX_MONEY = 1_000_000_000_000  # gold is a double on the wire, so it is not limited to int32
@@ -2985,6 +3496,10 @@ class SkillState:
     master_level: int = 0
 
 
+def learned_special_skill_count(skills: dict[int, SkillState]) -> int:
+    return sum(1 for skill_id in SPECIAL_SKILL_IDS if skill_id in skills)
+
+
 @dataclass
 class PetState:
     """Persisted starter-pet state used by the original pet list and map actor."""
@@ -3009,6 +3524,8 @@ class PetState:
     potential_total_def: int = 80
     potential_total_dex: int = 80
     potential_total_str: int = 80
+    potential_talisman_points: int = 0       # potential taken from 通灵潜力符 so far (see POTENTIAL_TALISMAN_CAP_BY_STAGE)
+    potential_expansions: int = 0            # 潜力扩容符 used on this pet
     skills: dict[int, SkillState] = field(
         default_factory=lambda: {101: SkillState(skill_id=101)}
     )
@@ -3035,6 +3552,9 @@ class OfflineProgressionState:
     visited_maps: list[int] = field(default_factory=list)
     total_monster_kills: int = 0
     boss_weekly_kills: int = 0
+    spirits_eaten_total: int = 0
+    yuanbao_spent_total: int = 0
+    hidden_boss_kills: int = 0
     lianzhan_best: int = 0
     lianzhan_count: int = 0
     lianzhan_stage: int = 0
@@ -3062,6 +3582,8 @@ class OfflineProgressionState:
     arena_rank_reward_day_key: str = ""
     # Display-only effect selections; they never alter authored attributes.
     effect_xielunyan_stage: int = 0
+    susanoo_slanted: bool = False
+    susanoo_variant: int = 0
     effect_skill_jingjie: int = -1
     arena_return_map_id: int = 0
     arena_return_x: int = 0
@@ -3080,7 +3602,6 @@ class OfflineProgressionState:
     tower_return_map_id: int = 0
     tower_return_x: int = 0
     tower_return_y: int = 0
-    fb_use_time_short: int = 0
     claimed_achievements: list[str] = field(default_factory=list)
     notified_achievements: list[str] = field(default_factory=list)
     rewarded_achievements: list[str] = field(default_factory=list)
@@ -3093,6 +3614,8 @@ class OfflineProgressionState:
     first_login_claimed_gifts: list[int] = field(default_factory=list)
     weekly_login_week_key: str = ""
     weekly_login_dates: list[str] = field(default_factory=list)
+    login_days_total: int = 0
+    login_days_last_date: str = ""
     weekly_login_claimed_days: list[int] = field(default_factory=list)
     level_gift_claimed_levels: list[int] = field(default_factory=list)
     claimed_activation_gift_codes: list[str] = field(default_factory=list)
@@ -3197,14 +3720,17 @@ CAPTURED_FUDAI_REWARD_POOL = (
 )
 
 KUN_CHONG_ITEM_IDS = tuple(range(1_310_001, 1_310_007))
+KUN_CHONG_MAX_STRENGTH = 25                  # the KunChong.strength rows of GameData (content_patches/add_insect_stars_20_to_25.py)
 
 AUTO_SELL_COOKING_INGREDIENT_RANGE = range(16_010_001, 16_010_013)
 AUTO_SELL_PROTECTED_SKILL_BOOKS = frozenset({
     6_000_057, 6_000_058, 6_000_059, 6_000_060, 6_000_061, 6_000_062,
     6_000_063, 6_000_070, 6_000_129, 6_000_130, 6_000_131, 6_000_132,
     6_000_133,
+    6_000_135,                      # 加具土命
+    6_000_431, 6_000_432,           # 昼虎, 夜凯 (add_secret_art_books.py)
 })
-AUTO_SELL_JOB_CODE_BY_MASK = {0x01: 100, 0x02: 200, 0x04: 300, 0x08: 400}
+AUTO_SELL_JOB_CODE_BY_INDEX = {1: 100, 2: 200, 3: 300, 4: 400}   # the window's 职业 drop-down: 0 = any, then 火/水/雷/风遁
 AUTO_SELL_CHECK_INTERVAL_SECONDS = 5.0
 AUTO_PICKUP_INTERVAL_SECONDS = 0.5
 AUTO_PICKUP_RANGE_X = 5_000            # the whole map: its drops fly to the player from wherever they lie
@@ -3242,7 +3768,7 @@ CAPTURED_WORLD_BOSS_KILL_REWARD = (
 # ordinary or affixed elite monsters.
 NORMAL_RARE_DROP_RATE_LIMITS_PPM = {
     "skill": (0, 500),
-    "rouquan": (0, 500),
+    "rouquan": (0, 50_000),
     "fragment": (0, 500),
     "spirit": (10_000, 200_000),
     "food": (0, 1_000_000),
@@ -3592,6 +4118,7 @@ class SinglePlayerState:
     yata_resistance_element: int = 2
     active_skill_buffs: dict[int, dict[str, int | float]] = field(default_factory=dict)
     fudai_transaction: FudaiTransaction | None = None
+    ling_qi_subs: list[InventoryItem | None] = field(default_factory=lambda: [None] * LING_QI_SUB_PLACES)
     pending_mai_explosion: PersistedMaiExplosion | None = None
     card_submissions: dict[str, dict[int, int]] = field(default_factory=dict)
     card_claimed_nodes: list[str] = field(default_factory=list)
@@ -3829,8 +4356,13 @@ class SinglePlayerState:
             stages=stages,
             stage_progress=stage_progress,
             visited_maps=[int(value) for value in (raw_progression.get("visited_maps") or [])],
+            login_days_total=max(0, int(raw_progression.get("login_days_total") or 0)),
+            login_days_last_date=str(raw_progression.get("login_days_last_date") or ""),
             total_monster_kills=max(0, int(raw_progression.get("total_monster_kills") or 0)),
             boss_weekly_kills=max(0, int(raw_progression.get("boss_weekly_kills") or 0)),
+            spirits_eaten_total=max(0, int(raw_progression.get("spirits_eaten_total") or 0)),
+            yuanbao_spent_total=max(0, int(raw_progression.get("yuanbao_spent_total") or 0)),
+            hidden_boss_kills=max(0, int(raw_progression.get("hidden_boss_kills") or 0)),
             lianzhan_best=max(0, int(raw_progression.get("lianzhan_best") or 0)),
             lianzhan_count=max(0, min(LIANZHAN_MAX_COUNT, int(raw_progression.get("lianzhan_count") or 0))),
             lianzhan_stage=max(0, min(LIANZHAN_MAX_STAGE, int(raw_progression.get("lianzhan_stage") or 0))),
@@ -3905,6 +4437,8 @@ class SinglePlayerState:
             effect_xielunyan_stage=max(
                 0, int(raw_progression.get("effect_xielunyan_stage") or 0)
             ),
+            susanoo_slanted=bool(raw_progression.get("susanoo_slanted")),
+            susanoo_variant=int(raw_progression.get("susanoo_variant") or 0),
             effect_skill_jingjie=int(
                 raw_progression.get("effect_skill_jingjie")
                 if raw_progression.get("effect_skill_jingjie") is not None
@@ -3973,7 +4507,6 @@ class SinglePlayerState:
             ),
             tower_return_x=int(raw_progression.get("tower_return_x") or 0),
             tower_return_y=int(raw_progression.get("tower_return_y") or 0),
-            fb_use_time_short=max(0, int(raw_progression.get("fb_use_time_short") or 0)),
             claimed_achievements=[str(value) for value in (raw_progression.get("claimed_achievements") or [])],
             notified_achievements=[
                 str(value)
@@ -4355,6 +4888,15 @@ class SinglePlayerState:
         if save_version < op(SaveVersion.MULTI_CURRENCY_AND_LOOT):
             cash_money = max(cash_money, 10_000)
             coupon_money = max(coupon_money, 10_000)
+        raw_ling_qi_subs = payload.get("ling_qi_subs")
+        if not isinstance(raw_ling_qi_subs, list):
+            raw_ling_qi_subs = [payload.get("ling_qi_sub")]
+        ling_qi_subs: list[InventoryItem | None] = []
+        for raw_sub in (raw_ling_qi_subs + [None] * LING_QI_SUB_PLACES)[:LING_QI_SUB_PLACES]:
+            try:
+                ling_qi_subs.append(InventoryItem(**{**raw_sub, "slot": 0}) if isinstance(raw_sub, dict) else None)
+            except (TypeError, ValueError, OverflowError):
+                ling_qi_subs.append(None)
         fudai_transaction = None
         raw_fudai = payload.get("fudai_transaction")
         if isinstance(raw_fudai, dict):
@@ -4649,6 +5191,7 @@ class SinglePlayerState:
                 if str(buff_type).isdigit() and isinstance(buff, dict)
             },
             fudai_transaction=fudai_transaction,
+            ling_qi_subs=ling_qi_subs,
             pending_mai_explosion=pending_mai_explosion,
             card_submissions=card_submissions,
             card_claimed_nodes=card_claimed_nodes,
@@ -4801,7 +5344,7 @@ class SinglePlayerState:
         """Remove old stage-up mutations before bonuses become derived from saved stages."""
         systems = (
             ("结印", "JieYin", 12),
-            ("柔拳", "RouQuan", 8),
+            ("柔拳", "RouQuan", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan")),
             (
                 "写轮眼",
                 "XieLunYan",
@@ -4914,6 +5457,7 @@ class SinglePlayerState:
                 str(buff_type): dict(buff)
                 for buff_type, buff in sorted(self.active_skill_buffs.items())
             },
+            "ling_qi_subs": [asdict(item) if item is not None else None for item in self.ling_qi_subs],
             "fudai_transaction": (
                 asdict(self.fudai_transaction) if self.fudai_transaction is not None else None
             ),
@@ -5002,6 +5546,7 @@ class MonsterState:
     bomb_next_at: float = 0.0          # 尾兽来袭: when this beast gathers its next 尾兽玉 (0: not scheduled yet)
     bomb_detonate_at: float = 0.0      # ... and when the one it is gathering goes off (0: not gathering)
     returning_home: bool = False
+    next_chase_teleport_at: float = 0.0   # a boss that cannot walk to its target may jump to it only this seldom
     client_velocity_x: int = 0
     client_velocity_y: int = 0
     client_movement_action: int = 1
@@ -5010,13 +5555,14 @@ class MonsterState:
     movement_distance_remainder: float = 0.0
     patrol_moving: bool = False
     patrol_phase_until: float = 0.0
-    flee_run_until: float = 0.0
+    routine_walk_until: float = 0.0
     summoned_by_boss_reel: bool = False
     world_boss_mutant: bool = False
+    copy_attack_multiplier: float = 1.0
     second_phase: bool = False
     summon_rolled: bool = False
     summon_waves_called: int = 0
-    flee_pause_until: float = 0.0
+    routine_pause_until: float = 0.0
     attack_animation_until: float = 0.0
     motion_origin_x: int = 0
     motion_origin_y: int = 0
@@ -5280,10 +5826,14 @@ class SkillDefinition:
         # 不是伤害加成。客户端技能说明单独规定其伤害为 110% + 每级 1%。
         if self.skill_id == 4_009 and self.effect_type == "knock_back":
             return max(25, 110 + max(1, level))
+        if self.skill_id in ELEMENTAL_JUTSU_DAMAGE_PERCENT:
+            return ELEMENTAL_JUTSU_DAMAGE_PERCENT[self.skill_id]
         return max(25, round(100 + self.damage_base + self.damage_per_level * level))
 
     def cooldown_ms(self, level: int) -> int:
         """Return the original per-level cooldown or its base/level fallback in milliseconds."""
+        if self.skill_id in SECRET_ART_ZQ_COST and self.cooldown_seconds:
+            return round(self.cooldown_seconds[min(max(1, level), max(self.cooldown_seconds))] * 1_000)
         forbidden_balance = FORBIDDEN_SKILL_BALANCE.get(self.skill_id)
         if forbidden_balance is not None:
             return forbidden_balance["cooldown_ms"]
@@ -5299,6 +5849,8 @@ class SkillDefinition:
 
     def zq_cost(self, level: int) -> int:
         """Return the configured cast-time chakra-essence cost for this level."""
+        if self.skill_id in SECRET_ART_ZQ_COST:
+            return SECRET_ART_ZQ_COST[self.skill_id]
         forbidden_balance = FORBIDDEN_SKILL_BALANCE.get(self.skill_id)
         if forbidden_balance is not None:
             return forbidden_balance["zq_cost"]
@@ -5317,13 +5869,15 @@ class SkillDefinition:
 
     def effect_range(self, level: int) -> float:
         """Return the authored cast radius/range, including the original cap."""
+        if self.skill_id in SCREEN_WIDE_SKILL_RANGE:
+            return SCREEN_WIDE_SKILL_RANGE[self.skill_id]
         value = self.range_base + self.range_per_level * max(1, level)
         if self.range_max > 0:
             value = min(value, self.range_max)
         if self.max_range > 0 and value <= 0:
             value = self.max_range
         if value > 0:
-            return min(value, 500.0)
+            return min(value, max(500.0, self.max_range))     # a skill's own maxRange may ask for more than the usual 500
         return {1: 150.0, 2: 350.0, 3: 250.0, 4: 500.0}.get(
             self.range_type,
             350.0,
@@ -5785,6 +6339,7 @@ class DropState:
     scheduled_event_key: str = ""
     owner_release_at: float = 0.0
     lifetime_seconds: float = 0.0
+    yuanbao_amount: int = 0  # a 元宝袋 that carries its own amount instead of the 10000 of the item
 
 
 @dataclass
@@ -5837,98 +6392,32 @@ class InventoryCapacityError(RuntimeError):
 
 
 class SinglePlayerStore:
-    """Thread-safe JSON persistence using a temporary file and atomic replacement."""
+    """A character's in-memory state and its save file.
+
+    While the server runs the state in memory is the truth. `save()` records that it changed and the save writer (save_persistence.py)
+    writes it within the merge interval; `save_now()` is for the few places that need the file current when they return.
+    """
 
     def __init__(self, path: Path = SAVE_PATH):
         """Load the local save or create a first-run state."""
         self.path = path.resolve()
-        self.skill_cooldown_path = self.path.with_name(
-            self.path.name + ".skill-cooldowns.json"
-        )
         self.lock = _save_path_lock(self.path)
-        self._background_lock = threading.Lock()
-        self._generation_lock = threading.Lock()
-        self._save_generation = 0
-        self._last_written_generation = 0
-        self._save_requested = False
-        self._save_worker: threading.Thread | None = None
-        self._cooldown_save_requested = False
-        self._cooldown_save_worker: threading.Thread | None = None
+        SAVE_SERVICE.flush_path(self.path)      # another store of this character may not have reached the disk yet
         with self.lock:
             self.state = self._load()
-            self._load_skill_cooldowns()
+        self.file = SaveFile(self.path, self._snapshot_payload)
+        self._cash_at_last_save = self.state.cash_money
 
-    def _load_skill_cooldowns(self) -> None:
-        """Overlay the small cast journal so reconnects cannot erase cooldowns."""
-        if not self.skill_cooldown_path.exists():
-            return
-        try:
-            with self.skill_cooldown_path.open("r", encoding="utf-8") as handle:
-                payload = json.load(handle)
-            raw_cooldowns = payload.get("skill_cooldowns") if isinstance(payload, dict) else None
-            if not isinstance(raw_cooldowns, dict):
-                raise ValueError("skill cooldown journal must be an object")
-            now_ms = int(time.time() * 1_000)
-            self.state.skill_cooldowns = {
-                int(skill_id): int(expires_at)
-                for skill_id, expires_at in raw_cooldowns.items()
-                if str(skill_id).isdigit() and int(expires_at or 0) > now_ms
-            }
-        except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            print(f"[save] ignored invalid skill cooldown journal: {exc}", flush=True)
-
-    def persist_skill_cooldowns(self) -> None:
-        """Atomically persist only cooldown deadlines on the latency-sensitive cast path."""
-        with self.lock:
-            payload = {
-                "skill_cooldowns": {
-                    str(skill_id): int(expires_at)
-                    for skill_id, expires_at in sorted(
-                        self.state.skill_cooldowns.items()
-                    )
-                }
-            }
-        self.skill_cooldown_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path = self.skill_cooldown_path.with_name(
-            f".{self.skill_cooldown_path.name}.{os.getpid()}."
-            f"{threading.get_ident()}.{secrets.token_hex(4)}.tmp"
-        )
-        with _save_path_write_lock(self.skill_cooldown_path):
-            try:
-                with temporary_path.open("w", encoding="utf-8") as handle:
-                    json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
-                    handle.flush()
-                temporary_path.replace(self.skill_cooldown_path)
-            finally:
-                temporary_path.unlink(missing_ok=True)
-
-    def request_cooldown_save(self) -> None:
-        """Coalesce cooldown journal writes away from the combat handler."""
-        with self._background_lock:
-            self._cooldown_save_requested = True
-            if (
-                self._cooldown_save_worker is not None
-                and self._cooldown_save_worker.is_alive()
-            ):
-                return
-            self._cooldown_save_worker = threading.Thread(
-                target=self._run_cooldown_save_worker,
-                name=f"cooldown-save-{self.path.stem}",
-                daemon=True,
-            )
-            self._cooldown_save_worker.start()
-
-    def _run_cooldown_save_worker(self) -> None:
-        while True:
-            with self._background_lock:
-                if not self._cooldown_save_requested:
-                    self._cooldown_save_worker = None
-                    return
-                self._cooldown_save_requested = False
-            try:
-                self.persist_skill_cooldowns()
-            except OSError as exc:
-                print(f"[save] background cooldown write failed: {exc}", flush=True)
+    @classmethod
+    def in_memory(cls, state: SinglePlayerState) -> "SinglePlayerStore":
+        """A character that exists only in memory (a simulated player): no file, never written."""
+        store = cls.__new__(cls)
+        store.path = Path(f"memory-character-{state.character.character_id}")
+        store.lock = threading.RLock()
+        store.state = state
+        store.file = SaveFile(store.path, store._snapshot_payload, persistent=False)
+        store._cash_at_last_save = state.cash_money
+        return store
 
     def _load(self) -> SinglePlayerState:
         """Read the save file and fall back safely when it is absent or malformed."""
@@ -5944,239 +6433,43 @@ class SinglePlayerStore:
             print(f"[save] ignored invalid save: {exc}", flush=True)
             return SinglePlayerState.default()
 
-    def _snapshot_payload(self) -> tuple[dict[str, Any], int]:
-        """Take one coherent state snapshot while holding the character lock briefly."""
+    def _snapshot_payload(self) -> dict[str, Any]:
+        """One coherent copy of the state, taken while holding the character lock briefly."""
         with self.lock:
             self.state.normalize_item_quantities()
-            payload = self.state.to_dict()
-            with self._generation_lock:
-                self._save_generation += 1
-                generation = self._save_generation
-        return payload, generation
+            return self.state.to_dict()
 
-    def _write_payload(
-        self,
-        payload: dict[str, Any],
-        generation: int,
-        *,
-        pretty: bool,
-    ) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path = self.path.with_name(
-            f".{self.path.name}.{os.getpid()}.{threading.get_ident()}."
-            f"{secrets.token_hex(4)}.tmp"
-        )
-        with _save_path_write_lock(self.path):
-            with self._generation_lock:
-                if generation < self._last_written_generation:
-                    return
-            try:
-                with temporary_path.open("w", encoding="utf-8") as handle:
-                    json.dump(
-                        payload,
-                        handle,
-                        ensure_ascii=False,
-                        indent=2 if pretty else None,
-                        separators=None if pretty else (",", ":"),
-                    )
-                    handle.flush()
-                last_error: OSError | None = None
-                for attempt in range(5):
-                    try:
-                        temporary_path.replace(self.path)
-                        last_error = None
-                        break
-                    except PermissionError as exc:
-                        last_error = exc
-                        if attempt < 4:
-                            time.sleep(0.02 * (attempt + 1))
-                if last_error is not None:
-                    raise last_error
-                with self._generation_lock:
-                    self._last_written_generation = max(
-                        self._last_written_generation,
-                        generation,
-                    )
-            finally:
-                temporary_path.unlink(missing_ok=True)
+    def stop_persisting(self) -> None:
+        """This character lives in memory only (a simulated player): nothing of it is ever written."""
+        self.file.persistent = False
 
     def save(self) -> None:
-        """Snapshot under the state lock, then format and write outside it."""
-        payload, generation = self._snapshot_payload()
-        self._write_payload(payload, generation, pretty=True)
+        """The state changed: it is written in the background within the merge interval."""
+        self._cap_yuanbao()
+        self._count_yuanbao_spent()
+        self.file.mark_changed()
 
-    def request_save(self) -> None:
-        """Queue and coalesce a compact full save for latency-sensitive paths."""
-        with self._background_lock:
-            self._save_requested = True
-            if self._save_worker is not None and self._save_worker.is_alive():
-                return
-            self._save_worker = threading.Thread(
-                target=self._run_save_worker,
-                name=f"character-save-{self.path.stem}",
-                daemon=True,
-            )
-            self._save_worker.start()
+    def save_now(self) -> None:
+        """The state changed and the file must be current when this returns (trades between characters, GM edits, logout)."""
+        self._cap_yuanbao()
+        self._count_yuanbao_spent()
+        self.file.write_now()
 
-    def _run_save_worker(self) -> None:
-        while True:
-            time.sleep(0.08)
-            with self._background_lock:
-                if not self._save_requested:
-                    self._save_worker = None
-                    return
-                self._save_requested = False
-            try:
-                payload, generation = self._snapshot_payload()
-                self._write_payload(payload, generation, pretty=False)
-            except OSError as exc:
-                print(f"[save] background character write failed: {exc}", flush=True)
+    def _cap_yuanbao(self) -> None:
+        """Whatever the source (drops, trades, recharge), a balance above the cap is cut back to it when the state is saved."""
+        with self.lock:
+            self.state.cash_money = min(CASH_MONEY_CAP, self.state.cash_money)
+
+    def _count_yuanbao_spent(self) -> None:
+        """Every spend path ends in a save, so the 元宝消耗榜 counts how far the balance fell since the last one instead of hooking each purchase."""
+        with self.lock:
+            cash = self.state.cash_money
+            self.state.progression.yuanbao_spent_total += max(0, self._cash_at_last_save - cash)
+            self._cash_at_last_save = cash
 
     def flush_background_writes(self) -> None:
-        """Wait for queued writes before the final disconnect save."""
-        while True:
-            with self._background_lock:
-                workers = tuple(
-                    worker
-                    for worker in (self._save_worker, self._cooldown_save_worker)
-                    if worker is not None and worker.is_alive()
-                )
-            if not workers:
-                return
-            for worker in workers:
-                worker.join()
-
-
-class Amf3Reader:
-    """Minimal AMF3 reader for the dynamic objects sent by this Flash client."""
-
-    def __init__(self, data: bytes):
-        """Keep packet bytes and a cursor for incremental AMF3 reads."""
-        self.data = data
-        self.pos = 0
-        self.string_refs: list[str] = []
-        self.object_refs: list[Any] = []
-        self.trait_refs: list[Any] = []
-
-    def read_value(self) -> Any:
-        """Read one AMF3 value and return the equivalent Python value."""
-        marker = self._read_u8()
-        if marker in (0x00, 0x01):
-            return None
-        if marker == 0x02:
-            return False
-        if marker == 0x03:
-            return True
-        if marker == 0x04:
-            value = self._read_u29()
-            return value - 0x20000000 if value & 0x10000000 else value
-        if marker == 0x05:
-            return struct.unpack(">d", self._read(8))[0]
-        if marker == 0x06:
-            return self._read_string()
-        if marker == 0x08:
-            return self._read_date()
-        if marker == 0x09:
-            return self._read_array()
-        if marker == 0x0A:
-            return self._read_object()
-        if marker == 0x0C:
-            return self._read_byte_array()
-        raise ValueError(f"Unsupported AMF3 marker: 0x{marker:02x}")
-
-    def _read_date(self) -> datetime:
-        """Read an inline AMF3 Date as a local naive datetime."""
-        header = self._read_u29()
-        if not header & 1:
-            return self.object_refs[header >> 1]
-        value = datetime.fromtimestamp(struct.unpack(">d", self._read(8))[0] / 1000.0)
-        self.object_refs.append(value)
-        return value
-
-    def _read_byte_array(self) -> bytes:
-        """Read an AMF3 byte array used for compressed GameData.dat sections."""
-        header = self._read_u29()
-        if not header & 1:
-            return self.object_refs[header >> 1]
-        value = self._read(header >> 1)
-        self.object_refs.append(value)
-        return value
-
-    def _read_array(self) -> list[Any]:
-        """Read a dense AMF3 array while skipping associative entries."""
-        header = self._read_u29()
-        if not header & 1:
-            return self.object_refs[header >> 1]
-        dense_count = header >> 1
-        while self._read_string():
-            self.read_value()
-        items = [self.read_value() for _ in range(dense_count)]
-        self.object_refs.append(items)
-        return items
-
-    def _read_object(self) -> dict[str, Any]:
-        """Read a dynamic AMF3 object into a dictionary."""
-        trait_info = self._read_u29()
-        if not trait_info & 1:
-            return self.object_refs[trait_info >> 1]
-        if not trait_info & 2:
-            trait = self.trait_refs[trait_info >> 2]
-            sealed_names = trait["sealed_names"]
-            is_dynamic = trait["dynamic"]
-        else:
-            is_dynamic = bool(trait_info & 0x08)
-            sealed_count = trait_info >> 4
-            self._read_string()
-            sealed_names = [self._read_string() for _ in range(sealed_count)]
-            self.trait_refs.append({"sealed_names": sealed_names, "dynamic": is_dynamic})
-
-        obj: dict[str, Any] = {}
-        self.object_refs.append(obj)
-        for name in sealed_names:
-            obj[name] = self.read_value()
-        if is_dynamic:
-            while True:
-                name = self._read_string()
-                if not name:
-                    break
-                obj[name] = self.read_value()
-        return obj
-
-    def _read_string(self) -> str:
-        """Read an AMF3 UTF-8 string, including simple string references."""
-        header = self._read_u29()
-        if not header & 1:
-            return self.string_refs[header >> 1]
-        length = header >> 1
-        if length == 0:
-            return ""
-        value = self._read(length).decode("utf-8", errors="replace")
-        self.string_refs.append(value)
-        return value
-
-    def _read_u29(self) -> int:
-        """Read an AMF3 variable-length unsigned 29-bit integer."""
-        value = 0
-        for index in range(4):
-            byte = self._read_u8()
-            if index == 3:
-                return (value << 8) | byte
-            value = (value << 7) | (byte & 0x7F)
-            if not byte & 0x80:
-                return value
-        return value
-
-    def _read_u8(self) -> int:
-        """Read one unsigned byte from the current cursor."""
-        return self._read(1)[0]
-
-    def _read(self, size: int) -> bytes:
-        """Read an exact number of bytes or raise when the packet is truncated."""
-        if self.pos + size > len(self.data):
-            raise ValueError("Truncated AMF3 packet")
-        chunk = self.data[self.pos : self.pos + size]
-        self.pos += size
-        return chunk
+        """Write whatever is pending now (before the file is read from disk or the process leaves)."""
+        self.file.write_if_changed()
 
 
 class GameDataCatalog:
@@ -6739,6 +7032,7 @@ class GameDataCatalog:
             if day == 0:
                 duplicate_daily_trials.add(duplicate_key)
             notice = raw_event.get("notice") if isinstance(raw_event.get("notice"), dict) else {}
+            event_overrides = MONSTER_EVENT_OVERRIDES.get(self._as_int(raw_id), {})
             events.append(
                 {
                     "id": self._as_int(raw_id),
@@ -6779,6 +7073,7 @@ class GameDataCatalog:
                     "killNotice": str(raw_event.get("text") or "").translate(
                         SIMPLIFIED_TRANSLATION
                     ),
+                    **event_overrides,
                 }
             )
         return tuple(events)
@@ -7384,6 +7679,7 @@ class GameDataCatalog:
                 if (
                     definition is not None
                     and definition.position == EquipmentPosition.TRANSFORM
+                    and item_id not in MODELLESS_TRANSFORM_CARD_IDS
                 ):
                     card_ids.append(item_id)
             self._transform_card_ids_cache = tuple(sorted(set(card_ids)))
@@ -7614,8 +7910,6 @@ class GameDataCatalog:
                     continue
                 menu_id = self._as_int(config_key, -1)
                 if menu_id < 0:
-                    continue
-                if str(raw_entry.get("valueType") or "") in HIDDEN_RANKING_TYPES:
                     continue
                 definitions.append(
                     {
@@ -7888,6 +8182,11 @@ class GameDataCatalog:
             "mapId": self._as_int(raw_map.get("mapid")),
             "requiredLevel": max(1, self._as_int(raw_copy.get("reqLevel"), 1)),
             "returnMap": max(1, self._as_int(raw_copy.get("returnMap"), 100_000_000)),
+            "maps": [
+                {"mapId": self._as_int(value.get("mapid"))}
+                for _, value in sorted(maps.items(), key=lambda entry: self._as_int(entry[0]))
+                if isinstance(value, dict) and self._as_int(value.get("mapid")) > 0
+            ],
             "raw": raw_copy,
         }
         self.cache[cache_key] = config
@@ -7924,6 +8223,7 @@ class GameDataCatalog:
                 config = self.hidden_copy_config(copy_id)
                 if config is not None:
                     map_ids.add(self._as_int(config.get("mapId")))
+                    map_ids.update(self._as_int(row.get("mapId")) for row in config.get("maps", ()))
             cached = frozenset(value for value in map_ids if value > 0)
             self.cache[cache_key] = cached
         return int(map_id) in cached
@@ -8113,8 +8413,9 @@ class GameDataCatalog:
             wave_count = EDO_TENSEI_WAVE_MONSTERS if copy_id == EDO_TENSEI_COPY_ID else base_count + (1 if index < remainder else 0)
             ids = [common_id] * wave_count
             is_last_wave = index == round_count - 1
-            is_boss_wave = copy_id == EDO_TENSEI_COPY_ID and (index + 1) % EDO_TENSEI_BOSS_WAVE_EVERY == 0
-            if is_last_wave or is_boss_wave:
+            if copy_id == EDO_TENSEI_COPY_ID:
+                ids.append(edo_tensei_boss_template(character_level, index, round_count))
+            if copy_id != EDO_TENSEI_COPY_ID and is_last_wave:
                 raw_bosses = closest_row(
                     boss_levels,
                     character_level + add_level,
@@ -8235,6 +8536,7 @@ class GameDataCatalog:
             else:
                 continue
             result[int(category)].extend(item_ids)
+        result[int(CashShopCategory.SUMMONING)].extend(pet_book_pool())
         return {
             category_id: tuple(dict.fromkeys(sorted(item_ids)))
             for category_id, item_ids in result.items()
@@ -9112,6 +9414,17 @@ class GameDataCatalog:
         info = decoded.get("info") if isinstance(decoded, dict) else None
         return max(0, self._as_int(info.get("mlsource"))) if isinstance(info, dict) else 0
 
+    def pet_equipment_candidates(self, level: int) -> tuple[int, ...]:
+        """The pet armour, claws, talismans and helmets of the highest tier a monster of this level can drop."""
+        found = []
+        for raw_item_id in self.raw_item_sections.get("ZhuangBei", {}):
+            item_id = self._as_int(raw_item_id)
+            definition = self.get_pet_equipment_definition(item_id) if 2_010_000 <= item_id < 2_050_000 else None
+            if definition is not None and definition.required_level <= level + 5:
+                found.append((definition.required_level, item_id))
+        top = max((required for required, _ in found), default=-1)
+        return tuple(item_id for required, item_id in found if required == top)
+
     def get_pet_equipment_definition(self, item_id: int) -> EquipmentDefinition | None:
         """Resolve original PetA-PetE equipment without exposing it as character gear."""
         if item_id in self.pet_equipment_cache:
@@ -9476,7 +9789,10 @@ class GameDataCatalog:
                     node = self.get_card_node(level, int(node_id))
                     if node is not None:
                         for item in node.items:
-                            if self.get_item_definition(item.item_id) is not None:
+                            if (
+                                self.get_item_definition(item.item_id) is not None
+                                and item.item_id not in MODELLESS_TRANSFORM_CARD_IDS
+                            ):
                                 sources.setdefault(item.monster_id, set()).add(item.item_id)
             self._collection_card_sources = {
                 source: tuple(sorted(items)) for source, items in sources.items()
@@ -10024,9 +10340,9 @@ class GameDataCatalog:
 
     @staticmethod
     def _decode_section(value: Any) -> Any:
-        """Inflate the byte-array nodes used by GameData.dat, leaving objects unchanged."""
+        """Inflate the byte-array nodes used by GameData.dat, leaving objects unchanged; a node is parsed once (callers only read the result)."""
         if isinstance(value, bytes):
-            return Amf3Reader(zlib.decompress(value)).read_value()
+            return _inflated_section(value)
         return value
 
     @staticmethod
@@ -10525,6 +10841,8 @@ class WorldMapState:
     scheduled_object_ids: dict[str, set[int]] = field(default_factory=dict)
     bosses_announced: bool = False
     mice_boss_portal: dict[str, int | float | bool] | None = None
+    snow_movie_portal: dict[str, int | float | bool] | None = None
+    movie_portal: dict[str, int | float | bool] | None = None
 
 
 @dataclass
@@ -11973,7 +12291,7 @@ class FakeFlashSession:
         *NPC_SERVICE_MENUS[18],
         ("挑战精英副本", NpcMenuAction.ELITE_COPY),
     )
-    NPC_SERVICE_MENUS[SIX_PATHS_NPC_ID] = (("六道升阶", NpcMenuAction.SIX_PATHS_UPGRADE),)
+    NPC_SERVICE_MENUS[SIX_PATHS_NPC_ID] = (("购买升阶灵石", NpcMenuAction.STONE_SHOP),)
     NPC_SERVICE_MENUS[BELL_WAR_NPC_ID] = (("进入铃铛争夺战", NpcMenuAction.BELL_WAR), ("铃铛兑换", NpcMenuAction.BELL_EXCHANGE))
     JOB_TRANSFER_CHOICES = {
         NpcMenuAction.JOB_FIRE: (100, "火遁流"),
@@ -12082,7 +12400,6 @@ class FakeFlashSession:
     PVE_LATE_IMPACT_SUPPRESS_SECONDS = 3.0
     COMBAT_PACKET_DEDUPE_SECONDS = 0.15
     COMBAT_CAST_WINDOW_SECONDS = 2.5
-    COMBAT_SAVE_DELAY_SECONDS = 0.20
     COMBAT_SAVE_MAX_DELAY_SECONDS = 3.0
     PVP_REWIND_WINDOW_SECONDS = 0.75
     PVP_POSITION_HISTORY_SECONDS = 1.25
@@ -12098,6 +12415,7 @@ class FakeFlashSession:
     BOSS_MONSTER_RESPAWN_SECONDS = 60.0
     WEALTH_MOUSE_RESPAWN_SECONDS = 30 * 60.0
     MAI_EXPLOSION_DELAY_SECONDS = 10
+    MAI_OPEN_ALL_POINTS = -1              # the 一键开启 button sends this point id; its gate id is -1 for every gate
     MAI_EXPLOSION_RADIUS = 200
     MAI_SHARED_EXP_LEVEL_FACTOR = 10
     MAI_FULL_STAGE_SKILL_BONUSES = {1: 1, 2: 3, 3: 5}
@@ -12121,7 +12439,9 @@ class FakeFlashSession:
     ARENA_MONSTER_OBJECT_ID_BASE = 1_500_000_000
     ARENA_PLAYER_MONSTER_EXTENSION_MAGIC = 0x4E594131
     OUT_OF_COMBAT_SECONDS = 5.0
-    LIANZHAN_ALWAYS_COUNTS_FROM_LEVEL = 80       # even a monster below the player's level counts from this level up
+    LIANZHAN_LOW_LEVEL_PLAYER_UP_TO = 100   # a player of this level or lower gets 连斩 from monsters within LIANZHAN_LEVEL_MARGIN below him
+    LIANZHAN_LEVEL_MARGIN = 15
+    LIANZHAN_HIGH_LEVEL_MONSTER_FROM = 100  # a higher player gets it only from monsters of this level or more
     BOSS_EQUIPMENT_DROP_LIMIT = 3
     BOSS_SKILL_DROP_LIMIT = 1
     BOSS_TELEPORT_LOCK_SECONDS = 30.0
@@ -12159,7 +12479,9 @@ class FakeFlashSession:
     COPY1_SEAL_ATTACK_WEIGHT_WITH_FOREST = 100
     COPY1_FOREST_ATTACK_WEIGHT = 100
     COPY1_DARK_SENBON_ATTACK_WEIGHT = 60
-    COPY1_SKILLED_ATTACK_INTERVAL_SECONDS = 1.2
+    COPY1_SKILLED_ATTACK_INTERVAL_SECONDS = 2.0       # a trainee that knows a jutsu swings no faster than an ordinary monster
+    COPY1_ATTACK_SLOT_SECONDS = 0.3                   # the whole arena starts at most one trainee attack per this long, so the client is not drawing a dozen at once
+    COPY1_JUTSU_SLOT_SECONDS = 1.2                    # and at most one distant jutsu (the 五行封印 among them) per this long
     BOSS_ATTACK_INTERVAL_SECONDS = 1.25                 # every boss swings twice as fast as it once did (2.5 s)
     MONSTER_CHASE_DISTANCE = 320
     BOSS_CHASE_DISTANCE = 1_600
@@ -12168,12 +12490,13 @@ class FakeFlashSession:
     COPY1_MONSTER_CHASE_DISTANCE = 2_500
     COPY1_JUTSU_RANGE = 2_500  # a skilled trainee casts at a player anywhere along the arena
     # 第一演习场按击杀即时补充，限制同屏普通怪数量以降低 Flash 渲染压力。
-    COPY1_MOBS_ON_MAP = 50  # fewer, so an area skill does not clear the floor in one hit
+    COPY1_MOBS_ON_MAP = 30  # fewer trainees on screen, so the client draws and animates less
     COPY1_NEXT_BOSS_DELAY_SECONDS = 2.5
     COPY1_LEVEL_SPAN = 3  # trainees run from player level -3 up to +3 over the whole arena
-    COPY1_SPREAD = 0.9  # share of the authored width the trainees occupy, around the middle
-    COPY1_MIN_GAP = 18  # an area skill reaches only part of the floor
-    COPY1_EXTRA_SLOT_GAP = 20
+    COPY1_REFILL_DELAY_SECONDS = 1.0     # the slot of a fallen trainee stays empty this long
+    COPY1_REFILL_BATCH = 2               # and at most this many trainees appear per tick, so a chain of kills never brings a burst of new ones
+    COPY1_SAFE_SPAWN_DISTANCE = (150, 120)   # no trainee appears this close (sideways, up or down) to a player: they would stand inside him
+    COPY1_SPAWN_GRACE_SECONDS = 1.2      # a new trainee waits this long before its first attack
     COPY1_PRESENCE_CAP = COPY1_MOBS_ON_MAP
     COPY1_THIN_AFTER_KILLS = 1_600
     COPY1_WAVE_COUNT = 18
@@ -12252,17 +12575,17 @@ class FakeFlashSession:
     XIUXING_YUELI_COUNT = 3
     XIUXING_YUELI_COST = 2
     XIUXING_YUELI_GAIN = 50_000
-    WORLD_BOSS_MAP_ID = 100_010_000
+    WORLD_BOSS_MAP_ID = 101_010_000          # 终结谷浅滩 (he stood in the 忍者学校试炼场 before)
     WORLD_BOSS_TEMPLATE_ID = 5_400_099
     WORLD_BOSS_OBJECT_ID = 5_499_999
-    WORLD_BOSS_POSITION = (890, 846)
-    WORLD_BOSS_FOOTHOLD = 1
+    WORLD_BOSS_POSITION = (1180, 1098)       # the middle of the beach's long ground
+    WORLD_BOSS_FOOTHOLD = 36
     WORLD_BOSS_CHANNELS = frozenset({1, 2})
     WORLD_BOSS_RANKING_LIMIT = 20
     WORLD_BOSS_WORSHIP_COST = 1
     WORLD_BOSS_CHECK_INTERVAL_SECONDS = 10
     WORLD_BOSS_ACTIVE_SECONDS = 60 * 60
-    WORLD_BOSS_SCHEDULE_TIMES = tuple((hour, 0) for hour in range(0, 24, 4))
+    WORLD_BOSS_SCHEDULE_TIMES = tuple((hour, 0) for hour in (8, 12, 15, 18, 21))     # 宇智波斑 comes five times a day
     WORLD_BOSS_BGM_CHOICES = ("19", "20")
     WAVE_MEMORIAL_BOSS_SPECS = (
         (103_030_000, 2_100_002),  # Border Realm: Zabuza
@@ -12378,6 +12701,9 @@ class FakeFlashSession:
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
         self._normalize_top_quality_plus_attributes()
+        self._retire_myth_equipment()
+        self._retire_modelless_transform_cards()
+        self._cap_six_paths_plus_attributes()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
         self._grant_best_wills_once()
@@ -12460,6 +12786,7 @@ class FakeFlashSession:
         self.active_copy_target_kills = 0
         self.active_copy_finished = False
         self.active_copy_waves: tuple[tuple[int, ...], ...] = ()
+        self.edo_pending_bosses: tuple[int, ...] = ()      # the 秽土转生 wave's Boss, held back until its ordinary monsters are down
         self.active_copy_wave_index = -1
         self.active_copy_failed = False
         self.active_copy_miss_count = 0
@@ -12553,6 +12880,7 @@ class FakeFlashSession:
         self.scheduled_warfield_return_map_id: int | None = None
         self.scheduled_warfield_return_position: tuple[int, int] | None = None
         self.artifact_war_last_exp_at = 0.0
+        self.warfield_clock_started = False
         self.chunin_active = False
         self.chunin_return_map_id: int | None = None
         self.chunin_return_position: tuple[int, int] | None = None
@@ -12575,6 +12903,8 @@ class FakeFlashSession:
         self.arena_skill_cursor = 0
         self.arena_return_at = 0.0
         self.pvp_mode = max(1, min(4, int(self.store.state.pvp_mode or 1)))
+        self.provoked_by: tuple[int, float] | None = None    # a simulated player: the real player that hit it last, and when
+        self.simulated_look: tuple[tuple[int, int], ...] | None = None    # what a simulated player wears: a look only, never an item in a bag
         self.pending_pvp_hits: dict[int, list[PendingPvpHit]] = {}
         self.last_combat_target_character_id = 0
         self.last_combat_target_monster_id = 0
@@ -12630,9 +12960,9 @@ class FakeFlashSession:
         self.double_meditation_started_at = 0.0
         self.pending_social_replay_at = 0.0
         self.pending_peer_snapshot_at = 0.0
-        self.pending_combat_save_at = 0.0
-        self.pending_combat_save_started_at = 0.0
         self._auto_sell_next_check_at = time.monotonic() + AUTO_SELL_CHECK_INTERVAL_SECONDS
+        self.copy1_next_attack_slot_at = 0.0
+        self.copy1_next_jutsu_slot_at = 0.0
         self._auto_pickup_next_at = 0.0
         self._activity_gift_next_check_at = 0.0
         self._activity_gifts_pushed: frozenset[int] = frozenset()
@@ -12681,7 +13011,7 @@ class FakeFlashSession:
         self.pending_weather_refresh_at = 0.0
         self.pending_weather_refresh_attempts = 0
         self.pending_plus_attributes: dict[int, list[list[int]]] = {}
-        self.six_paths_slots: list[int] = []     # the 超影 pieces listed in 六道仙人's menu, by row
+        self.last_upgrade_all_notice_at = 0.0       # when the 一键升级 button last had a refusal shown
         self.pending_special_attributes: dict[int, list[list[int]]] = {}
         self.pending_special_extra: dict[int, tuple[int, int, int]] = {}
         self.pending_mai_explosion = self._restore_pending_mai_explosion()
@@ -12940,11 +13270,10 @@ class FakeFlashSession:
                         progression.arena_return_y = 0
                 if self.entered_game:
                     self._begin_offline_biguan_period()
-                self.store.flush_background_writes()
                 with self.store.lock:
                     self.character.x = self.x
                     self.character.y = self.y
-                    self.store.save()
+                self.store.save_now()
                 if self.account_id:
                     self.accounts.update_character_summary(
                         self.character.character_id,
@@ -15351,6 +15680,7 @@ class FakeFlashSession:
             return
         self._sync_bond_ring_equipment()
         self.entered_game = True
+        self._record_login_day()
         self._reset_client_skill_replay_guard()
         if self.hub is not None and self.account_id:
             self._send_server_list()
@@ -15622,7 +15952,7 @@ class FakeFlashSession:
             account_map_id = int(character.get("mapId", 0) or 0)
             if account_map_id and saved_character.map_id == DEFAULT_MAP_ID:
                 saved_character.map_id = account_map_id
-            self.store.save()
+            self.store.save_now()
         created_at = max(0, int(character.get("createdAt", 0) or 0))
         if (
             existed
@@ -15662,7 +15992,7 @@ class FakeFlashSession:
             self.character.mp = self._current_max_mp()
             self.store.state.progression.biguan_seconds = 0
             self.store.state.progression.biguan_updated_at = 0
-            self.store.save()
+            self.store.save_now()
         self._normalize_initial_character_state()
         self._normalize_level_attribute_baseline()
         self.selected_character_id = self.character.character_id
@@ -15672,6 +16002,9 @@ class FakeFlashSession:
         self._normalize_ling_qi_attributes()
         self._normalize_tier_equipment()
         self._normalize_top_quality_plus_attributes()
+        self._retire_myth_equipment()
+        self._retire_modelless_transform_cards()
+        self._cap_six_paths_plus_attributes()
         self._sage_reset_on_login()
         self._grant_dismiss_clone_skill(send=False)
         self._grant_best_wills_once()
@@ -15685,7 +16018,7 @@ class FakeFlashSession:
             with self.store.lock:
                 (self.character.map_id, self.character.x, self.character.y,
                  self.character.foothold) = channel_position
-                self.store.save()
+                self.store.save_now()
         self.current_map = GAME_DATA_CATALOG.get_map(self.character.map_id)
         if self.current_map is None:
             self._place_character_at_default_spawn()
@@ -15978,6 +16311,13 @@ class FakeFlashSession:
         )
         if change_reason == 2 and requested_portal_id == str(MICE_BOSS_PORTAL_ID):
             self._enter_mice_boss_portal()
+            return
+        if change_reason == 2 and requested_portal_id == str(SNOW_MOVIE_PORTAL_ID):
+            if not self._enter_movie_portal():
+                self._enter_snow_movie_portal()
+            return
+        if change_reason == 2 and requested_portal_id == str(TREASURE_CAVE_EXIT_PORTAL_ID):
+            self._leave_treasure_cave_by_exit()
             return
         since_last_change = time.monotonic() - self.last_map_change_at
         if (
@@ -16298,6 +16638,7 @@ class FakeFlashSession:
             return
         self._sync_bond_ring_equipment()
         self.entered_game = True
+        self._record_login_day()
         self._reset_client_skill_replay_guard()
         if self.hub is not None and self.account_id:
             # Retain the login-style list for clients that keep LoginProcessor
@@ -17112,7 +17453,7 @@ class FakeFlashSession:
             installed.add(existing.object_id)
             if publish:
                 if existing.hp > 0 and not existing.respawn_at:
-                    self._face_sasuke_toward_player(existing, publish=False)
+                    self._face_boss_toward_player(existing, publish=False)
                     self._send_visible(self._monster_spawn_payload(existing))
                     if existing.template_id in SASUKE_TRIAL_TEMPLATE_IDS:
                         self._broadcast_server_monster_action(existing, 1)
@@ -17770,7 +18111,7 @@ class FakeFlashSession:
             1,
             sum(affix.value for affix in monster.elite_affixes),
         )
-        monster.max_hp = min(INT32_MAX, max(1, round(monster.base_max_hp * hp_multiplier)))
+        monster.max_hp = max(1, round(monster.base_max_hp * hp_multiplier))      # no ceiling: the client keeps a monster's life as a Number (patch_client_monster_hp_number.py)
         monster.hp = monster.max_hp
         monster.remove_at = 0.0
         monster.experience = max(
@@ -17786,6 +18127,8 @@ class FakeFlashSession:
     ) -> int:
         """Apply ordinary mutation and the field-Boss frenzy multiplier."""
         multiplier = float(self._elite_multiplier(monster, attr_type))
+        if attr_type == EliteAttribute.ATTACK:
+            multiplier *= monster.copy_attack_multiplier
         if monster.frenzied:
             if attr_type == EliteAttribute.ATTACK:
                 multiplier *= monster.frenzy_attack_multiplier
@@ -17961,7 +18304,7 @@ class FakeFlashSession:
         )
         scheduled_ids.discard(monster.object_id)
         scheduled_ids.add(object_id)
-        self._face_sasuke_toward_player(changed_monster, publish=False)
+        self._face_boss_toward_player(changed_monster, publish=False)
         self._send_visible(self._monster_spawn_payload(changed_monster))
         if changed_monster.template_id in SASUKE_TRIAL_TEMPLATE_IDS:
             self._broadcast_server_monster_action(changed_monster, 1)
@@ -18072,13 +18415,45 @@ class FakeFlashSession:
                     f"{op(ServerOpcode.SHOW_MONSTER_HP)}:{monster.object_id}:"
                     f"{self._monster_hp_percent(monster.hp, monster.max_hp)}"
                 )
-        for drop in self.drops.values():
+        for drop in tuple(self.drops.values()):
             self.send_text(self._drop_payload(drop))
         for chest in self.chests.values():
             self._send_chest_spawn(chest)
         portal = self.world_state.mice_boss_portal if self.world_state is not None else None
         if portal is not None and time.monotonic() < portal["expires_at"]:
             self.send_text(self._mice_boss_portal_payload(portal))
+        snow_portal = self.world_state.snow_movie_portal if self.world_state is not None else None
+        if snow_portal is not None and time.monotonic() < snow_portal["expires_at"]:
+            self.send_text(self._snow_movie_portal_payload(snow_portal))
+        movie_portal = self.world_state.movie_portal if self.world_state is not None else None
+        if movie_portal is not None and time.monotonic() < movie_portal["expires_at"]:
+            self.send_text(self._snow_movie_portal_payload(movie_portal))
+        self._send_treasure_cave_exit()
+
+    def _send_treasure_cave_exit(self) -> None:
+        """The cave's authored exit sits at the far top of a tall map; give the cave a second exit beside the entrance."""
+        if self.active_copy_id not in TREASURE_CAVE_COPY_IDS or self.current_map is None:
+            return
+        spawn = self.current_map.spawn_portal()
+        if spawn is None:
+            return
+        x = spawn.x + 90
+        _, y, _ = self.current_map.ground_position(x, spawn.y, 0)
+        self.send_text(
+            f"{op(ServerOpcode.SPAWN_PORTAL)}:2:{TREASURE_CAVE_EXIT_OBJECT_ID}:{TREASURE_CAVE_EXIT_PORTAL_ID}:"
+            f"{self.character.map_id}:{self.active_copy_return_map_id or 100_000_000}:{x}:{y}"
+        )
+        self._treasure_cave_exit_position = (x, y)
+
+    def _leave_treasure_cave_by_exit(self) -> None:
+        position = getattr(self, "_treasure_cave_exit_position", None)
+        if self.active_copy_id not in TREASURE_CAVE_COPY_IDS or position is None:
+            return
+        if (abs(self.x - position[0]) > self.PORTAL_NEAR_MAX_DELTA_X
+                or abs(self.y - position[1]) > self.PORTAL_NEAR_MAX_DELTA_Y):
+            self._send_system_chat("请先靠近出口。")
+            return
+        self._request_leave_copy_confirmation(self._leave_active_copy)
 
     def _send_npc_spawn(self, npc: NpcState) -> None:
         """Send one NPC in NpcSpawnInfo.decode2 field order."""
@@ -18750,7 +19125,18 @@ class FakeFlashSession:
             ling_item.item_id if ling_item is not None else None,
             kusanagi.item_id if kusanagi is not None else None,
             int(self.store.state.progression.stages.get("写轮眼", 0)),
+            self._shown_xielunyan_stage(),
+            self.store.state.progression.susanoo_slanted,
+            self.store.state.progression.susanoo_variant,
         )
+
+    def _equipped_totsuka_blade(self) -> bool:
+        ling_item = self.store.state.inventory.get(op(EquipmentPosition.LING_QI))
+        return ling_item is not None and ling_item.item_id in TOTSUKA_BLADE_FORMS
+
+    def _shown_xielunyan_stage(self) -> int:
+        progression = self.store.state.progression
+        return progression.effect_xielunyan_stage or int(progression.stages.get("写轮眼", 0))
 
     def _base_character_face(self) -> int:
         """Select the original naked, sub-40, or level-40 body for current equipment."""
@@ -18788,6 +19174,8 @@ class FakeFlashSession:
 
     def _encode_equipped_appearance(self) -> str:
         """Encode every worn item in CharacterLook.myEquipments field order."""
+        if self.simulated_look is not None:
+            return "@".join(f"{slot}&{item_id}" for slot, item_id in self.simulated_look) or "-"
         equipped = sorted(
             (
                 item
@@ -19732,12 +20120,31 @@ class FakeFlashSession:
             return damage
         return round(damage * max(0.0, 100.0 - float(shield.get("value") or 0)) / 100.0)
 
+    def _reflect_kaiten(self, monster: MonsterState, damage: int, now: float) -> None:
+        """回天: while the monster's rotation is up, a share of each hit on him lands on the attacker; his own life is not spared."""
+        kaiten = monster.skill_statuses.get("kaiten_reflect")
+        if kaiten is None or damage <= 0 or float(kaiten.get("expires_at") or 0) <= now:
+            return
+        reflected = min(self.character.hp, max(0, round(damage * float(kaiten.get("value") or 0) / 100.0)))
+        if reflected <= 0:
+            return
+        with self.store.lock:
+            self.character.hp -= reflected
+        self.store.save()
+        self.send_text(
+            f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:0:false:{reflected}:0:{monster.object_id}:0:0"
+        )
+        self._send_stats({StatType.HP: self.character.hp})
+        if self._is_dead() and not self._try_izanagi_revive():
+            self._send_player_dead_box()
+
     def _apply_copy_damage_rules(self, monster: MonsterState, damage: int) -> int:
         """Apply authored special damage rules shared by visible copies."""
         if monster.copy_invincible:
             return 0
         damage = self._apply_kage_shield(monster, damage)
         now = time.monotonic()
+        self._reflect_kaiten(monster, damage, now)
         if self.active_copy_id == 5 and damage > 0:
             reduction = monster.skill_statuses.get("copy_damage_reduce")
             if reduction is not None and float(reduction.get("expires_at") or 0) > now:
@@ -19751,7 +20158,7 @@ class FakeFlashSession:
                 if reflected > 0:
                     with self.store.lock:
                         self.character.hp -= reflected
-                    self._schedule_combat_save(now)
+                    self.store.save()
                     self.send_text(
                         f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:"
                         f"0:false:{reflected}:0:{monster.object_id}:0:0"
@@ -20119,6 +20526,7 @@ class FakeFlashSession:
             copy_id,
             (copy_level or self.character.level) if copy_id == 7 else self.character.level,
         )
+        self.edo_pending_bosses = ()
         self.active_copy_wave_index = -1
         client_copy_id = self._copy_client_id(copy_id)
         config = GAME_DATA_CATALOG.copy_config(copy_id) or {}
@@ -20128,8 +20536,8 @@ class FakeFlashSession:
             0,
             self.store.state.progression.stage_progress.get(f"副本最佳:{copy_id}", 0),
         )
-        # The mouse base has a native map but no FuBen UI row in the client.
-        if copy_id != MICE_BOSS_COPY_ID:
+        # The mouse base and the snow dungeon have native maps but no FuBen UI row in the client.
+        if copy_id not in HIDDEN_PORTAL_COPY_IDS:
             self.send_text(f"{op(ServerOpcode.COPY_ACTION)}:2:{client_copy_id}")
             self.send_text(
                 f"{op(ServerOpcode.COPY_ACTION)}:5:{client_copy_id}:{copy_type}:{pass_time}:"
@@ -20293,11 +20701,35 @@ class FakeFlashSession:
                 )
                 object_id += 1
 
+    def _spawn_raikage_ay(self, sources: tuple[MonsterState, ...], index: int) -> None:
+        """雷影·艾 joins the Boss line-up of 大蛇丸秘密基地 where one of the map's own monsters stands."""
+        source = sources[index % len(sources)] if sources else None
+        x, y, foothold = self.current_map.ground_position(
+            source.x if source else self.x + (index + 1) * 120,
+            source.y if source else self.y,
+            source.foothold if source else self.character.foothold,
+        )
+        self._spawn_copy_monster(6_900 + index, RAIKAGE_AY_ID, x, y, foothold)
+        self._send_system_chat("雷影·艾出现在大蛇丸秘密基地里，击败他有机会获得变身卡！")
+
+    def _raikage_ay_card_rows(self) -> tuple[dict[str, Any], ...]:
+        """One of his three transform cards, every time."""
+        card_id = self.random.choice(RAIKAGE_AY_CARD_IDS)
+        return ({"itemId": card_id, "count": 1, "prob10000": 10_000, "bind": False},)
+
     def _configure_hidden_copy_map(self, config: dict[str, Any]) -> None:
         """Build Boss, money, or chest treasure caves from FuBen_Hide."""
         self.chests.clear()
         raw = config.get("raw", {})
         copy_type = self._safe_int(config.get("type"), 100)
+        if copy_type == 104:
+            strings = raw.get("string", {}) if isinstance(raw, dict) else {}
+            begin = strings.get("beginCopyMessage") if isinstance(strings, dict) else ""
+            if config.get("copyId") != SNOW_MOVIE_COPY_ID and begin:
+                self._send_system_chat(f"{config.get('name', '')}：{begin}")
+                return
+            self._send_system_chat("雪姬忍法帖：击败沿途的雪忍，穿过隧道和要塞，在彩虹冰壁打倒风花怒涛！")
+            return
         if copy_type == 103:
             sources = tuple(self.monsters.values())
             self._clear_copy_monsters()
@@ -20321,6 +20753,8 @@ class FakeFlashSession:
                         6_900 + index, self.random.choice(candidates), x, y, foothold,
                     )
                     index += 1
+            if self.random.randrange(10_000) < RAIKAGE_AY_CHANCE_PER_10K:
+                self._spawn_raikage_ay(sources, index)
             self._send_system_chat("已进入大蛇丸秘密基地，击败真正的首领获得奖励。")
             return
         if copy_type == 100:
@@ -20606,6 +21040,7 @@ class FakeFlashSession:
         immobile: bool = False,
         copy_affinity: int = -1,
         copy_invincible: bool = False,
+        patrol_radius: int = 0,
     ) -> MonsterState | None:
         if template_id <= 0:
             return None
@@ -20633,6 +21068,8 @@ class FakeFlashSession:
             copy_invincible=copy_invincible,
             copy_spawned_at=time.monotonic(),
         )
+        if patrol_radius:
+            monster.patrol_left, monster.patrol_right = x - patrol_radius, x + patrol_radius
         self._configure_monster_variant(monster, definition)
         self.monsters[object_id] = monster
         self._send_visible(self._monster_spawn_payload(monster))
@@ -20729,6 +21166,7 @@ class FakeFlashSession:
             self._send_visible(f"{op(ServerOpcode.ATTACK_COLOR)}:{self.character.character_id}:0")
         self.active_copy_id = None
         self.copy_instance_id = 0
+        self.warfield_clock_started = False
         self.active_copy_return_map_id = None
         self.active_copy_return_position = None
         self.active_copy_started_at = 0.0
@@ -20736,6 +21174,7 @@ class FakeFlashSession:
         self.active_copy_target_kills = 0
         self.active_copy_finished = False
         self.active_copy_waves = ()
+        self.edo_pending_bosses = ()
         self.active_copy_wave_index = -1
         self.active_copy_failed = False
         self.active_copy_miss_count = 0
@@ -20761,7 +21200,7 @@ class FakeFlashSession:
         self._copy1_refill_pending = False
         self.xiulian_running = False
         self.xiulian_has_summoned = False
-        if copy_id != MICE_BOSS_COPY_ID:
+        if copy_id not in HIDDEN_PORTAL_COPY_IDS:
             self.send_text(
                 f"{op(ServerOpcode.COPY_ACTION)}:6:{self._copy_client_id(copy_id or 0)}"
             )
@@ -20829,53 +21268,10 @@ class FakeFlashSession:
             positions.append((x, floor.y_at(x), floor.foothold_id))
         return positions
 
-    def _copy1_authored_positions(self, count: int) -> list[tuple[int, int, int]]:
-        """Use the map's own authored trainee coordinates; extra slots sit beside them."""
-        if self.current_map is None:
-            return []
-        authored = sorted(
-            (
-                monster
-                for monster in self.current_map.monsters
-                if not GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss
-            ),
-            key=lambda monster: monster.x,
-        )
-        if not authored:
-            return []
-        # Every authored spot keeps one trainee; the extras crowd the middle and thin out
-        # towards both edges (weight falls off with the distance from the centre).
-        centre = (authored[0].x + authored[-1].x) / 2
-        half_width = max(1.0, (authored[-1].x - authored[0].x) / 2)
-        weights = [max(0.05, 1 - abs(spot.x - centre) / half_width) ** 2 for spot in authored]
-        extras = max(0, count - len(authored))
-        shares = [extras * weight / sum(weights) for weight in weights]
-        counts = [int(share) for share in shares]
-        by_remainder = sorted(range(len(authored)), key=lambda i: shares[i] - counts[i], reverse=True)
-        for i in by_remainder[: extras - sum(counts)]:
-            counts[i] += 1
-        slots: list[tuple[object, int]] = [(spot, 0) for spot in authored]
-        for spot, extra in zip(authored, counts):
-            slots.extend((spot, ring) for ring in range(1, extra + 1))
-        positions: list[tuple[int, int, int]] = []
-        for spot, ring in slots[:count]:
-            side = 1 if ring % 2 else -1
-            x = spot.x + side * self.COPY1_EXTRA_SLOT_GAP * ((ring + 1) // 2)
-            x = round(centre + (x - centre) * self.COPY1_SPREAD)
-            nudge = 0
-            while any(abs(x + nudge - other_x) < self.COPY1_MIN_GAP for other_x, _, _ in positions):
-                nudge = -nudge if nudge > 0 else self.COPY1_MIN_GAP - nudge  # +g, -g, +2g ...: never stack two
-            x += nudge
-            positions.append(self.current_map.ground_position(x, spot.y, spot.foothold))
-        return positions
-
     def _copy1_spawn_positions(self, count: int) -> list[tuple[int, int, int]]:
-        """Trainee slots: the map's authored coordinates, or an even row along the ground."""
+        """Trainee slots: one even row along the whole ground, from the left edge to the right edge."""
         if count <= 0 or self.current_map is None:
             return []
-        authored_positions = self._copy1_authored_positions(count)
-        if authored_positions:
-            return authored_positions
         ground = sorted(
             (
                 floor
@@ -20896,7 +21292,6 @@ class FakeFlashSession:
                 )
                 for _ in range(count)
             ]
-        # One even row along the whole ground, from the left edge to the right edge.
         spans = [floor.right - floor.left - 48 for floor in ground]
         total = sum(spans)
         positions: list[tuple[int, int, int]] = []
@@ -21015,6 +21410,7 @@ class FakeFlashSession:
             "common_positions": tuple(self._copy1_spawn_positions(self.COPY1_MOBS_ON_MAP)),
             "total_common": len(common_templates),
             "total_boss": len(boss_templates),
+            "slot_ready_at": {},        # slot -> when a trainee may appear in it again
         }
         return self._copy1_spawn_cache
 
@@ -21099,6 +21495,7 @@ class FakeFlashSession:
             self.active_copy_commons_spawned += 1
             monster.copy_serial = self.active_copy_commons_spawned
             monster.copy_slot = slot
+            monster.next_attack_at = time.monotonic() + self.COPY1_SPAWN_GRACE_SECONDS
         return monster
 
     def _cleanup_copy1_stragglers(self) -> None:
@@ -21158,7 +21555,7 @@ class FakeFlashSession:
                 is_boss=True
             ) is not None
         if next_index == 0:
-            self._fill_copy1_trainees()  # the whole arena floor is stocked before anyone sees it
+            self._fill_copy1_trainees(stock=True)  # the whole arena floor is stocked before anyone sees it
         self._sync_copy1_members(members)
         if next_index == 0:
             self._send_system_chat(
@@ -21289,26 +21686,41 @@ class FakeFlashSession:
         self._sync_copy1_members(members)
         return bool(common_templates or boss_templates)
 
-    def _fill_copy1_trainees(self) -> int:
-        """Stock the arena floor: every free ground slot holds a trainee while the reserve lasts.
+    def _copy1_slot_is_near_a_player(self, position: tuple[int, int, int], members: list[FakeFlashSession]) -> bool:
+        reach_x, reach_y = self.COPY1_SAFE_SPAWN_DISTANCE
+        return any(abs(member.x - position[0]) < reach_x and abs(member.y - position[1]) < reach_y for member in members)
 
-        Slots are evenly spread along the ground; a killed trainee's slot is refilled at once,
-        so replacements appear at the original spot.
+    def _fill_copy1_trainees(self, *, stock: bool = False) -> int:
+        """Bring trainees into the free ground slots while the reserve lasts.
+
+        A slot is free once its trainee has been gone for COPY1_REFILL_DELAY_SECONDS and no player stands near it; at most
+        COPY1_REFILL_BATCH trainees appear per call, in the slots farthest from the players. `stock` fills every
+        free slot at once (the start of the run).
         """
         if self.active_copy_commons_spawned >= self.active_copy_commons_total:
             return 0
         self._purge_dead_copy_monsters()
         target = self._copy1_presence_target()
-        slot_count = len(self._copy1_spawn_cache_build()["common_positions"])
+        cache = self._copy1_spawn_cache_build()
+        positions, ready_at = cache["common_positions"], cache["slot_ready_at"]
+        now = time.monotonic()
         taken = {
             monster.copy_slot
             for monster in tuple(self.monsters.values())
             if monster.hp > 0 and not monster.respawn_at and monster.copy_slot >= 0
         }
-        free_slots = [slot for slot in range(slot_count) if slot not in taken]
+        members = self._active_copy_members()
+        free_slots = [
+            slot for slot in range(len(positions))
+            if slot not in taken and (stock or ready_at.get(slot, 0.0) <= now)
+            and not self._copy1_slot_is_near_a_player(positions[slot], members)
+        ]
+        free_slots.sort(key=lambda slot: -min((abs(member.x - positions[slot][0]) for member in members), default=0))
+        limit = len(free_slots) if stock else self.COPY1_REFILL_BATCH
         spawned = 0
         while (
             free_slots
+            and spawned < limit
             and self._copy1_alive_commons() < target
             and self.active_copy_commons_spawned < self.active_copy_commons_total
         ):
@@ -21351,6 +21763,11 @@ class FakeFlashSession:
         if next_index >= len(self.active_copy_waves) or self.current_map is None:
             return False
         template_ids = self.active_copy_waves[next_index]
+        held_back_bosses = tuple(
+            template_id for template_id in template_ids
+            if self.active_copy_id == EDO_TENSEI_COPY_ID and GAME_DATA_CATALOG.get_monster_definition(template_id).boss
+        )
+        spawn_ids = tuple(template_id for template_id in template_ids if template_id not in held_back_bosses)
         target_common_count = sum(
             not GAME_DATA_CATALOG.get_monster_definition(mid).boss for mid in template_ids
         ) if self.active_copy_id == 7 else 0
@@ -21364,31 +21781,15 @@ class FakeFlashSession:
         if not spawn_portals:
             return False
         spawn_positions = self._copy_wave_spawn_positions(
-            len(template_ids),
+            len(spawn_ids),
             spawn_portals,
             defence_routes,
         )
         for object_id in list(self.monsters):
             if self.monsters[object_id].hp <= 0:
                 self.monsters.pop(object_id, None)
-        edo_target: tuple[int, int] | None = None
-        if self.active_copy_id == 4 and self.current_map is not None:
-            naruto = next(
-                (
-                    npc
-                    for npc in self.current_map.npcs
-                    if npc.name == "鸣人" or npc.template_id == 63
-                ),
-                None,
-            )
-            if naruto is not None:
-                target_x, target_y, _ = self.current_map.ground_position(
-                    naruto.x,
-                    naruto.y,
-                    naruto.foothold,
-                )
-                edo_target = (target_x, target_y)
-        for offset, template_id in enumerate(template_ids):
+        edo_target = self._edo_tensei_target() if self.active_copy_id == EDO_TENSEI_COPY_ID else None
+        for offset, template_id in enumerate(spawn_ids):
             portal = spawn_portals[offset % len(spawn_portals)]
             spawn_x, spawn_y, spawn_foothold = spawn_positions[offset]
             object_id = 6_000 + next_index * 200 + offset
@@ -21437,6 +21838,7 @@ class FakeFlashSession:
             member.active_copy_wave_index = next_index
             member.active_copy_kills = 0
             member.active_copy_target_kills = target_count
+            member.edo_pending_bosses = held_back_bosses
             member.monsters = self.monsters
         if self.active_copy_id in {4, 7}:
             self._send_system_chat(
@@ -21444,6 +21846,48 @@ class FakeFlashSession:
                 f"敌人 {target_count} 个。"
             )
         return True
+
+    def _edo_tensei_target(self) -> tuple[int, int] | None:
+        """Where the 秽土转生 monsters head: the ground under Naruto, not the portal (a portal's y can sit off the floor)."""
+        if self.current_map is None:
+            return None
+        naruto = next((npc for npc in self.current_map.npcs if npc.name == "鸣人" or npc.template_id == 63), None)
+        if naruto is None:
+            return None
+        target_x, target_y, _ = self.current_map.ground_position(naruto.x, naruto.y, naruto.foothold)
+        return target_x, target_y
+
+    EDO_TENSEI_BOSS_OBJECT_OFFSET = 150
+
+    def _spawn_edo_tensei_wave_boss(self, members: list[FakeFlashSession]) -> None:
+        """The wave's ordinary monsters are down: its Boss walks in from the same direction, a little above his own strength."""
+        bosses, wave_index = self.edo_pending_bosses, self.active_copy_wave_index
+        for member in members:
+            member.edo_pending_bosses = ()
+        routes = self._copy_defence_routes(wave_index)
+        portals = [route[0] for route in routes] or [
+            portal for portal in (self.current_map.portals.values() if self.current_map else ()) if portal.name.startswith("msp")
+        ]
+        if not bosses or not portals:
+            return
+        wave_count = len(self.active_copy_waves)
+        x, y, foothold = self._copy_wave_spawn_positions(1, portals[:1], routes[:1])[0]
+        target = self._edo_tensei_target()
+        for offset, template_id in enumerate(bosses):
+            monster = self._spawn_copy_monster(
+                6_000 + wave_index * 200 + self.EDO_TENSEI_BOSS_OBJECT_OFFSET + offset, template_id, x, y, foothold,
+                immobile=False, copy_affinity=-1,
+            )
+            if monster is None:
+                continue
+            stats = edo_tensei_boss_stats(wave_index, wave_count)
+            monster.copy_attack_multiplier = stats
+            monster.max_hp = monster.hp = round(monster.max_hp * stats)
+            if target is not None:
+                monster.target_x, monster.target_y = target
+            elif routes:
+                monster.target_x, monster.target_y = routes[0][1].x, routes[0][1].y
+        self._send_system_chat(f"第 {wave_index + 1} 波的小怪已清光，BOSS出现了！")
 
     def _copy_defence_routes(
         self,
@@ -21466,6 +21910,8 @@ class FakeFlashSession:
         rounds = spec.get("rounds", {}) if isinstance(spec, dict) else {}
         round_row = rounds.get(f"round{wave_index}", {}) if isinstance(rounds, dict) else {}
         line_count = max(1, self._safe_int(round_row.get("lineCount"), len(routes)))
+        if self.active_copy_id == EDO_TENSEI_COPY_ID:
+            line_count = EDO_TENSEI_ROUTES_PER_WAVE
         if routes:
             offset = wave_index % len(routes)
             routes = routes[offset:] + routes[:offset]
@@ -21499,6 +21945,12 @@ class FakeFlashSession:
 
     def _record_copy_kill(self, killed_monster: MonsterState | None = None) -> None:
         """Advance the shared instance objective and settle it when all enemies die."""
+        if self.active_copy_id == SNOW_MOVIE_COPY_ID:
+            self._record_snow_movie_kill(killed_monster)
+            return
+        if self.active_copy_id in MOVIE_DUNGEONS:
+            self._record_movie_kill(killed_monster)
+            return
         if (
             self.active_copy_id is None
             or self.active_copy_finished
@@ -21555,6 +22007,8 @@ class FakeFlashSession:
                 sum(len(row["common"]) for row in waves[:self.active_copy_wave_index + 1])
                 - commons_killed,
             )
+            if not definition.boss and killed_monster.copy_slot >= 0:
+                self._copy1_spawn_cache_build()["slot_ready_at"][killed_monster.copy_slot] = time.monotonic() + self.COPY1_REFILL_DELAY_SECONDS
             self._purge_dead_copy_monsters()
             self._sync_copy1_members(members)
             # A dead instructor brings the next one on at once; the trainees keep coming
@@ -21578,6 +22032,13 @@ class FakeFlashSession:
         )
         for member in members:
             member.active_copy_kills = new_count
+        if (
+            self.active_copy_id == EDO_TENSEI_COPY_ID
+            and self.edo_pending_bosses
+            and not any(monster.hp > 0 for monster in self.monsters.values())
+        ):
+            self._spawn_edo_tensei_wave_boss(members)
+            return
         if new_count >= self.active_copy_target_kills:
             has_next_wave = self.active_copy_wave_index + 1 < len(self.active_copy_waves)
             if has_next_wave and self.active_copy_id in {3, 4}:
@@ -21750,9 +22211,10 @@ class FakeFlashSession:
         elif action == 3:
             monster = self.monsters.get(target_id)
             if monster is not None:
+                scale = max(1, -(-monster.max_hp // INT32_MAX))        # the client's target panel reads these two as int: a monster with more life shows both divided by `scale`
                 self.send_text(
                     f"{op(ServerOpcode.TARGET_INFO)}:{monster.object_id}:0:"
-                    f"{monster.template_id}:{monster.hp}:{monster.max_hp}:0:0"
+                    f"{monster.template_id}:{monster.hp // scale}:{monster.max_hp // scale}:0:0"
                 )
         elif action == 5 and self.character.map_id in self.MAP_FLAG_LOCATIONS:
             self.send_text(
@@ -21982,6 +22444,17 @@ class FakeFlashSession:
             return 0
         return max(1, round(hp * 100 / max_hp))
 
+    def _sync_boss_hp_bars(self, hit_results: list[PlayerHitResult]) -> None:
+        """Tell every client the server's own life percentage of each Boss just hit.
+
+        The client keeps its own copy of a monster's life (GameData's maxHP) and draws its bar from it; the server's Boss has other numbers (BOSS_STAT_PERCENT, frenzy,
+        shields), so the two drift apart: the bar empties while the Boss lives, or the Boss dies on a half-full bar. This packet makes the client's copy follow the server's.
+        A living Boss never reads 0%."""
+        for result in hit_results:
+            monster = result.monster
+            if monster.hp > 0 and GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss:
+                self._send_visible(f"{op(ServerOpcode.SHOW_MONSTER_HP)}:{monster.object_id}:{self._monster_hp_percent(monster.hp, monster.max_hp)}")
+
     def _send_monster_hp(self, monster: MonsterState) -> None:
         """Refresh the selected monster's original percentage-based HP display."""
         percentage = self._monster_hp_percent(monster.hp, monster.max_hp) if monster.max_hp > 0 else 0
@@ -22099,7 +22572,7 @@ class FakeFlashSession:
     def _send_spirit_npc_status(self) -> None:
         progression = self.store.state.progression
         statuses = "@".join(str(value) for value in progression.spirit_npc_status)
-        special_enabled = progression.spirit_special_count < self.SPIRIT_SPECIAL_LIMIT
+        special_enabled = True      # the window shows its 一键学习 button when this is set, for every player; 招魂's own limit is checked below
         self.send_text(
             f"{op(ServerOpcode.SPIRIT_ACTION)}:0:0:"
             f"{progression.spirit_special_count}:"
@@ -22175,6 +22648,8 @@ class FakeFlashSession:
             or progression.spirit_npc_status[teacher_index] == 2
             or self.store.state.cash_money < cost
         ):
+            if progression.spirit_special_count >= self.SPIRIT_SPECIAL_LIMIT:
+                self._send_character_notice("招魂次数已经用完了。")
             self._send_spirit_npc_status()
             return
         with self.store.lock:
@@ -23566,7 +24041,7 @@ class FakeFlashSession:
                         password_hash=_hash_second_level_secret(password)
                     )
                     self.second_level_password_unlocked = False
-                    self.store.save()
+                    self.store.save_now()
                 self._send_second_level_password_response(0, int(success))
                 return
 
@@ -23580,7 +24055,7 @@ class FakeFlashSession:
                 )
                 if success:
                     state.contact_configured = True
-                    self.store.save()
+                    self.store.save_now()
                 self._send_second_level_password_response(3, int(success))
                 return
 
@@ -23601,7 +24076,7 @@ class FakeFlashSession:
                     state.question2 = question2.strip()
                     state.answer2_hash = _hash_second_level_secret(answer2)
                     state.questions_confirmed = False
-                    self.store.save()
+                    self.store.save_now()
                 self._send_second_level_password_response(1, int(success))
                 return
 
@@ -23618,7 +24093,7 @@ class FakeFlashSession:
                     state.questions_confirmed = True
                     state.update_attempts_remaining = SECOND_LEVEL_PASSWORD_ATTEMPTS
                     state.delete_attempts_remaining = SECOND_LEVEL_PASSWORD_ATTEMPTS
-                    self.store.save()
+                    self.store.save_now()
                 self._send_second_level_password_response(4, int(success))
                 return
 
@@ -23649,7 +24124,7 @@ class FakeFlashSession:
                         0, state.delete_attempts_remaining - 1
                     )
                     remaining = state.delete_attempts_remaining
-                self.store.save()
+                self.store.save_now()
                 self._send_second_level_password_response(9, int(success), remaining)
                 return
 
@@ -23669,7 +24144,7 @@ class FakeFlashSession:
                     state.update_attempts_remaining = max(
                         0, state.update_attempts_remaining - 1
                     )
-                self.store.save()
+                self.store.save_now()
                 self._send_second_level_password_response(
                     6,
                     int(success),
@@ -24074,7 +24549,7 @@ class FakeFlashSession:
         if not reports:
             return
         self.store.state.pending_money_sell_reports.clear()
-        self.store.save()
+        self.store.save_now()
         for report in reports:
             self.send_text(
                 f"{op(ServerOpcode.MONEY_SELL)}:1:"
@@ -24126,7 +24601,7 @@ class FakeFlashSession:
                 value=value,
                 created_at=int(time.time()),
             )
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_money_sell_listings()
         self._send_all_stats()
         self._send_money_sell_list(is_jingbi, price_index, 0, 8)
@@ -24184,7 +24659,7 @@ class FakeFlashSession:
                 }
                 if seller_online is None:
                     seller_store.state.pending_money_sell_reports.append(report)
-                self.store.save()
+                self.store.save_now()
                 seller_store.save()
             self.hub.money_sell_listings.pop(sn, None)
             self.hub.persist_money_sell_listings()
@@ -24614,7 +25089,7 @@ class FakeFlashSession:
             else:
                 inventory_changes = self._consume_inventory_quantity(item_id, item_cost)
             self.store.state.progression.flower_sent += count
-            self.store.save()
+            self.store.save_now()
         if count == 1:
             self._send_stats({StatType.MONEY: self.store.state.money})
         for changed_item, removed in inventory_changes:
@@ -24862,7 +25337,7 @@ class FakeFlashSession:
                 proposer.store.state.inventory.pop(proposer_half.slot, None)
                 proposer_half.slot = -50
                 proposer.store.state.inventory[-50] = proposer_half
-                proposer.store.save()
+                proposer.store.save_now()
             with self.store.lock:
                 receiver_half, receiver_half_created = self._add_inventory_item(
                     item_id + 2,
@@ -24872,7 +25347,7 @@ class FakeFlashSession:
                 self.store.state.inventory.pop(receiver_half.slot, None)
                 receiver_half.slot = -50
                 self.store.state.inventory[-50] = receiver_half
-                self.store.save()
+                self.store.save_now()
             if pair_removed:
                 proposer._send_inventory_clear(pair_item.slot, InventoryType.BAG)
             else:
@@ -24965,7 +25440,7 @@ class FakeFlashSession:
                 removed = current.quantity <= 0
                 if removed:
                     self.store.state.inventory.pop(current.slot, None)
-                self.store.save()
+                self.store.save_now()
             if removed:
                 self._send_inventory_clear(current.slot, InventoryType.BAG)
             else:
@@ -25648,8 +26123,8 @@ class FakeFlashSession:
                         f"{op(PetResponseAction.CREATE)}:"
                         f"{target._encode_pet_update(pet)}"
                     )
-                first.store.save()
-                second.store.save()
+                first.store.save_now()
+                second.store.save_now()
         first._send_stats({StatType.MONEY: first.store.state.money})
         second._send_stats({StatType.MONEY: second.store.state.money})
         first.send_text(
@@ -25872,7 +26347,7 @@ class FakeFlashSession:
                 item_count=quantity,
                 item=escrow,
             )
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_auctions()
         if removed:
             self._send_inventory_clear(bag_slot, InventoryType.BAG)
@@ -25907,7 +26382,7 @@ class FakeFlashSession:
             previous_bid = lot.current_bid
             with self.store.lock:
                 self.store.state.cash_money -= debit
-                self.store.save()
+                self.store.save_now()
             if previous_id > 0 and not same_bidder:
                 previous_store, previous_online = self._character_store_for_id(previous_id)
                 if previous_store is not None:
@@ -25954,7 +26429,7 @@ class FakeFlashSession:
             else:
                 self._send_dynamic_info("当前没有可领取的竞拍资产。")
                 return
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_auctions()
         if changed_item is not None:
             if created:
@@ -25987,7 +26462,7 @@ class FakeFlashSession:
                         previous_store.state.cash_money += lot.current_bid
                         previous_store.save()
             self.hub.auction_lots.pop(lot_id, None)
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_auctions()
         if created:
             self._send_inventory_add(changed_item, from_drop=0)
@@ -26050,45 +26525,70 @@ class FakeFlashSession:
         )
         return int(reset.timestamp())
 
-    def _tower_monster_candidates(self, *, boss: bool) -> list[tuple[int, MonsterDefinition]]:
-        cache_name = "_tower_boss_candidates" if boss else "_tower_common_candidates"
-        cached = getattr(GAME_DATA_CATALOG, cache_name, None)
+    TOWER_JUNK_NAMES = ("忍犬", "经验鼠", "守财鼠", "财富鼠", "精华鼠", "宝箱", "木桩", "训练")
+    TOWER_BOSS_PREFIXES = ("【BOSS】", "【五影】")
+    TOWER_MAX_TARGET_LEVEL = 145
+    TOWER_FLOOR_LEFT, TOWER_FLOOR_RIGHT = 300, 1900
+
+    def _tower_monster_pool(self) -> dict[str, list[tuple[int, MonsterDefinition]]]:
+        """Monsters that really spawn on the game's maps (common / 【精英】 / 【BOSS】), sorted by level; pet, bait and training dummies left out."""
+        cached = getattr(GAME_DATA_CATALOG, "_tower_pool", None)
         if cached is not None:
             return cached
-        rows: list[tuple[int, MonsterDefinition]] = []
-        for raw_id in GAME_DATA_CATALOG.raw_mobs:
-            try:
-                template_id = int(raw_id)
-            except (TypeError, ValueError):
-                continue
+        spawned = {
+            spawn.template_id
+            for map_id in GAME_DATA_CATALOG.map_ids
+            for spawn in GAME_DATA_CATALOG.get_map(map_id).monsters
+        }
+        pool: dict[str, list[tuple[int, MonsterDefinition]]] = {"common": [], "elite": [], "boss": []}
+        for template_id in sorted(spawned):
             definition = GAME_DATA_CATALOG.get_monster_definition(template_id)
-            excluded = ("守财鼠", "财富鼠", "精华鼠", "宝箱", "木桩", "训练")
-            if (
-                definition.boss == boss
-                and definition.max_hp > 1
-                and not any(label in definition.name for label in excluded)
-            ):
-                rows.append((template_id, definition))
-        rows.sort(key=lambda row: (row[1].level, row[0]))
-        setattr(GAME_DATA_CATALOG, cache_name, rows)
-        return rows
+            if definition.max_hp <= 1 or "层】" in definition.name or any(label in definition.name for label in self.TOWER_JUNK_NAMES):
+                continue
+            if not definition.boss:
+                pool["common"].append((template_id, definition))
+            elif definition.name.startswith("【精英】"):
+                pool["elite"].append((template_id, definition))
+            elif definition.name.startswith(self.TOWER_BOSS_PREFIXES):
+                pool["boss"].append((template_id, definition))
+        for rows in pool.values():
+            rows.sort(key=lambda row: (row[1].level, row[0]))
+        GAME_DATA_CATALOG._tower_pool = pool
+        return pool
 
     def _tower_level_plan(self, level: int) -> list[tuple[int, str, int, bool]]:
-        target_level = min(150, max(10, level * 2 + 8))
-        common = self._tower_monster_candidates(boss=False)
-        bosses = self._tower_monster_candidates(boss=True)
-        common_id, common_definition = min(
-            common,
-            key=lambda row: (abs(row[1].level - target_level), row[0]),
-        )
-        plan = [(common_id, common_definition.name, min(6, 3 + level // 15), False)]
-        if level % 5 == 0 and bosses:
-            boss_id, boss_definition = min(
-                bosses,
-                key=lambda row: (abs(row[1].level - target_level), row[0]),
-            )
-            plan.append((boss_id, boss_definition.name, 1, True))
+        """One floor: up to three kinds of common monsters from the same level band, a 【精英】 every 5th floor, a 【BOSS】 every 10th."""
+        pool = self._tower_monster_pool()
+        target = min(self.TOWER_MAX_TARGET_LEVEL, 8 + round(level * 2.2))
+        rng = random.Random(level)
+        band = 6
+        while True:
+            near = [row for row in pool["common"] if abs(row[1].level - target) <= band]
+            if len({definition.name for _, definition in near}) >= 3 or band >= 40:
+                break
+            band += 4
+        by_name: dict[str, tuple[int, MonsterDefinition]] = {}
+        for row in near:
+            best = by_name.get(row[1].name)
+            if best is None or abs(row[1].level - target) < abs(best[1].level - target):
+                by_name[row[1].name] = row
+        species = [by_name[name] for name in rng.sample(sorted(by_name), min(3, len(by_name)))]
+        total = min(18, 6 + level // 5)
+        shares = [total - 2 * (total // 3), total // 3, total // 3][: len(species)]
+        plan = [(template_id, definition.name, count, False) for (template_id, definition), count in zip(species, shares)]
+        reference_hp = sorted(definition.max_hp for _, definition in near)[len(near) // 2]
+        if level % 10 == 0:
+            plan.append(self._tower_pick(pool["boss"], target, 5 * reference_hp, 40 * reference_hp, 1, True))
+        elif level % 5 == 0:
+            plan.append(self._tower_pick(pool["elite"], target, 0, 80 * reference_hp, 2, False))
         return plan
+
+    @staticmethod
+    def _tower_pick(rows: list[tuple[int, MonsterDefinition]], target: int, min_hp: int, max_hp: int, count: int, is_boss: bool) -> tuple[int, str, int, bool]:
+        """The monster nearest in level to the floor whose HP fits the floor, falling back to the nearest one at all."""
+        fitting = [row for row in rows if min_hp <= row[1].max_hp <= max_hp] or rows
+        template_id, definition = min(fitting, key=lambda row: (abs(row[1].level - target), row[1].max_hp))
+        return template_id, definition.name, count, is_boss
 
     @staticmethod
     def _tower_level_rewards(level: int) -> tuple[int, int, int, list[tuple[int, int, int, int, int]]]:
@@ -26099,7 +26599,7 @@ class FakeFlashSession:
 
     def _tower_rank_rows(self) -> list[tuple[int, int, str, SinglePlayerState]]:
         rows: list[tuple[int, int, str, SinglePlayerState]] = []
-        for _, summary in self.accounts.characters():
+        for _, summary in self.accounts.ranking_characters():
             character_id = int(summary.get("id", 0))
             store, _ = self._character_store_for_id(character_id)
             if store is None:
@@ -26188,21 +26688,21 @@ class FakeFlashSession:
                 body.extend(struct.pack("<ii", item.slot, item.item_id))
         self.send_original_packet(ServerOpcode.TOWER_ACTION, bytes(body))
 
+    def _tower_lineup(self, level: int) -> list[tuple[int, int]]:
+        """(template id, x) along the corridor: the common monsters mixed, the 【精英】/【BOSS】 of a 5th floor at the far end."""
+        plan = self._tower_level_plan(level)
+        special = plan[-1:] if level % 5 == 0 else []
+        crowd = [mob_id for mob_id, _, count, _ in plan[: len(plan) - len(special)] for _ in range(count)]
+        random.Random(level).shuffle(crowd)
+        lineup = crowd + [mob_id for mob_id, _, count, _ in special for _ in range(count)]
+        step = (self.TOWER_FLOOR_RIGHT - self.TOWER_FLOOR_LEFT) / max(1, len(lineup) - 1)
+        return [(mob_id, int(self.TOWER_FLOOR_LEFT + step * index)) for index, mob_id in enumerate(lineup)]
+
     def _spawn_tower_level_monsters(self, level: int) -> None:
-        """Rebuild one private tower floor from its deterministic level plan."""
+        """Rebuild one private tower floor from its deterministic lineup."""
         self._clear_copy_monsters()
-        object_id = 8_300
-        for mob_id, _, count, _ in self._tower_level_plan(level):
-            for _ in range(count):
-                self._spawn_copy_monster(
-                    object_id,
-                    mob_id,
-                    520 + (object_id - 8_300) * 170,
-                    980,
-                    6,
-                    immobile=False,
-                )
-                object_id += 1
+        for index, (mob_id, x) in enumerate(self._tower_lineup(level)):
+            self._spawn_copy_monster(8_300 + index, mob_id, x, 980, 6, immobile=False)
 
     def _send_tower_hud_state(self) -> None:
         """Recreate the in-map continue/exit HUD from persisted tower state."""
@@ -26799,7 +27299,7 @@ class FakeFlashSession:
                 anonymous=anonymous,
                 reward_items=escrow_items,
             )
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_bounties()
         for slot, current in changed_items:
             if current is None:
@@ -26843,7 +27343,7 @@ class FakeFlashSession:
             entry.acceptor_id = self.character.character_id
             entry.acceptor_name = self.character.name
             entry.kill_count = 0
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_bounties()
         self.send_text(f"{op(ServerOpcode.CASH_MONEY)}:{self.store.state.cash_money}")
         self._send_bounty_result(0, bounty_id, "悬赏接取成功。")
@@ -26876,7 +27376,7 @@ class FakeFlashSession:
             self.store.state.cash_money += entry.yb
             entry.status = 3
             entry.claimed = True
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_bounties()
         for item, created in restored:
             if item is not None:
@@ -26924,7 +27424,7 @@ class FakeFlashSession:
             else:
                 self._send_bounty_result(-1, bounty_id, "当前没有可领取的悬赏资产。")
                 return
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_bounties()
         for item, created in restored:
             if item is not None:
@@ -27080,7 +27580,7 @@ class FakeFlashSession:
                     self.store.state.inventory.pop(bag_slot)
                 else:
                     current.quantity -= quantity
-                self.store.save()
+                self.store.save_now()
             stall.listings[listing.uid] = listing
             self.hub.persist_stalls()
             if bag_slot not in self.store.state.inventory:
@@ -27119,7 +27619,7 @@ class FakeFlashSession:
                 if self.store.state.pets.get(pet_uid) is not pet:
                     return
                 self.store.state.pets.pop(pet_uid)
-                self.store.save()
+                self.store.save_now()
             stall.listings[listing.uid] = listing
             self.hub.persist_stalls()
             self.send_text(
@@ -27175,7 +27675,7 @@ class FakeFlashSession:
                     if self.store.state.cash_money < offered:
                         return
                     self.store.state.cash_money -= offered
-                self.store.save()
+                self.store.save_now()
             stall.listings[listing.uid] = listing
             self.hub.persist_stalls()
             if is_gold:
@@ -27202,7 +27702,7 @@ class FakeFlashSession:
                     restored.__dict__.update(asdict(item))
                     restored.slot = target_slot
                     self.store.state.inventory[target_slot] = restored
-                self.store.save()
+                self.store.save_now()
             if created:
                 self._send_inventory_add(restored, from_drop=0)
             else:
@@ -27219,7 +27719,7 @@ class FakeFlashSession:
                     unique_id += 1
                 pet.unique_id = unique_id
                 self.store.state.pets[unique_id] = pet
-                self.store.save()
+                self.store.save_now()
             self.send_text(
                 f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.CREATE)}:"
                 f"{self._encode_pet_update(pet)}"
@@ -27230,7 +27730,7 @@ class FakeFlashSession:
                 self.store.state.money += listing.money_gold
             else:
                 self.store.state.cash_money += listing.money_cash
-            self.store.save()
+            self.store.save_now()
         if listing.money_is_gold:
             self._send_stats({StatType.MONEY: self.store.state.money})
         else:
@@ -27450,8 +27950,8 @@ class FakeFlashSession:
                 stall.logs.append(
                     f"{self.character.name}购买了{item_name}×{quantity}"
                 )
-                self.store.save()
-                seller.store.save()
+                self.store.save_now()
+                seller.store.save_now()
                 self.hub.persist_stalls()
         self._send_stats(
             {
@@ -27507,8 +28007,8 @@ class FakeFlashSession:
                 seller.store.state.cash_money += listing.cash_price
                 stall.listings.pop(listing.uid, None)
                 stall.logs.append(f"{self.character.name}购买了{pet.name}")
-                self.store.save()
-                seller.store.save()
+                self.store.save_now()
+                seller.store.save_now()
                 self.hub.persist_stalls()
         self.send_text(
             f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.CREATE)}:"
@@ -27548,8 +28048,8 @@ class FakeFlashSession:
                     item_name = f"元宝×{listing.money_cash}"
                 stall.listings.pop(listing.uid, None)
                 stall.logs.append(f"{self.character.name}购买了{item_name}")
-                self.store.save()
-                seller.store.save()
+                self.store.save_now()
+                seller.store.save_now()
                 self.hub.persist_stalls()
         self._refresh_stall_balances(seller)
         self._publish_stall_sale(seller, stall, listing, item_name)
@@ -27738,7 +28238,9 @@ class FakeFlashSession:
             multiplier = max(0.0, float(override.get("priceMultiplier", 1.0)))
         except (TypeError, ValueError):
             multiplier = 1.0
-        return {"item_ids": list(dict.fromkeys(item_ids)), "prices": prices, "multiplier": multiplier}
+        item_ids = [item_id for item_id in dict.fromkeys(item_ids)
+                    if item_id not in MODELLESS_TRANSFORM_CARD_IDS and item_id != POTENTIAL_EXPANSION_TALISMAN_ID]
+        return {"item_ids": item_ids, "prices": prices, "multiplier": multiplier}
 
     def _cash_shop_price(self, item_id: int, category_id: int | None = None) -> int:
         definition = GAME_DATA_CATALOG.get_item_definition(item_id)
@@ -28299,6 +28801,31 @@ class FakeFlashSession:
         iso_year, iso_week, _ = date.today().isocalendar()
         return f"{iso_year:04d}-W{iso_week:02d}"
 
+    def _record_login_day(self) -> None:
+        """Count one more login day per UTC+8 calendar day, however many times the character enters the game."""
+        progression = self.store.state.progression
+        today = datetime.now(ACHIEVEMENT_LOGIN_TIMEZONE).date().isoformat()
+        with self.store.lock:
+            if progression.login_days_last_date == today:
+                return
+            progression.login_days_total += 1
+            progression.login_days_last_date = today
+            self.store.save()
+
+    def _weekly_login_longest_streak(self) -> int:
+        """Longest run of consecutive calendar days logged in during the current ISO week."""
+        progression = self.store.state.progression
+        if progression.weekly_login_week_key != self._weekly_login_key():
+            return 0
+        days = sorted(date.fromisoformat(value).toordinal() for value in set(progression.weekly_login_dates))
+        longest = run = 0
+        previous = None
+        for day in days:
+            run = run + 1 if previous is not None and day == previous + 1 else 1
+            longest = max(longest, run)
+            previous = day
+        return longest
+
     def _refresh_weekly_login(self) -> int:
         """Register today's login and reset only when the ISO week changes."""
         progression = self.store.state.progression
@@ -28703,13 +29230,31 @@ class FakeFlashSession:
         progression = self.store.state.progression
         if effect_type == 1:
             actual = max(1, progression.stages.get("写轮眼", 1))
-            value = progression.effect_xielunyan_stage or actual
+            value = progression.effect_xielunyan_stage or actual      # the client shows this stage's eye, so it is always a stage
             follow = progression.effect_xielunyan_stage == 0
+            listed = min(actual, SUSANOO_COMPLETE_STAGE)           # the stages after the complete 须佐 only repeat it
+            value = min(value, listed)
             names = {0: "跟随实际"}
-            for stage in range(1, actual + 1):
+            for stage in range(1, listed + 1):
                 row = GAME_DATA_CATALOG.get_cultivation_stage("XieLunYan", stage)
-                names[stage] = str(row.get("name") or f"写轮眼{stage}阶")
-            options = [0, *range(1, actual + 1)]
+                names[stage] = susanoo_option_label(str(row.get("name") or f"写轮眼{stage}阶"), stage)
+            options = [0, *range(1, listed + 1)]
+            if actual >= SUSANOO_COMPLETE_STAGE:
+                names[SLANT_OPTION] = "完全体·斜视"           # the menu is 120 px wide: six characters and the ▶ fit
+                names[SUSANOO_COMPLETE_STAGE] = "完全体·平视"
+                options.append(SLANT_OPTION)
+            for option, (_, label, needed_stage) in SUSANOO_VARIANTS.items():
+                if actual >= needed_stage:
+                    names[option] = label
+                    options.append(option)
+            if self._equipped_totsuka_blade():
+                names[SWORD_OPTION] = "十拳剑特效"
+                options.append(SWORD_OPTION)
+            current = (
+                progression.susanoo_variant if progression.susanoo_variant in names and progression.susanoo_variant != 0
+                else SLANT_OPTION if progression.susanoo_slanted else 0 if follow else value
+            )
+            names[current] = f"▶{names[current]}"
         elif effect_type == 2:
             actual = self._skill_jingjie_realm()
             value = progression.effect_skill_jingjie if progression.effect_skill_jingjie >= 0 else actual
@@ -28743,13 +29288,21 @@ class FakeFlashSession:
         effect_type = self._safe_int(fields[0], -1)
         value = self._safe_int(fields[1], -999)
         progression = self.store.state.progression
-        if value == -999:
+        if value < STATE_QUERY_BELOW:
             self._send_effect_switch_state(effect_type)
             return
         with self.store.lock:
             if effect_type == 1:
                 actual = max(1, progression.stages.get("写轮眼", 1))
+                slanted = value == SLANT_OPTION and actual >= SUSANOO_COMPLETE_STAGE
+                variant = value if value in SUSANOO_VARIANTS and actual >= SUSANOO_VARIANTS[value][2] else 0
+                if value == SWORD_OPTION and self._equipped_totsuka_blade():
+                    variant, value = SWORD_OPTION, 0
+                else:
+                    value = SUSANOO_VARIANTS[variant][2] if variant else SUSANOO_COMPLETE_STAGE if slanted else value
                 progression.effect_xielunyan_stage = 0 if value == 0 else max(1, min(actual, value))
+                progression.susanoo_slanted = slanted
+                progression.susanoo_variant = variant
             elif effect_type == 2:
                 actual = self._skill_jingjie_realm()
                 progression.effect_skill_jingjie = -1 if value < 0 else max(0, min(actual, value))
@@ -28759,6 +29312,7 @@ class FakeFlashSession:
         self._send_effect_switch_state(effect_type, confirm=True)
         if effect_type == 1:
             self._broadcast_xielunyan_status()
+            self._send_character_look()
         else:
             self._broadcast_display_skill_level()
 
@@ -28768,7 +29322,7 @@ class FakeFlashSession:
             return
         flags = self._safe_int(fields[0], 0)
         max_level = max(0, min(120, self._safe_int(fields[1], 0)))
-        job_mask = self._safe_int(fields[2], 0) & 0x0F
+        job_index = max(0, min(len(AUTO_SELL_JOB_CODE_BY_INDEX), self._safe_int(fields[2], 0)))
         max_quality = max(0, min(6, self._safe_int(fields[3], 0)))
         with self.store.lock:
             config = self.store.state.character_config
@@ -28777,8 +29331,9 @@ class FakeFlashSession:
                 "autoSellIngredients": bool(flags & 0x02),
                 "autoSellFragments": bool(flags & 0x04),
                 "autoSellBooks": bool(flags & 0x08),
+                "autoSellMaxStrength": self._auto_sell_strength_limit(flags),
                 "autoSellMaxLevel": max_level,
-                "autoSellJobMask": job_mask,
+                "autoSellJobMask": job_index,   # key kept so saved settings still load; the value is a drop-down index
                 "autoSellMaxQuality": max_quality,
             })
             self.store.save()
@@ -28789,17 +29344,34 @@ class FakeFlashSession:
         self._send_system_chat("自动出售已开启。" if config["autoSellEnabled"] else "自动出售已关闭。")
 
     @staticmethod
-    def _auto_sell_job_matches(required_job: int, job_mask: int) -> bool:
-        if required_job <= 0 or job_mask <= 0:
+    def _auto_sell_strength_limit(flags: int) -> int:
+        """The window's 强化星级≤ drop-down rides in bits 5-9 of the flags (31 = no limit).
+
+        0 means an older window: it kept every +7 and up, unless its 0x10 box was ticked.
+        """
+        chosen = (flags >> 5) & 31
+        if chosen:
+            return chosen
+        return 31 if flags & 0x10 else 6
+
+    @staticmethod
+    def _saved_auto_sell_strength_limit(config: dict[str, Any]) -> int:
+        if "autoSellMaxStrength" in config:
+            return int(config["autoSellMaxStrength"])
+        return 31 if config.get("autoSellStrengthened") else 6
+
+    @staticmethod
+    def _auto_sell_job_matches(required_job: int, job_index: int) -> bool:
+        if required_job <= 0 or job_index <= 0:
             return True
-        return any(job_mask & bit and required_job == job for bit, job in AUTO_SELL_JOB_CODE_BY_MASK.items())
+        return required_job == AUTO_SELL_JOB_CODE_BY_INDEX.get(job_index)
 
     def _run_auto_sell(self) -> None:
         config = self.store.state.character_config
         if not config.get("autoSellEnabled"):
             return
         max_level = max(0, self._safe_int(config.get("autoSellMaxLevel"), 0))
-        job_mask = self._safe_int(config.get("autoSellJobMask"), 0) & 0x0F
+        job_index = self._safe_int(config.get("autoSellJobMask"), 0)
         max_quality = max(0, self._safe_int(config.get("autoSellMaxQuality"), 0))
         sold_slots: list[int] = []
         sold_names: list[str] = []
@@ -28819,11 +29391,13 @@ class FakeFlashSession:
                 elif config.get("autoSellBooks") and self._inventory_item_section(item) == "JiNengShu" and item.item_id not in AUTO_SELL_PROTECTED_SKILL_BOOKS:
                     matches = True
                 elif self._is_normal_quick_sale_equipment(item, definition):
-                    if item.inlays or item.strength_level >= 7:
+                    if item.inlays:
+                        continue
+                    if item.strength_level > self._saved_auto_sell_strength_limit(config):
                         continue
                     if max_level > 0 and definition is not None and definition.required_level > max_level:
                         continue
-                    if not self._auto_sell_job_matches(definition.required_job if definition else 0, job_mask):
+                    if not self._auto_sell_job_matches(definition.required_job if definition else 0, job_index):
                         continue
                     if max_quality > 0 and item.aptitude > max_quality:
                         continue
@@ -28968,11 +29542,15 @@ class FakeFlashSession:
             else:
                 self._send_inventory_update(item, from_drop=0)
         if notify:
-            for definition, value in new_rows:
-                self.send_text(
-                    f"{op(ServerOpcode.CHENG_JIU)}:2:{definition.tab_id}:"
-                    f"{definition.index}:true:{value}"
-                )
+            if len(new_rows) > ACHIEVEMENT_NOTICE_BATCH_LIMIT:
+                points = sum(definition.point for definition, _ in new_rows)
+                self._send_native_server_message(f"成就系统更新:已补记 {len(new_rows)} 项成就,成就点 +{points}。", 8)
+            else:
+                for definition, value in new_rows:
+                    self.send_text(
+                        f"{op(ServerOpcode.CHENG_JIU)}:2:{definition.tab_id}:"
+                        f"{definition.index}:true:{value}"
+                    )
             if reward_rows:
                 self._send_native_server_message("成就奖励已自动发放到背包。", 8)
             elif reward_blocked:
@@ -28983,7 +29561,11 @@ class FakeFlashSession:
         if self._achievement_was_completed(definition):
             return True
         value = self._achievement_value(definition)
-        return value is not None and value >= definition.target_value
+        if value is None:
+            return False
+        if definition.condition_type in STRICTLY_ABOVE_CONDITIONS:
+            return value > definition.target_value
+        return value >= definition.target_value
 
     def _achievement_was_completed(self, definition: AchievementDefinition) -> bool:
         """Return whether this irreversible completion edge is already persisted."""
@@ -28999,16 +29581,54 @@ class FakeFlashSession:
             return max(current, definition.target_value)
         return current
 
+    # One metric per condition type; nodes of the same type differ only by target_value (and sourceid for EQUIP_LEVEL_SET).
+    ACHIEVEMENT_METRICS: dict[str, Callable[["FakeFlashSession", AchievementDefinition], int]] = {
+        "WEEK_ONLINE_MINUTES": lambda self, _: self.store.state.progression.online_week_seconds // 60,
+        "LOGIN_DAYS_TOTAL": lambda self, _: self.store.state.progression.login_days_total,
+        "MAP_VISITED": lambda self, _: len(set(self.store.state.progression.visited_maps)),
+        "CARD_NODES_CLAIMED": lambda self, _: len(set(self.store.state.card_claimed_nodes)),
+        "PVE_LEVEL": lambda self, _: self.store.state.progression.pve_progress,
+        "MAI_STAGE": lambda self, _: self.store.state.progression.stages.get("八门", 0),
+        "XIE_LUN_YAN_STAGE": lambda self, _: self.store.state.progression.stages.get("写轮眼", 0),
+        "LUN_HUI_YAN_STAGE": lambda self, _: self.store.state.progression.stages.get("轮眼", 1),
+        "SKILLS_LEARNED": lambda self, _: sum(skill.level > 0 for skill in self.store.state.skills.values()),
+        "LOCAL_PK_WINS": lambda self, _: self.store.state.progression.local_pk_wins,
+        "LOCAL_PK_WIN_STREAK": lambda self, _: self.store.state.progression.local_pk_best_win_streak,
+        "ZHAN_CHANG_SHENG_WANG": lambda self, _: self.character.shengwang,  # only ever increased by winning 决斗, never spent
+        "WAR_BATTLE_WINS": lambda self, _: self.store.state.progression.war_battle_wins,
+        "WORLD_BOSS_KILLS": lambda self, _: self.store.state.progression.world_boss_kills,
+        "TOWER_MAX_LEVEL": lambda self, _: self.store.state.progression.tower_max_level,
+        "ARENA_RANK_SCORE": lambda self, _: 1001 - self.store.state.progression.arena_rank,  # rank 1 (best) -> 1000
+        "EQUIP_LEVEL_MAX": lambda self, _: max(self._worn_gear_levels(), default=0),
+        "EQUIP_LEVEL_SET": lambda self, definition: sum(level >= definition.source_id for level in self._worn_gear_levels()),
+        "STRENGTH_MAX": lambda self, _: max((item.strength_level for item in self._held_gear()), default=0),
+        "KUNCHONG_QIANG_HUA": lambda self, _: max((item.strength_level for item in self._held_insects()), default=0),
+        "PET_LEVEL": lambda self, _: max((pet.level for pet in self.store.state.pets.values()), default=0),
+        "WU_QI_PING_ZHI": lambda self, _: int(any(item.aptitude >= PURPLE_APTITUDE for item in self._owned_gear_of_kind("WU_QI"))),
+        "YI_FU_PING_ZHI": lambda self, _: int(any(item.aptitude >= PURPLE_APTITUDE for item in self._owned_gear_of_kind("YI_FU"))),
+        "QUAN_SHENG_PING_ZHI": lambda self, _: self._full_body_count(lambda item, _definition: item.aptitude >= PURPLE_APTITUDE),
+        "QUAN_SHENG_DENG_JIE": lambda self, _: self._full_body_same_stage_count(),
+    }
+
     def _achievement_value(self, definition: AchievementDefinition) -> int | None:
         """Map original ChengJiu condition names to authoritative single-player state."""
         progression = self.store.state.progression
-        condition = definition.condition_type
+        condition = ACHIEVEMENT_METRIC_OVERRIDES.get((definition.tab_id, definition.index), definition.condition_type)
+        metric = self.ACHIEVEMENT_METRICS.get(condition)
+        if metric is not None:
+            return metric(self, definition)
         if condition == "JIN_RI_ZAI_XIAN":
             if progression.activity_day_key != self._activity_day_key():
                 return 0
             return max(0, progression.activity_online_seconds // 60)
         if condition == "SHA_GUAI":
             return progression.total_monster_kills
+        if condition == "LIAN_ZHAN":
+            return progression.lianzhan_best
+        if condition == "BANG_PEI":
+            return int(progression.family_joined)
+        if condition == "BEN_ZHOU_DENG_LU":
+            return self._weekly_login_longest_streak()
         if condition == "DENG_JI":
             return self.character.level
         if condition == "JING_BI":
@@ -29023,9 +29643,9 @@ class FakeFlashSession:
         if condition == "WU_GONG":
             return sum(max(0, skill.level) for skill in self.store.state.skills.values())
         if condition == "JIE_YIN":
-            return max(0, progression.stages.get("结印", 1))
+            return self._jie_yin_completed_seals()
         if condition == "JING_MAI":
-            return max(0, progression.stages.get("八门", 0))
+            return self._mai_opened_gate_count(0)
         if condition == "ZHUA_CHONG_WU":
             if definition.source_id > 0:
                 return sum(
@@ -29034,47 +29654,90 @@ class FakeFlashSession:
                 )
             return len(self.store.state.pets)
         if condition == "CHONG_WU_JINT_JIE":
-            stages = [
-                pet.item_id % 100
-                for pet in self.store.state.pets.values()
-                if 100 <= pet.item_id < 200
-            ]
-            return int(bool(stages) and max(stages) >= definition.source_id)
+            return max((GAME_DATA_CATALOG.pet_stage(pet.item_id) for pet in self.store.state.pets.values()), default=0)
         if condition == "CHONG_WU_PING_JI":
-            return int(any(pet.aptitude >= 4 for pet in self.store.state.pets.values()))
+            return int(any(
+                pet.aptitude >= PET_RARE_APTITUDE
+                for pet in self.store.state.pets.values()
+                if pet.unique_id != STARTER_PET_UNIQUE_ID
+            ))
         if condition == "CHONG_WU_MAN_WU_XING":
-            return max((pet.savvy for pet in self.store.state.pets.values()), default=0)
+            return int(any(pet.savvy >= PET_FULL_SAVVY for pet in self.store.state.pets.values()))
         if condition == "CHONG_WU_MAN_QIAN_LI":
-            return max((self._pet_maxed_potential_count(pet) for pet in self.store.state.pets.values()), default=0)
+            return int(any(self._pet_maxed_potential_count(pet) == 4 for pet in self.store.state.pets.values()))
         if condition == "CHONG_WU_MAN_JI_NENG":
             return max((len(pet.skills) for pet in self.store.state.pets.values()), default=0)
         if condition in {"WU_QI_QIANG_HUA", "YI_FU_QIANG_HUA"}:
-            slot = EquipmentPosition.WEAPON if condition.startswith("WU_QI") else EquipmentPosition.CLOTHES
-            item = self.store.state.inventory.get(op(slot))
-            return item.strength_level if item is not None else 0
+            return max((item.strength_level for item in self._owned_gear_of_kind(condition)), default=0)
         if condition in {"WU_QI_HE_CHENG", "YI_FU_HE_CHENG"}:
-            slot = EquipmentPosition.WEAPON if condition.startswith("WU_QI") else EquipmentPosition.CLOTHES
-            item = self.store.state.inventory.get(op(slot))
-            item_definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id) if item else None
-            return item_definition.stage if item_definition is not None else 0
+            return max(
+                (GAME_DATA_CATALOG.get_equipment_definition(item.item_id).stage for item in self._owned_gear_of_kind(condition)),
+                default=0,
+            )
         if condition == "QUAN_SHENG_QIANG_HUA":
+            body_slots = {op(position) for position in BODY_EQUIPMENT_POSITIONS}
             return sum(
-                item.slot in {op(position) for position in CHARACTER_EQUIPPED_POSITIONS}
-                and item.strength_level > 0
+                item.slot in body_slots and item.strength_level >= FULL_STAR_LEVEL
                 for item in self.store.state.inventory.values()
             )
         if condition == "BAO_SHI_XIANG_QIAN":
             return max((len(item.inlays) for item in self.store.state.inventory.values()), default=0)
-        if condition == "KUNCHONG_QIANG_HUA":
-            return max(
-                (
-                    item.strength_level
-                    for item in self.store.state.inventory.values()
-                    if item.slot in {op(position) for position in KUN_CHONG_EQUIPPED_POSITIONS}
-                ),
-                default=0,
-            )
         return None
+
+    def _worn_body_items(self) -> list[tuple[InventoryItem, EquipmentDefinition]] | None:
+        """The twelve worn body-slot items with their definitions, or None while any slot is empty."""
+        worn = []
+        for position in BODY_EQUIPMENT_POSITIONS:
+            item = self.store.state.inventory.get(op(position))
+            definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id) if item is not None else None
+            if definition is None:
+                return None
+            worn.append((item, definition))
+        return worn
+
+    def _full_body_count(self, qualifies: Callable[[InventoryItem, EquipmentDefinition], bool]) -> int:
+        """12 when all twelve body slots are worn and every item qualifies, else 0 (the nodes ask for 全身 12 件)."""
+        worn = self._worn_body_items()
+        return len(BODY_EQUIPMENT_POSITIONS) if worn is not None and all(qualifies(item, definition) for item, definition in worn) else 0
+
+    def _full_body_same_stage_count(self) -> int:
+        worn = self._worn_body_items()
+        same_stage = worn is not None and len({definition.stage for _item, definition in worn}) == 1
+        return len(BODY_EQUIPMENT_POSITIONS) if same_stage else 0
+
+    def _worn_gear_levels(self) -> list[int]:
+        """required_level of every worn body-slot item (the 120/130/.../180 tiers the achievements name)."""
+        body_slots = {op(position) for position in BODY_EQUIPMENT_POSITIONS}
+        levels = []
+        for item in self.store.state.inventory.values():
+            definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id) if item.slot in body_slots else None
+            if definition is not None:
+                levels.append(definition.required_level)
+        return levels
+
+    def _held_items(self) -> list[InventoryItem]:
+        state = self.store.state
+        return [*state.inventory.values(), *state.storage.values()]
+
+    def _held_gear(self) -> list[InventoryItem]:
+        """Character equipment (not insects or pet gear) worn, in the bag or in the warehouse."""
+        return [
+            item for item in self._held_items()
+            if (definition := GAME_DATA_CATALOG.get_equipment_definition(item.item_id)) is not None
+            and definition.position in BODY_EQUIPMENT_POSITIONS
+        ]
+
+    def _held_insects(self) -> list[InventoryItem]:
+        return [item for item in self._held_items() if item.item_id // 10_000 == INSECT_ITEM_TYPE_PREFIX]
+
+    def _owned_gear_of_kind(self, condition: str) -> list[InventoryItem]:
+        """Weapons (WU_QI_*) or 忍服 (YI_FU_*) the character holds: worn, in the bag or in the warehouse."""
+        kind = EquipmentPosition.WEAPON if condition.startswith("WU_QI") else EquipmentPosition.CLOTHES
+        return [
+            item for item in self._held_items()
+            if (definition := GAME_DATA_CATALOG.get_equipment_definition(item.item_id)) is not None
+            and definition.position == kind
+        ]
 
     @staticmethod
     def _pet_maxed_potential_count(pet: PetState) -> int:
@@ -29146,45 +29809,9 @@ class FakeFlashSession:
             )
             return
         value_type = rank_definition["valueType"]
-        if value_type in MANUAL_RANK_TYPES:
-            summaries = {
-                self._safe_int(summary.get("id"), 0): summary
-                for _, summary in self.accounts.characters()
-            }
-            ranked = [
-                {
-                    "id": character_id,
-                    "name": str(
-                        summaries[character_id].get("name")
-                        or "无名忍者"
-                    ),
-                    "value": character_id,
-                }
-                for character_id in GM_STATE.rankings(value_type)
-                if character_id in summaries
-            ]
-            rank = next(
-                (
-                    index
-                    for index, row in enumerate(ranked, start=1)
-                    if int(row["id"]) == self.character.character_id
-                ),
-                0,
-            )
-            rows = [
-                f"1&{row['id']}&{row['name']}&0&{row['value']}"
-                for row in ranked[:100]
-            ]
-            self.send_text(
-                f"{op(ServerOpcode.PAI_HANG)}:1:{tab_id}:"
-                f"{'true' if is_jiang_hu else 'false'}:{rank}:"
-                f"{'@'.join(rows) or '-'}"
-            )
-            self._send_ranking_title_update(visible=True)
-            return
         candidates: list[dict[str, Any]] = []
         seen: set[int] = set()
-        for _, summary in self.accounts.characters():
+        for _, summary in self.accounts.ranking_characters():
             character_id = self._safe_int(summary.get("id"), 0)
             if character_id <= 0 or character_id in seen:
                 continue
@@ -29205,10 +29832,6 @@ class FakeFlashSession:
                 state = offline_store.state
                 character = state.character
                 value = self._ranking_value_for_state(state, value_type)
-            if value_type == "MENGMEI_PH" and character.gender != 1:
-                continue
-            if value_type == "SHUAIGE_PH" and character.gender != 0:
-                continue
             pet_uid = 0
             if value_type == "PET_WORTH" and state.pets:
                 pet_uid = max(state.pets.values(), key=self._pet_rank_value).unique_id
@@ -29297,10 +29920,16 @@ class FakeFlashSession:
             ),
             "LIAN_ZHAN": progression.lianzhan_best,
             "BOSS_WEEKLY": progression.boss_weekly_kills,
+            "SPIRIT_EATEN": progression.spirits_eaten_total,
+            "YUANBAO_SPENT": progression.yuanbao_spent_total,
+            "MONSTER_KILLS": progression.total_monster_kills,
+            "TOWER_TOP": progression.tower_max_level,
+            "HIDDEN_BOSS": progression.hidden_boss_kills,
+            "SPECIAL_SKILLS": learned_special_skill_count(state.skills),
             "PVE": progression.pve_progress,
             "WU_GONG": progression.wu_gong_progress
             or sum(max(0, skill.level) for skill in state.skills.values()),
-            "JING_MAI": max(0, progression.stages.get("\u516b\u95e8", 0)),
+            "JING_MAI": opened_mai_count(progression),
             "CHENG_JIU": achievement_points,
             "CRIME": max(0, character.crime),
             "AN_QI_XIULIAN": max(0, progression.stages.get("\u624b\u91cc\u5251", 1)),
@@ -29311,10 +29940,6 @@ class FakeFlashSession:
             "KUN_CHONG": insect_rating,
             "FLOWER": progression.flower_sent,
             "LOCAL_PK": progression.local_pk_points,
-            "FB_USETIMESHORT": progression.fb_use_time_short,
-            "MENGMEI_PH": progression.flower_sent,
-            "REBUG_CHARA": progression.flower_sent,
-            "SHUAIGE_PH": progression.flower_sent,
             "JIEYIN_SYS": max(0, progression.stages.get("\u7ed3\u5370", 1)),
             "BYAKUGAN": max(0, progression.stages.get(BYAKUGAN_STATE_KEY, 0)),
         }
@@ -29323,7 +29948,7 @@ class FakeFlashSession:
     def _ranking_title_ids(self) -> tuple[int, ...]:
         """Return every authored top-ten badge currently earned by this character."""
         states: dict[int, SinglePlayerState] = {}
-        for _, summary in self.accounts.characters():
+        for _, summary in self.accounts.ranking_characters():
             character_id = self._safe_int(summary.get("id"), 0)
             if character_id <= 0 or character_id in states:
                 continue
@@ -29345,17 +29970,9 @@ class FakeFlashSession:
             value_type = str(definition["valueType"])
             if not definition["iconLink"]:
                 continue
-            if value_type in MANUAL_RANK_TYPES:
-                if self.character.character_id in GM_STATE.rankings(value_type):
-                    titles.append(int(definition["menuId"]))
-                continue
             candidates: list[tuple[int, int]] = []
             for character_id, state in states.items():
                 character = state.character
-                if value_type == "MENGMEI_PH" and character.gender != 1:
-                    continue
-                if value_type == "SHUAIGE_PH" and character.gender != 0:
-                    continue
                 value = self._ranking_value_for_state(state, value_type)
                 requirement_type = str(definition["requiredType"])
                 requirement_value = int(definition["requiredValue"])
@@ -29367,10 +29984,7 @@ class FakeFlashSession:
                 if value <= 0 or requirement_actual < requirement_value:
                     continue
                 candidates.append((character_id, value))
-            if value_type == "FB_USETIMESHORT":
-                candidates.sort(key=lambda row: (row[1], row[0]))
-            else:
-                candidates.sort(key=lambda row: (-row[1], row[0]))
+            candidates.sort(key=lambda row: (-row[1], row[0]))
             badge_holders = candidates if value_type in UNRANKED_BADGE_TYPES else candidates[:10]
             if any(
                 character_id == self.character.character_id
@@ -29416,10 +30030,16 @@ class FakeFlashSession:
             ),
             "LIAN_ZHAN": progression.lianzhan_best,
             "BOSS_WEEKLY": progression.boss_weekly_kills,
+            "SPIRIT_EATEN": progression.spirits_eaten_total,
+            "YUANBAO_SPENT": progression.yuanbao_spent_total,
+            "MONSTER_KILLS": progression.total_monster_kills,
+            "TOWER_TOP": progression.tower_max_level,
+            "HIDDEN_BOSS": progression.hidden_boss_kills,
+            "SPECIAL_SKILLS": learned_special_skill_count(self.store.state.skills),
             "PVE": progression.pve_progress,
             "WU_GONG": progression.wu_gong_progress
             or sum(max(0, skill.level) for skill in self.store.state.skills.values()),
-            "JING_MAI": max(0, progression.stages.get("八门", 0)),
+            "JING_MAI": opened_mai_count(progression),
             "CHENG_JIU": achievement_points,
             "CRIME": max(0, self.character.crime),
             "AN_QI_XIULIAN": max(0, progression.stages.get("手里剑", 1)),
@@ -29430,11 +30050,6 @@ class FakeFlashSession:
             "KUN_CHONG": insect_rating,
             "FLOWER": progression.flower_sent,
             "LOCAL_PK": progression.local_pk_points,
-            "FB_USETIMESHORT": progression.fb_use_time_short,
-            # These three lists are identity views, not numeric competitions.
-            "MENGMEI_PH": max(0, self.character.character_id),
-            "REBUG_CHARA": max(0, self.character.character_id),
-            "SHUAIGE_PH": max(0, self.character.character_id),
             "JIEYIN_SYS": max(0, progression.stages.get("结印", 1)),
             "BYAKUGAN": max(0, progression.stages.get(BYAKUGAN_STATE_KEY, 0)),
         }
@@ -30193,11 +30808,7 @@ class FakeFlashSession:
                 item.aptitude = max(1, min(4, self._safe_int(raw_item.get("aptitude"), 2)))
                 equipment = GAME_DATA_CATALOG.get_equipment_definition(item_id)
                 if equipment is not None and equipment.position != EquipmentPosition.TRANSFORM:
-                    item.plus_attributes = self._generate_plus_attributes(
-                        item,
-                        equipment,
-                        equipment_plus_attribute_count(item.aptitude, self.random),
-                    )
+                    item.plus_attributes = self._roll_drop_plus_attributes(item, equipment)
             inventory_changes.append((item, created))
         self.store.state.money += max(0, self._safe_int(reward.get("goldReward"), 0))
         return inventory_changes
@@ -30206,10 +30817,6 @@ class FakeFlashSession:
         """One click sweeps every open elite copy, using up each copy's remaining daily entries.
 
         The rewards go straight into the bag; a reward the bag has no room for stays claimable."""
-        if not self._has_active_vip():
-            self._send_system_chat("VIP 才能使用精英副本扫荡。")
-            self._send_vip_action_result(3, {"results": []})
-            return
         if (
             self.active_copy_id is not None
             or self.active_hero_copy_id is not None
@@ -30352,10 +30959,6 @@ class FakeFlashSession:
 
     def _handle_vip_pve_sweep(self) -> None:
         empty = {"results": [], "sweptCount": 0, "totalYueLi": 0}
-        if not self._has_active_vip():
-            self._send_system_chat("VIP 才能使用百炼忍传扫荡。")
-            self._send_vip_action_result(5, empty)
-            return
         if self.store.state.vip_sweep_pending:
             self._send_system_chat(
                 "请先领取精英副本扫荡奖励，再进行百炼忍传扫荡。"
@@ -30450,17 +31053,10 @@ class FakeFlashSession:
             self._handle_vip_sweep_claim(reward_id, copy_id)
             return
         if action == 9:
-            results = (
-                self._vip_sweep_public_results(
-                    self.store.state.vip_sweep_pending
-                )
-                if self._has_active_vip()
-                else []
-            )
             self._send_vip_action_result(
                 3,
                 {
-                    "results": results,
+                    "results": self._vip_sweep_public_results(self.store.state.vip_sweep_pending),
                     "restored": True,
                 },
             )
@@ -30478,7 +31074,7 @@ class FakeFlashSession:
                 self._send_system_chat("元宝不足。")
                 return False
             self.store.state.cash_money -= cost
-            self.store.save()
+            self.store.save_now()
         self.handle_cash_money("")
         return True
 
@@ -30559,12 +31155,18 @@ class FakeFlashSession:
         self._send_pve_status()
         self._send_system_chat("百炼忍传的所有关卡已解锁。")
 
+    def _pve_clearing_monsters(self) -> list[MonsterState]:
+        """The monsters that must fall to clear the floor: its Boss(es), or every monster on a floor that has no Boss."""
+        monsters = list(self.monsters.values())
+        bosses = [monster for monster in monsters if GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss]
+        return bosses or monsters
+
     def _complete_active_pve_if_ready(self) -> None:
         if (
             not self.active_pve_level
             or self.active_pve_finished
             or not self.monsters
-            or any(monster.hp > 0 for monster in tuple(self.monsters.values()))
+            or any(monster.hp > 0 for monster in self._pve_clearing_monsters())
         ):
             return
         level_number = self.active_pve_level
@@ -30767,6 +31369,9 @@ class FakeFlashSession:
             ling_item.item_id if ling_item is not None else None,
             kusanagi.item_id if kusanagi is not None else None,
             int(state.progression.stages.get("写轮眼", 0)),
+            state.progression.effect_xielunyan_stage or int(state.progression.stages.get("写轮眼", 0)),
+            state.progression.susanoo_slanted,
+            state.progression.susanoo_variant,
         )
         equipped_look = tuple(
             (item.slot, item.item_id)
@@ -31453,7 +32058,7 @@ class FakeFlashSession:
         damage = min(damage, self.character.hp)
         with self.store.lock:
             self.character.hp -= damage
-        self._schedule_combat_save()
+        self.store.save()
         self.send_text(
             f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:"
             f"{skill_id}:false:{damage}:{attack_action}:"
@@ -31879,7 +32484,7 @@ class FakeFlashSession:
                 return
             self.character.fame -= total_price
             item, created = self._add_inventory_item(item_id, quantity)
-            self.store.save()
+            self.store.save_now()
         if created:
             self._send_inventory_add(item, from_drop=0)
         else:
@@ -33424,28 +34029,23 @@ class FakeFlashSession:
             item.max_endure = equipment.max_endure
             item.endure = equipment.max_endure
         item.aptitude = min(4, max(1, int(aptitude)))
-        item.strength_level = min(19, max(0, int(strength_level)))
+        item.strength_level = min(KUN_CHONG_MAX_STRENGTH, max(0, int(strength_level)))
         item.strength_info = [True] * item.strength_level
-        strength_root = GAME_DATA_CATALOG.get_equipment_system_config("KunChong").get(
-            "strength"
-        )
-        strength_row = (
-            strength_root.get(str(item.strength_level))
-            if item.strength_level > 0 and isinstance(strength_root, dict)
-            else None
-        )
-        ratio = (
-            self._safe_int(strength_row.get("addRatio"), 0)
-            if isinstance(strength_row, dict)
-            else 0
-        )
-        item.strength_value = round(item.base_attr_value * ratio / 100)
+        item.strength_value = self._kun_chong_strength_value(item)
         profile = KUN_CHONG_SIX_BASE_ATTRIBUTES.get(item.item_id)
         item.plus_attributes = (
             [[int(attribute_type), int(value)] for attribute_type, value in profile]
             if profile
             else []
         )
+
+    @classmethod
+    def _kun_chong_strength_value(cls, item: InventoryItem) -> int:
+        """What the star level adds to an insect: the KunChong.strength row's addRatio percent of its base value (not the gear table's)."""
+        strength_root = GAME_DATA_CATALOG.get_equipment_system_config("KunChong").get("strength")
+        row = strength_root.get(str(item.strength_level)) if item.strength_level > 0 and isinstance(strength_root, dict) else None
+        ratio = cls._safe_int(row.get("addRatio"), 0) if isinstance(row, dict) else 0
+        return round(item.base_attr_value * ratio / 100)
 
     def _apply_gift_equipment_profile(
         self,
@@ -33930,7 +34530,9 @@ class FakeFlashSession:
         remaining = (monster.hp - damage) / monster.max_hp
         if remaining > rule.hp_fractions[0]:
             return
-        if not self._is_wild_boss(monster, GAME_DATA_CATALOG.get_monster_definition(monster.template_id)):
+        if monster.template_id not in CRIMINAL_HUNTER_TEMPLATES and not self._is_wild_boss(
+            monster, GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        ):
             return
         due = sum(remaining <= fraction for fraction in rule.hp_fractions)
         while monster.summon_waves_called < due:
@@ -34252,9 +34854,9 @@ class FakeFlashSession:
                     "id": "main",
                     "mobId": 5_400_099,
                     "name": "【世界BOSS】宇智波斑",
-                    "mapId": 100_010_000,
-                    "x": 890,
-                    "y": 846,
+                    "mapId": self.WORLD_BOSS_MAP_ID,
+                    "x": self.WORLD_BOSS_POSITION[0],
+                    "y": self.WORLD_BOSS_POSITION[1],
                     "enabled": True,
                     "alive": False,
                     "bossState": "当前状态：已死亡",
@@ -34922,7 +35524,7 @@ class FakeFlashSession:
                 return
             with self.store.lock:
                 self.store.state.progression.family_joined = True
-                self.store.save()
+                self.store.save_now()
             # The client must know its family id before action 7 requests member data.
             self._send_family_info()
             self.send_text(
@@ -35023,7 +35625,7 @@ class FakeFlashSession:
                     changes.extend(self._consume_inventory_quantity(item_id, 1))
                 self.store.state.money -= 666
                 progression.family_flag_level = next_level
-                self.store.save()
+                self.store.save_now()
             for item, removed in changes:
                 if removed:
                     self._send_inventory_clear(item.slot, InventoryType.BAG)
@@ -35130,7 +35732,7 @@ class FakeFlashSession:
             if consumed is None:
                 return
             self.character.name = str(renamed["name"])
-            self.store.save()
+            self.store.save_now()
         if removed:
             self._send_inventory_clear(consumed.slot, InventoryType.BAG)
         else:
@@ -35184,7 +35786,7 @@ class FakeFlashSession:
                 self.send_text(f"{op(ServerOpcode.BANGHUI)}:2:0:0")
                 return True
             self.store.state.progression.family_joined = True
-            self.store.save()
+            self.store.save_now()
             self.send_text(
                 f"{op(ServerOpcode.BANGHUI)}:2:1:{family['id']}"
             )
@@ -35197,7 +35799,7 @@ class FakeFlashSession:
             )
             if status == "joined" and family is not None:
                 self.store.state.progression.family_joined = True
-                self.store.save()
+                self.store.save_now()
                 self._send_family_info()
                 self._send_family_flag_identity(visible=True)
                 self.send_text(
@@ -35223,7 +35825,7 @@ class FakeFlashSession:
         if action == 6:
             self.accounts.leave_family(self.account_id)
             self.store.state.progression.family_joined = False
-            self.store.save()
+            self.store.save_now()
             self._send_family_flag_clear(visible=True)
             self.send_text(
                 f"{op(ServerOpcode.BANGHUI)}:14:{self.character.character_id}:"
@@ -35269,7 +35871,7 @@ class FakeFlashSession:
             joined = self.accounts.join_family(self.account_id, family_id)
             if joined is not None:
                 self.store.state.progression.family_joined = True
-                self.store.save()
+                self.store.save_now()
                 self._send_family_info()
                 self._send_family_flag_identity(visible=True)
                 for member in self._family_online_sessions(joined):
@@ -35360,7 +35962,7 @@ class FakeFlashSession:
                     )
                     if applicant_session is not None:
                         applicant_session.store.state.progression.family_joined = True
-                        applicant_session.store.save()
+                        applicant_session.store.save_now()
                         applicant_session._send_family_info()
                         applicant_session._send_family_flag_identity(visible=True)
             return True
@@ -35382,7 +35984,7 @@ class FakeFlashSession:
             if target_session is not None:
                 if accepted:
                     target_session.store.state.progression.family_joined = True
-                    target_session.store.save()
+                    target_session.store.save_now()
                     target_session._send_family_info()
                     target_session._send_family_flag_identity(visible=True)
                     for member in self._family_online_sessions(family):
@@ -35433,7 +36035,7 @@ class FakeFlashSession:
                     )
                 if target_session is not None:
                     target_session.store.state.progression.family_joined = False
-                    target_session.store.save()
+                    target_session.store.save_now()
                     target_session._send_family_flag_clear(visible=True)
             return True
         if action == 5 and is_leader:
@@ -35443,7 +36045,7 @@ class FakeFlashSession:
                 member = self.hub.sessions_by_account.get(member_account_id)
                 if member is not None:
                     member.store.state.progression.family_joined = False
-                    member.store.save()
+                    member.store.save_now()
                     member._send_family_flag_clear(visible=True)
                     member.send_text(
                         f"{op(ServerOpcode.BANGHUI)}:13:{family_id}"
@@ -35882,7 +36484,7 @@ class FakeFlashSession:
             progression.family_fund += money
             progression.family_contribution += gained
             progression.family_weekly_contribution += gained
-            self.store.save()
+            self.store.save_now()
         if self.hub is not None and self.account_id:
             account = self.accounts.account_by_id(self.account_id)
             family = (
@@ -35936,7 +36538,7 @@ class FakeFlashSession:
         with self.store.lock:
             progression.family_contribution -= price
             item, created = self._add_inventory_item(item_id, count)
-            self.store.save()
+            self.store.save_now()
         if created:
             self._send_inventory_add(item, from_drop=0)
         else:
@@ -37090,20 +37692,6 @@ class FakeFlashSession:
         self.last_combat_at = time.monotonic()
         self._stop_healing(send_state=True)
 
-    def _schedule_combat_save(self, now: float | None = None) -> None:
-        """Coalesce hot-path HP/MP/position writes without risking logout data loss."""
-        current = time.monotonic() if now is None else now
-        if not self.pending_combat_save_at:
-            self.pending_combat_save_started_at = current
-            self.pending_combat_save_at = current + self.COMBAT_SAVE_DELAY_SECONDS
-        else:
-            # Keep the first deadline: a burst is written once after 0.2s
-            # instead of extending the save on every additional hit.
-            self.pending_combat_save_at = min(
-                self.pending_combat_save_at,
-                current + self.COMBAT_SAVE_DELAY_SECONDS,
-            )
-
     def _accept_combat_packet(
         self,
         phase: str,
@@ -37226,6 +37814,22 @@ class FakeFlashSession:
                 f"{pending.skill_id}:{pending.skill_level}:true:{direction}"
             )
 
+    def _tick_simulated_players(self, now: float) -> None:
+        """The simulated players take their turn on the world tick of a real player, not on a thread of their own."""
+        if self.entered_game and not getattr(self, "server_simulated", False):
+            simulated_module = sys.modules.get("simulated_player_ai")
+            if simulated_module is not None:
+                simulated_module.tick_simulated_players(now)
+
+    def _guarded_stage(self, stage, *arguments) -> None:
+        """Run one stage of the runtime tick; an error in it is reported and the tick goes on (monsters must still move, attack and show their HP)."""
+        try:
+            stage(*arguments)
+        except (ConnectionError, OSError):
+            raise
+        except Exception as error:
+            print(f"[runtime-tick] {stage.__name__} failed: {error!r}", flush=True)
+
     def _is_in_combat(self, now: float | None = None) -> bool:
         """Return whether the configured post-combat recovery delay is still active."""
         current_time = time.monotonic() if now is None else now
@@ -37240,8 +37844,10 @@ class FakeFlashSession:
         self._tick_welcome_announcement(now)
         self._tick_activity_gift_badge(now)
         self._tick_item_expiry(now)
-        self._tick_auto_pickup(now)
+        self._guarded_stage(self._tick_auto_pickup, now)
+        self._guarded_stage(self._tick_simulated_players, now)
         self._tick_sage_mode(now)
+        self._tick_night_gai(now)
         if self.entered_game and now >= self._auto_sell_next_check_at:
             self._auto_sell_next_check_at = now + AUTO_SELL_CHECK_INTERVAL_SECONDS
             self._run_auto_sell()
@@ -37283,14 +37889,12 @@ class FakeFlashSession:
                 for skill_id, expires_at in self.announced_skill_replay_acks.items()
                 if expires_at > now
             }
-        if self.pending_combat_save_at and now >= self.pending_combat_save_at:
-            self.pending_combat_save_at = 0.0
-            self.pending_combat_save_started_at = 0.0
-            self.store.request_save()
         if self.entered_game:
             self._flush_pending_drop_publications()
             self._expire_map_drops(now)
             self._expire_mice_boss_portal(now)
+            self._expire_snow_movie_portal(now)
+            self._expire_movie_portal(now)
         if (
             self.pending_walk_speed_refresh_at
             and now >= self.pending_walk_speed_refresh_at
@@ -37503,6 +38107,13 @@ class FakeFlashSession:
             self.xiulian_last_push_at = now
             self._send_xiulian_action(1, self._xiulian_stats(now))
 
+    def _hidden_map_seconds_left(self, now: float) -> float:
+        """Until the run is ended: the time limit, or the pick-up minute after the last Boss fell when that comes first."""
+        left = HIDDEN_MAP_TIME_LIMIT_SECONDS - (now - self.active_copy_started_at)
+        if self.active_copy_finished and self.active_copy_exit_at:
+            left = min(left, self.active_copy_exit_at - now)
+        return left
+
     def _tick_copy_objectives(self, now: float) -> None:
         """Advance server-owned defence failures and hidden treasure completion."""
         members = self._active_copy_members()
@@ -37518,6 +38129,16 @@ class FakeFlashSession:
             for member in members:
                 member._leave_active_copy()
             return
+        if self.active_copy_id in HIDDEN_MAP_COPY_IDS:
+            seconds_left = self._hidden_map_seconds_left(now)
+            if seconds_left <= 0:
+                for member in members:
+                    member._send_system_chat("在隐藏地图里停留的时间到了，已被传送出去。")
+                    member._leave_active_copy()
+                return
+            place = (GAME_DATA_CATALOG.hidden_copy_config(self.active_copy_id) or {}).get("name", "隐藏地图")
+            for member in members:
+                member._show_warfield_clock_when_due(math.ceil(seconds_left), f"「{place}」")
         if (
             self.active_copy_id == 9
             and not self.active_copy_finished
@@ -37642,23 +38263,30 @@ class FakeFlashSession:
             participants.append(participant)
         return participants
 
-    def _face_sasuke_toward_player(
+    @staticmethod
+    def _faces_its_target(monster: MonsterState) -> bool:
+        """Every boss (and Sasuke's trial forms, which are bosses too) turns to the player it fights, instead of keeping the way it last walked."""
+        if monster.template_id == OROCHIMARU_CLONE_TEMPLATE_ID:
+            return False   # a Boss row, but it runs from players: facing them while it runs away looked like walking backwards
+        return monster.template_id in SASUKE_TRIAL_TEMPLATE_IDS or GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss
+
+    def _face_boss_toward_player(
         self,
         monster: MonsterState,
         now: float | None = None,
         *,
         publish: bool = True,
     ) -> None:
-        """Keep all trial forms facing their target, including between attacks."""
-        if monster.template_id not in SASUKE_TRIAL_TEMPLATE_IDS:
+        """Keep every boss facing its target, including between attacks."""
+        if not self._faces_its_target(monster):
             return
         players = [player for player in self._monster_world_sessions() if not player._is_dead()]
         target = next((player for player in players
                        if player.character.character_id == monster.target_character_id), None)
         if target is None:
             target = min(players, key=lambda player: (player.x-monster.x)**2 + (player.y-monster.y)**2, default=None)
-        if target is None or target.x == monster.x:
-            return
+        if target is None or abs(target.x - monster.x) <= BOSS_TURN_DEAD_ZONE_PX:
+            return          # a Boss that stands over or under its target would otherwise turn back and forth on every step
         facing_right = target.x > monster.x
         if facing_right == monster.facing_right:
             return
@@ -37728,8 +38356,8 @@ class FakeFlashSession:
         # client translate the model while holding its idle animation.
         movement_status = 6 if direction > 0 else 7
         motion_signature = (velocity_x, velocity_y, 3, monster.foothold)
-        if monster.template_id in SASUKE_TRIAL_TEMPLATE_IDS:
-            self._face_sasuke_toward_player(monster, current, publish=False)
+        if self._faces_its_target(monster):
+            self._face_boss_toward_player(monster, current, publish=False)
             movement_status = 6 if monster.facing_right else 7
             motion_signature += (int(monster.facing_right),)
         # TCP already preserves every velocity transition. Re-sending an
@@ -37817,7 +38445,7 @@ class FakeFlashSession:
         monster.motion_destination_y = destination_y
         monster.motion_started_at = current
         monster.motion_ends_at = current + duration_ms / 1_000
-        if monster.template_id not in SASUKE_TRIAL_TEMPLATE_IDS:
+        if not self._faces_its_target(monster):
             monster.facing_right = direction > 0
         monster.x = destination_x
         monster.y = destination_y
@@ -38492,6 +39120,8 @@ class FakeFlashSession:
         monster_definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
         if effect_type == "tian_zhao" and monster_definition.boss:
             return False
+        if effect_type in PLAYER_PERIODIC_DAMAGE_EFFECTS and self._boss_outlevels(monster_definition, skill_level):
+            return False
         if not self._skill_status_triggered(
             definition,
             skill_level,
@@ -38523,6 +39153,18 @@ class FakeFlashSession:
             for effect_type, payload in monster.skill_statuses.items()
         )
 
+    @staticmethod
+    def _boss_outlevels(definition: MonsterDefinition, skill_level: int) -> bool:
+        """A boss whose level is above the skill's level cannot be poisoned (or burnt) by it."""
+        return bool(definition.boss and skill_level < definition.level)
+
+    @staticmethod
+    def _periodic_damage(owner: "FakeFlashSession", monster: MonsterState, boss: bool, value: float) -> int:
+        """One second of poison: a share of the monster's life, but for a boss a share of the poisoner's attack."""
+        if boss:
+            return round(owner._current_attack() * value * BOSS_POISON_ATTACK_PERCENT_PER_VALUE / 100.0)
+        return round(monster.max_hp * value / 100.0)
+
     @synchronized_world_combat
     def _tick_monster_skill_statuses(self, now: float) -> None:
         """Expire Debuffs and settle poison/burn damage once for the shared map."""
@@ -38544,10 +39186,7 @@ class FakeFlashSession:
                     continue
                 payload["next_tick_at"] = now + 1.0
                 value = max(0.0, float(payload.get("value") or 0))
-                damage = self._monster_damage_amount(
-                    monster,
-                    max(1, round(monster.max_hp * value / 100.0)),
-                )
+                flat_damage = int(payload.get("flat_damage") or 0)
                 caster = (
                     self.hub.session_for_character(
                         self._safe_int(payload.get("caster_id"), 0)
@@ -38556,6 +39195,11 @@ class FakeFlashSession:
                     else self
                 )
                 owner = caster if caster is not None else self
+                boss = GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss
+                damage = self._monster_damage_amount(
+                    monster,
+                    max(1, flat_damage or self._periodic_damage(owner, monster, boss, value)),
+                )
                 damage = owner._apply_copy_damage_rules(monster, damage)
                 monster.hp -= damage
                 owner._record_world_boss_damage(monster, damage)
@@ -38644,12 +39288,34 @@ class FakeFlashSession:
             if participant.wire_mode == "original":
                 participant.send_original_packet(ServerOpcode.MOVE_MONSTER, bytes(body))
         monster.attack_animation_until = current + attack.attack_after_ms / 1_000
+        if attack.skill_id == WOOD_GOLEM_SKILL_ID:
+            self._raise_wood_golem(monster, target)
+            return
+        if attack.skill_id == SHADOW_CLONE_SKILL_ID:
+            self._raise_shadow_clones(monster)
+            return
         target._apply_server_monster_damage(
             monster,
             attack_action=attack.action,
             attack_skill_id=attack.skill_id,
             attack_skill_level=attack.skill_level,
         )
+
+    def _raise_wood_golem(self, caster: MonsterState, target: Any = None) -> None:
+        """木遁·木人之术: a 木人 rises on the platform of the player the caster is fighting, unless it already stands."""
+        standing = sum(1 for other in self.monsters.values() if other.template_id == WOOD_GOLEM_ID and other.hp > 0)
+        if standing >= WOOD_GOLEM_LIMIT:
+            return
+        self._spawn_second_phase_body(WOOD_GOLEM_ID, caster, WOOD_GOLEM_OFFSETS[standing % len(WOOD_GOLEM_OFFSETS)], stand_by=target)
+        self._broadcast_scrolling_announcement("宇智波斑结印——木遁·木人之术！一尊巨大的木人从地下升了起来！")
+
+    def _raise_shadow_clones(self, caster: MonsterState) -> None:
+        """影分身之术: four copies of the caster stand beside him, unless some of them still stand."""
+        if any(other.template_id == SHADOW_CLONE_BODY_ID and other.hp > 0 for other in self.monsters.values()):
+            return
+        for offset in SHADOW_CLONE_OFFSETS:
+            self._spawn_second_phase_body(SHADOW_CLONE_BODY_ID, caster, offset)
+        self._broadcast_scrolling_announcement("鸣人影分身结印——影分身之术！四个一模一样的鸣人出现在了他的身边！")
 
     @synchronized_world_combat
     def _broadcast_server_monster_attack_clone(
@@ -38740,11 +39406,7 @@ class FakeFlashSession:
         effective_defence = round(
             clone.defence * max(0.0, 100.0 - ignored_defence) / 100.0
         )
-        reduced_damage = round(
-            monster_attack
-            * self.MONSTER_DAMAGE_REDUCTION_BASE
-            / (self.MONSTER_DAMAGE_REDUCTION_BASE + max(0, effective_defence))
-        )
+        reduced_damage = ratio_damage(monster_attack, effective_defence)
         avoided = self._roll_combat_rate(clone.evasion)
         critical = False
         if avoided:
@@ -38863,6 +39525,16 @@ class FakeFlashSession:
                 30, self.COPY1_DARK_SENBON_SKILL_ID, level, 600, self.COPY1_DARK_SENBON_ATTACK_WEIGHT))
         return tuple(extra)
 
+    def _claim_copy1_attack_slot(self, monster: MonsterState, current: float, *, jutsu: bool) -> bool:
+        """Let the first arena start only so many trainee attacks (and fewer jutsu) per second; a trainee refused tries again a moment later."""
+        if current >= self.copy1_next_attack_slot_at and (not jutsu or current >= self.copy1_next_jutsu_slot_at):
+            self.copy1_next_attack_slot_at = current + self.COPY1_ATTACK_SLOT_SECONDS
+            if jutsu:
+                self.copy1_next_jutsu_slot_at = current + self.COPY1_JUTSU_SLOT_SECONDS
+            return True
+        monster.next_attack_at = current + self.random.uniform(0.1, 0.3)
+        return False
+
     def _monster_attack_interval(self, monster: MonsterState) -> float:
         """Seconds between a monster's attacks: bosses swing faster than ordinary monsters, the fast world Kage and frenzied ones faster still."""
         definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
@@ -38873,8 +39545,9 @@ class FakeFlashSession:
         )
         if self._copy1_extra_attacks(monster, definition):
             base = min(base, self.COPY1_SKILLED_ATTACK_INTERVAL_SECONDS)
-        if monster.template_id in FAST_WORLD_KAGE_IDS:
-            base = FAST_WORLD_KAGE_ATTACK_SECONDS
+        own_seconds = boss_behavior(monster.template_id).attack_seconds
+        if own_seconds is not None:
+            base = own_seconds
         return base / max(1.0, monster.frenzy_speed_multiplier)
 
     @synchronized_world_combat
@@ -38931,11 +39604,7 @@ class FakeFlashSession:
         effective_defence = round(
             self._current_defence() * max(0.0, 100.0 - ignored_defence) / 100.0
         )
-        reduced_damage = round(
-            monster_attack
-            * self.MONSTER_DAMAGE_REDUCTION_BASE
-            / (self.MONSTER_DAMAGE_REDUCTION_BASE + max(0, effective_defence))
-        )
+        reduced_damage = ratio_damage(monster_attack, effective_defence)
         damage_reduce = min(100, max(0, self._current_damage_reduce() + shield_reduction))
         reduced_damage = round(reduced_damage * element_factor * (100 - damage_reduce) / 100)
         invincible = self._is_damage_invincible()
@@ -39031,7 +39700,7 @@ class FakeFlashSession:
                 curse_damage = self._advance_hidan_curse(monster, damage)
                 self.character.hp -= curse_damage
                 damage += curse_damage
-            self._schedule_combat_save()
+            self.store.save()
         attack_skill = GAME_DATA_CATALOG.get_skill_definition(attack_skill_id)
         status_triggered = False
         if damage > 0 and monster.hp > 0 and attack_skill is not None:
@@ -39042,6 +39711,12 @@ class FakeFlashSession:
                     source_character_id=0,
                     source_monster_id=monster.object_id,
                 )
+            elif attack_skill.effect_type == "suck_mp" and self._skill_status_triggered(
+                attack_skill,
+                attack_skill_level,
+                player_target=self,
+            ):
+                status_triggered = self._drain_chakra_and_hold(attack_skill, attack_skill_level, monster)
             elif attack_skill.effect_type == "suck_hp" and self._skill_status_triggered(
                 attack_skill,
                 attack_skill_level,
@@ -39070,6 +39745,24 @@ class FakeFlashSession:
         if self._is_dead():
             if not self._try_izanagi_revive():
                 self._send_player_dead_box()
+
+    def _drain_chakra_and_hold(self, definition: SkillDefinition, skill_level: int, monster: MonsterState) -> bool:
+        """木遁·木龙: take a share of this player's chakra and hold the player still for the skill's duration."""
+        drained = round(self._current_max_mp() * max(0.0, definition.effect_value(skill_level)) / 100.0)
+        with self.store.lock:
+            self.character.mp = max(0, self.character.mp - drained)
+        self._send_stats({StatType.MP: self.character.mp})
+        self._apply_timed_skill_buff(
+            buff_type=CombatBuffType.STUN,
+            skill_id=definition.skill_id,
+            skill_level=skill_level,
+            value_percent=0,
+            duration_ms=max(1_000, definition.effect_duration_ms(skill_level)),
+            effect_type="stun",
+            source_character_id=0,
+            source_monster_id=monster.object_id,
+        )
+        return True
 
     def _advance_hidan_curse(self, monster: MonsterState, damage: int) -> int:
         """Count actual HP lost to this Hidan, then resolve his ten-percent ritual."""
@@ -39451,57 +40144,40 @@ class FakeFlashSession:
             self._broadcast_server_monster_stop(monster, now)
         return True
 
-    OROCHIMARU_FLEE_DISTANCE = 450
-    OROCHIMARU_RUN_SECONDS = (1.5, 3.0)
-    OROCHIMARU_PAUSE_SECONDS = (1.4, 1.9)
-    OROCHIMARU_REFUGE_MIN_DISTANCE = 600
-    OROCHIMARU_REFUGE_COOLDOWN_SECONDS = 1.2
+    OROCHIMARU_WALK_SECONDS = 10
+    OROCHIMARU_PAUSE_SECONDS = 3
+    OROCHIMARU_HOP_CHANCE = 0.5
+    OROCHIMARU_HOP_MIN_HEIGHT = 60
+    OROCHIMARU_HOP_MAX_HEIGHT = 600
 
-    def _tick_orochimaru_clone_flee(
+    def _tick_orochimaru_clone_routine(
         self,
         monster: MonsterState,
         floor: FootholdState,
         monster_x: int,
         monster_y: int,
-        players: list[FakeFlashSession],
         now: float,
     ) -> bool:
-        """The 大蛇丸分身 never fights: it runs from players and hops to a far platform when cornered."""
-        threats = [
-            player for player in players
-            if abs(player.x - monster_x) <= self.OROCHIMARU_FLEE_DISTANCE
-            and abs(player.y - monster_y) <= 400
-        ]
-        if not threats:
-            return False
-        if now < monster.flee_pause_until:
+        """The 大蛇丸分身 ignores players: it walks its platform for 10 seconds, stands for 3, and may hop straight up or down to another platform."""
+        if now < monster.routine_pause_until:
             self._broadcast_server_monster_stop(monster, now)
             return True
-        if monster.flee_run_until <= 0:
-            monster.flee_run_until = now + self.random.uniform(*self.OROCHIMARU_RUN_SECONDS)
-        elif now >= monster.flee_run_until:
-            monster.flee_run_until = 0.0
-            monster.flee_pause_until = now + self.random.uniform(*self.OROCHIMARU_PAUSE_SECONDS)
+        if monster.routine_walk_until <= 0:
+            monster.routine_walk_until = now + self.OROCHIMARU_WALK_SECONDS
+            if self.random.random() < self.OROCHIMARU_HOP_CHANCE and self._hop_orochimaru_clone(monster, monster_x, monster_y, now):
+                return True
+        elif now >= monster.routine_walk_until:
+            monster.routine_walk_until = 0.0
+            monster.routine_pause_until = now + self.OROCHIMARU_PAUSE_SECONDS
             self._broadcast_server_monster_stop(monster, now)
             return True
         if now < monster.next_move_at:
             return True
-        nearest = min(threats, key=lambda player: abs(player.x - monster_x))
-        direction = 1 if monster_x >= nearest.x else -1
         left, right = self._monster_safe_walk_bounds(floor)
-        step = self._consume_monster_move_step(monster)
-        destination_x = monster_x + direction * step
-        if destination_x < left or destination_x > right:
-            refuge = self._orochimaru_refuge(nearest)
-            if refuge is not None:
-                refuge_x, refuge_floor = refuge
-                self._broadcast_server_monster_teleport(
-                    monster, refuge_x, refuge_floor.y_at(refuge_x), refuge_floor.foothold_id, now,
-                )
-                monster.next_move_at = now + self.OROCHIMARU_REFUGE_COOLDOWN_SECONDS
-                return True
+        destination_x = monster_x + (1 if monster.facing_right else -1) * self._consume_monster_move_step(monster)
+        if not left <= destination_x <= right:
+            monster.facing_right = not monster.facing_right
             destination_x = max(left, min(right, destination_x))
-        monster.facing_right = direction > 0
         monster.next_move_at = now + self.MONSTER_MOVE_INTERVAL_SECONDS
         if destination_x == monster_x:
             self._broadcast_server_monster_stop(monster, now)
@@ -39515,18 +40191,22 @@ class FakeFlashSession:
         )
         return True
 
-    def _orochimaru_refuge(self, player: FakeFlashSession) -> tuple[int, FootholdState] | None:
+    def _hop_orochimaru_clone(self, monster: MonsterState, x: int, y: int, now: float) -> bool:
+        """Teleport to another platform directly above or below, keeping x; False when there is none."""
         if self.current_map is None:
-            return None
-        candidates = [
+            return False
+        platforms = [
             floor for floor in self.current_map.footholds.values()
-            if floor.right - floor.left >= 150
-            and abs((floor.left + floor.right) // 2 - player.x) >= self.OROCHIMARU_REFUGE_MIN_DISTANCE
+            if floor.foothold_id != monster.foothold
+            and floor.left <= x <= floor.right
+            and self.OROCHIMARU_HOP_MIN_HEIGHT <= abs(floor.y_at(x) - y) <= self.OROCHIMARU_HOP_MAX_HEIGHT
         ]
-        if not candidates:
-            return None
-        floor = self.random.choice(candidates)
-        return (floor.left + floor.right) // 2, floor
+        if not platforms:
+            return False
+        target = self.random.choice(platforms)
+        self._broadcast_server_monster_teleport(monster, x, target.y_at(x), target.foothold_id, now)
+        monster.next_move_at = now + self.MONSTER_MOVE_INTERVAL_SECONDS
+        return True
 
     def _spared_by_monster(self, monster: MonsterState) -> bool:
         """Whether this player is left alone by the monster: under level 70 and attacking for under a tenth of its attack."""
@@ -39556,7 +40236,7 @@ class FakeFlashSession:
         """Tell everyone, once per round, which boss came and where (whatever map the announcing player is on)."""
         state = self.world_state
         marker = f"announced:{event_key}"
-        if state is None or not maps or state.scheduled_rounds.get(marker) == round_key:
+        if state is None or not maps or state.scheduled_rounds.get(marker) == round_key or event_key == AKATSUKI_EVENT_KEY:
             return
         state.scheduled_rounds[marker] = round_key
         boss = GAME_DATA_CATALOG.get_monster_definition(self._random_boss_of_round(event_key, round_key, templates))
@@ -39651,7 +40331,7 @@ class FakeFlashSession:
         if damage > 0:
             with self.store.lock:
                 self.character.hp -= damage
-            self._schedule_combat_save()
+            self.store.save()
         self._send_visible(
             f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:{TAIL_BEAST_BOMB_SKILL}:false:{damage}:"
             f"0:{monster.object_id}:0:0"
@@ -39749,9 +40429,9 @@ class FakeFlashSession:
                     for character_id, progress in monster.hidan_curse_damage.items()
                     if character_id in players_by_id and progress[0] == id(players_by_id[character_id])
                 }
-            if monster.template_id in SASUKE_TRIAL_TEMPLATE_IDS:
+            if self._faces_its_target(monster):
                 self._settle_monster_motion(monster, current)
-                self._face_sasuke_toward_player(monster, current)
+                self._face_boss_toward_player(monster, current)
             definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
             copy1_trainer = (
                 self.active_copy_id == 1
@@ -39762,7 +40442,11 @@ class FakeFlashSession:
             event_boss = definition.boss and monster.object_id in aggressive_event_ids
             temple_boss = (monster.template_id in FIRE_TEMPLE_BOSS_IDS
                            and self.character.map_id == 114_040_000)
-            pursuing_boss = pve_boss or event_boss
+            hunts_criminals = (
+                monster.template_id in CRIMINAL_HUNTER_TEMPLATES
+                and any(player.character.crime > 0 for player in players)
+            )
+            pursuing_boss = pve_boss or event_boss or hunts_criminals or boss_behavior(monster.template_id).chases_across_floors
             world_boss = (
                 definition.boss and not pursuing_boss
                 and self.active_copy_id is None and self.active_hero_copy_id is None
@@ -39770,8 +40454,7 @@ class FakeFlashSession:
                      or self._is_wild_boss(monster, definition)
                      or monster.second_phase
                      or temple_boss
-                     or monster.template_id in TAILED_ARC_BOSS_IDS
-                     or monster.template_id in ARTIFACT_WAR_MAP_BOSS_IDS)
+                     or boss_behavior(monster.template_id).engages_on_sight)
             )
             if copy1_trainer and not self._copy1_is_lower_floor(monster.foothold):
                 self._broadcast_server_monster_teleport(
@@ -39821,6 +40504,8 @@ class FakeFlashSession:
                 character_id for character_id, attack in spareable_attacks.items()
                 if attack * SPARE_ATTACK_RATIO < monster_attack_power
             }
+            if monster.template_id == self.WORLD_BOSS_TEMPLATE_ID:
+                spared_ids |= players_below_madara_level(players_by_id)
             can_attack = not self._is_wealth_mouse_family(monster.template_id)
             chase_distance = self._monster_chase_distance(definition, monster)
             if copy1_trainer:
@@ -39864,9 +40549,7 @@ class FakeFlashSession:
             if (
                 monster.template_id == OROCHIMARU_CLONE_TEMPLATE_ID
                 and floor is not None
-                and self._tick_orochimaru_clone_flee(
-                    monster, floor, monster_x, monster_y, players, current,
-                )
+                and self._tick_orochimaru_clone_routine(monster, floor, monster_x, monster_y, current)
             ):
                 continue
             clone_target = clone_targets.get(monster.target_character_id)
@@ -39992,6 +40675,7 @@ class FakeFlashSession:
             if (
                 target is None
                 and can_attack
+                and not boss_behavior(monster.template_id).passive_until_hit
                 and (
                     copy1_trainer
                     or pursuing_boss
@@ -40030,6 +40714,8 @@ class FakeFlashSession:
                         )
                     ]
                 )
+                if monster.template_id in CRIMINAL_HUNTER_TEMPLATES:
+                    floor_players = [player for player in floor_players if player.character.crime > 0]
                 target = min(
                     floor_players,
                     key=lambda value: (value.x - monster_x) ** 2 + (value.y - monster_y) ** 2,
@@ -40055,7 +40741,9 @@ class FakeFlashSession:
                     abs(delta_x) <= self.MONSTER_ATTACK_DISTANCE
                     and abs(delta_y) <= self.MONSTER_ATTACK_DISTANCE
                 ):
-                    if current >= monster.next_attack_at:
+                    if current >= monster.next_attack_at and (
+                        not copy1_trainer or self._claim_copy1_attack_slot(monster, current, jutsu=False)
+                    ):
                         attack_slow = self._monster_status_value(
                             monster,
                             "reduce_atk_speed",
@@ -40074,6 +40762,7 @@ class FakeFlashSession:
                     and current >= monster.next_attack_at
                     and abs(delta_x) <= self.COPY1_JUTSU_RANGE
                     and self._copy1_extra_attacks(monster, definition)
+                    and self._claim_copy1_attack_slot(monster, current, jutsu=True)
                 ):
                     # Trainees that know a jutsu cast it at a distant player instead of walking up.
                     monster.next_attack_at = current + (
@@ -40103,12 +40792,16 @@ class FakeFlashSession:
                         target_floor.foothold_id,
                     )
                     if path_edge is None:
-                        if not definition.boss and not copy1_trainer:
+                        if not definition.boss and not copy1_trainer and not pursuing_boss:
                             target = None
                             monster.target_character_id = 0
                             monster.returning_home = True
                             self._broadcast_server_monster_stop(monster, current)
                             continue
+                        if current < monster.next_chase_teleport_at:
+                            self._broadcast_server_monster_stop(monster, current)
+                            continue
+                        monster.next_chase_teleport_at = current + boss_behavior(monster.template_id).teleport_cooldown_seconds
                         destination_x = self._clamp_monster_walk_x(
                             target_floor,
                             target.x
@@ -40387,7 +41080,6 @@ class FakeFlashSession:
             with self.store.lock:
                 for skill_id in expired:
                     self.store.state.skill_cooldowns.pop(skill_id, None)
-                self.store.request_cooldown_save()
                 self.store.save()
         for skill_id, expires_at in sorted(self.store.state.skill_cooldowns.items()):
             remaining_ms = max(0, int(expires_at or 0) - now)
@@ -40435,7 +41127,7 @@ class FakeFlashSession:
         if damage > 0:
             with self.store.lock:
                 self.character.hp -= damage
-            self._schedule_combat_save()
+            self.store.save()
             self._mark_combat()
             self.send_text(
                 f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:0:false:"
@@ -41879,6 +42571,8 @@ class FakeFlashSession:
         effect_type = PET_MONSTER_DEBUFF_EFFECTS.get(definition.effect_type)
         if effect_type is None:
             return
+        if effect_type in PLAYER_PERIODIC_DAMAGE_EFFECTS and self._boss_outlevels(GAME_DATA_CATALOG.get_monster_definition(monster.template_id), level):
+            return
         duration_ms = max(1_000, definition.duration_ms(level))
         now = time.monotonic()
         payload: dict[str, int | float] = {
@@ -42012,23 +42706,19 @@ class FakeFlashSession:
         self,
         pet: PetState,
         amount: int,
-        *,
-        defer_save: bool = False,
     ) -> None:
         """Persist pet experience and emit the original level-up/update packets."""
-        if pet.level >= PET_MAX_LEVEL:
-            return                                                  # a full pet gathers nothing more
+        level_cap = min(PET_MAX_LEVEL, self.character.level)       # a pet never outgrows its owner
+        if pet.level >= level_cap:
+            return                                                  # a pet at the cap gathers nothing more
         leveled = False
         pet.experience = min(INT32_MAX, pet.experience + max(0, amount))
-        while pet.experience >= pet.level * 100 and pet.level < PET_MAX_LEVEL:
+        while pet.experience >= pet.level * 100 and pet.level < level_cap:
             pet.experience -= pet.level * 100
             pet.level += 1
             leveled = True
         new_skills = self._auto_learn_pet_skills(pet) if leveled else []
-        if defer_save:
-            self._schedule_combat_save()
-        else:
-            self.store.save()
+        self.store.save()
         if leveled:
             self.send_text(
                 f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.LEVEL_UP)}:"
@@ -42272,6 +42962,10 @@ class FakeFlashSession:
                 return True
             self._handle_change_map(f"{op(ClientOpcode.CHANGE_MAP)}:2:{portal_id}")
             return True
+        for prefix in ("@剧场", "@movie"):
+            if normalized.lower().startswith(prefix):
+                self._enter_movie_dungeon_by_command(normalized[len(prefix):].strip())
+                return True
         if normalized.lower().replace(" ", "") in ("@百炼解锁", "@pve解锁", "@pveunlock"):
             self._unlock_all_pve_levels()
             return True
@@ -42343,7 +43037,7 @@ class FakeFlashSession:
                 self._send_system_chat("兑换码奖励发放失败（奖励物品无效）。")
                 return True
             record["usedBy"] = [*used_by, self.character.character_id]
-            self.store.save()
+            self.store.save_now()
             self.hub.persist_redemption_codes()
         self._send_dynamic_info(f"兑换成功：{'、'.join(granted)}。")
         return True
@@ -43699,6 +44393,8 @@ class FakeFlashSession:
             or self._is_dead()
         ):
             return
+        if getattr(self, "server_simulated", False) and not getattr(attacker, "server_simulated", False):
+            self.provoked_by = (attacker.character.character_id, time.monotonic())
         skill_state = attacker.store.state.skills.get(skill_id)
         skill_definition = GAME_DATA_CATALOG.get_skill_definition(skill_id)
         authoritative_skill_level = (
@@ -43750,7 +44446,7 @@ class FakeFlashSession:
         )
         with self.store.lock:
             self.character.hp -= damage
-        self._schedule_combat_save(now)
+        self.store.save()
         if (
             damage > 0
             and skill_definition is not None
@@ -43823,7 +44519,7 @@ class FakeFlashSession:
                         attacker._current_max_hp(),
                         attacker.character.hp + recovered,
                     )
-                attacker._schedule_combat_save(now)
+                attacker.store.save()
                 attacker._send_stats({StatType.HP: attacker.character.hp})
         attacker._mark_combat()
         self._mark_combat()
@@ -44038,7 +44734,7 @@ class FakeFlashSession:
             return 0
         with attacker.store.lock:
             attacker.character.hp -= reflected
-        attacker._schedule_combat_save()
+        attacker.store.save()
         attacker._send_stats({StatType.HP: attacker.character.hp})
         attacker._send_visible(
             f"{op(ServerOpcode.PLAYER_HP)}:{attacker.character.character_id}:"
@@ -44270,10 +44966,7 @@ class FakeFlashSession:
                 self.store.state.skill_cooldowns[definition.skill_id] = (
                     now_ms + cooldown_ms
                 )
-                # A browser refresh creates a new store/session immediately;
-                # journal only the deadline before acknowledging the cast.
-                self.store.request_cooldown_save()
-        self._schedule_combat_save()
+        self.store.save()
         resource_updates = {StatType.MP: self.character.mp}
         if zq_cost:
             resource_updates[StatType.ZQ] = self.character.zq
@@ -44587,9 +45280,9 @@ class FakeFlashSession:
         the second case is turned around (反克制)."""
         if attack_element is None or target_element is None:
             return 1.0
-        if ELEMENT_BEATS[attack_element] == target_element:
+        if ELEMENT_BEATS[attack_element] == target_element or ELEMENT_BEATEN_ALSO_BY.get(target_element) == attack_element:
             return ELEMENT_ADVANTAGE_PERCENT / 100
-        if ELEMENT_BEATS[target_element] == attack_element:
+        if ELEMENT_BEATS[target_element] == attack_element or ELEMENT_BEATEN_ALSO_BY.get(attack_element) == target_element:
             reversed_counter = attack_level > JUTSU_REVERSE_COUNTER_ABOVE_LEVEL
             return (ELEMENT_ADVANTAGE_PERCENT if reversed_counter else ELEMENT_DISADVANTAGE_PERCENT) / 100
         return 1.0
@@ -45812,7 +46505,7 @@ class FakeFlashSession:
         )
         with target.store.lock:
             target.character.hp -= damage
-        target._schedule_combat_save()
+        target.store.save()
         target._mark_combat()
         self._mark_combat()
         target._send_visible(
@@ -46014,7 +46707,7 @@ class FakeFlashSession:
                 self.store.state.skill_cooldowns[
                     FLYING_RAIJIN_INSTANT_SKILL_ID
                 ] = int(time.time() * 1_000) + cooldown_ms
-                self.store.request_cooldown_save()
+                self.store.save()
             self.send_text(
                 f"{op(ServerOpcode.COOLDOWN)}:{FLYING_RAIJIN_INSTANT_SKILL_ID}:{cooldown_ms}"
             )
@@ -46389,7 +47082,7 @@ class FakeFlashSession:
             return 0
         with self.store.lock:
             self.character.hp -= recoil
-        self._schedule_combat_save()
+        self.store.save()
         self.send_text(
             f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:"
             f"4008:false:{recoil}:0:0:0:0"
@@ -46625,7 +47318,7 @@ class FakeFlashSession:
         else:
             damage_percent = 100
             target_limit = 1
-        damage_multiplier = self._byakugan_skill_damage_multiplier(skill_definition)
+        damage_multiplier = self._byakugan_skill_damage_multiplier(skill_definition) * self._night_gai_damage_multiplier(skill_definition)
         damage_percent *= damage_multiplier
         damage_percent = round(damage_percent * self._sage_art_damage_multiplier(skill_definition))
 
@@ -46719,6 +47412,11 @@ class FakeFlashSession:
                     skill_definition,
                     skill_level,
                 )
+            if isinstance(skill_definition, SkillDefinition) and skill_definition.skill_id == NIGHT_GAI_SKILL_ID:
+                self._apply_night_gai_debuffs(monster, skill_level)
+        if isinstance(skill_definition, SkillDefinition) and skill_definition.skill_id == NIGHT_GAI_SKILL_ID:
+            self.night_gai_until = time.monotonic() + NIGHT_GAI_SECONDS
+            self.night_gai_next_drain_at = time.monotonic() + 1.0
 
         if self._attack_impact_opcode(read_str) is not None:
             self._send_mob_attack_result(
@@ -46737,6 +47435,7 @@ class FakeFlashSession:
                     f"{op(ServerOpcode.DAMAGE_MONSTER)}:"
                     f"{result.monster.object_id}:{result.shown_damage}"
                 )
+        self._sync_boss_hp_bars(hit_results)
         if (
             isinstance(skill_definition, SkillDefinition)
             and skill_definition.skill_id in {4_009, THUNDER_FIREBALL_SKILL_ID}
@@ -46891,12 +47590,14 @@ class FakeFlashSession:
         if not self.store.state.progression.stage_progress.get("手里剑:开启", 1):
             return
         stage = self._cultivation_stage("手里剑", AN_QI_MAX_STAGE)
+        sage_shuriken = stage == SAGE_SHURIKEN_STAGE and self._sage_active()
+        shown_stage = SAGE_SHURIKEN_STAGE - 1 if stage == SAGE_SHURIKEN_STAGE and not sage_shuriken else stage
         level = self._an_qi_level()
-        stage_config = GAME_DATA_CATALOG.get_cultivation_stage("AnQi", stage)
+        stage_config = GAME_DATA_CATALOG.get_cultivation_stage("AnQi", shown_stage)
         levels = stage_config.get("levels") if isinstance(stage_config.get("levels"), dict) else {}
         level_data = levels.get(str(level), {}) if isinstance(levels, dict) else {}
         attack = stage_config.get("attack") if isinstance(stage_config.get("attack"), dict) else {}
-        damage_rate = max(1, self._safe_int(level_data.get("atk_rate"), 1))
+        damage_rate = SAGE_SHURIKEN_IMPACT_TIMES * 100 if sage_shuriken else max(1, self._safe_int(level_data.get("atk_rate"), 1))
         target_limit = max(1, self._safe_int(attack.get("target"), 1))
         hits: list[tuple[MonsterState, int]] = []
         successful_hits = 0
@@ -46938,6 +47639,8 @@ class FakeFlashSession:
             monster.hp -= damage
             hits.append((monster, damage))
             successful_hits += 1
+            if sage_shuriken and monster.hp > 0:
+                self._apply_sage_shuriken_bleed(monster)
             if len(hits) >= target_limit:
                 break
         if not hits:
@@ -46945,7 +47648,7 @@ class FakeFlashSession:
         encoded_hits = "@".join(f"{monster.object_id}&{damage}" for monster, damage in hits)
         self._send_visible(
             f"{op(ServerOpcode.AN_QI)}:{op(CultivationResponseAction.RESULT)}:"
-            f"{self.character.character_id}:{stage}:{level}:{fields[5]}:{fields[6]}:{fields[7]}:"
+            f"{self.character.character_id}:{shown_stage}:{level}:{fields[5]}:{fields[6]}:{fields[7]}:"
             f"-:{encoded_hits}"
         )
         for monster, damage in hits:
@@ -46966,6 +47669,22 @@ class FakeFlashSession:
                     self.store.state.progression.stage_progress["手里剑"] = mastery
                 self.store.save()
             self._send_an_qi_state()
+
+    def _apply_sage_shuriken_bleed(self, monster: MonsterState) -> None:
+        """After a 仙法螺旋手里剑 hit the target takes the attack's damage again every second for a few seconds (shown with the poison icon)."""
+        now = time.monotonic()
+        payload: dict[str, int | float] = {
+            "skill_id": SAGE_SHURIKEN_BLEED_ICON_SKILL,
+            "skill_level": 1,
+            "value": 0,
+            "value2": 0,
+            "flat_damage": self._current_attack() * SAGE_SHURIKEN_BLEED_TIMES,
+            "caster_id": self.character.character_id,
+            "expires_at": now + SAGE_SHURIKEN_BLEED_SECONDS,
+            "next_tick_at": now + 1.0,
+        }
+        monster.skill_statuses["poison"] = payload
+        self._send_monster_status(monster, "poison", payload)
 
     @classmethod
     def _monster_damage_amount(cls, monster: MonsterState, requested_damage: int) -> int:
@@ -47088,6 +47807,238 @@ class FakeFlashSession:
             if self.active_copy_id == MICE_BOSS_COPY_ID:
                 portal["entered"] = True
 
+    def _snow_movie_portal_payload(self, portal: dict[str, Any]) -> str:
+        return (
+            f"{op(ServerOpcode.SPAWN_PORTAL)}:2:{portal['object_id']}:{SNOW_MOVIE_PORTAL_ID}:"
+            f"{self.character.map_id}:{portal['map_id']}:{portal['x']}:{portal['y']}"
+        )
+
+    def _try_open_snow_movie_portal(self, monster: MonsterState) -> None:
+        """An ordinary 波之国 monster may open the way into 雪姬忍法帖; one shared, expiring entrance per map."""
+        definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        if (self.character.map_id not in SNOW_MOVIE_PORTAL_MAPS or definition.boss
+                or self.active_copy_id is not None or self.active_hero_copy_id is not None or self.active_pve_level):
+            return
+        config = GAME_DATA_CATALOG.hidden_copy_config(SNOW_MOVIE_COPY_ID)
+        if config is None:
+            return
+        lock = self.hub.lock if self.hub is not None else nullcontext()
+        with lock:
+            if self.world_state is None:
+                self.world_state = WorldMapState(self.monsters, self.drops, self.chests)
+            now = time.monotonic()
+            self._expire_snow_movie_portal(now)
+            if self.world_state.snow_movie_portal is not None:
+                return
+            if self.random.randrange(10_000) >= SNOW_MOVIE_PORTAL_CHANCE_PER_10K:
+                return
+            instance_id = self.hub.allocate_copy_instance() if self.hub is not None else time.time_ns() % 1_000_000
+            portal = {
+                "object_id": 920_000_000 + instance_id,
+                "instance_id": instance_id, "map_id": config["mapId"],
+                "x": monster.x, "y": monster.y, "entered": False,
+                "expires_at": now + SNOW_MOVIE_PORTAL_SECONDS,
+            }
+            self.world_state.snow_movie_portal = portal
+            self._send_visible(self._snow_movie_portal_payload(portal))
+            self._send_system_chat(f"雪之国的忍者出没，雪姬忍法帖的入口打开了，{SNOW_MOVIE_PORTAL_SECONDS}秒内可进入。")
+
+    def _expire_snow_movie_portal(self, now: float) -> None:
+        lock = self.hub.lock if self.hub is not None else nullcontext()
+        with lock:
+            portal = self.world_state.snow_movie_portal if self.world_state is not None else None
+            if portal is not None and now >= portal["expires_at"]:
+                self.world_state.snow_movie_portal = None
+                self._send_visible(f"{op(ServerOpcode.REMOVE_PORTAL)}:{portal['object_id']}")
+
+    def _enter_snow_movie_portal(self) -> None:
+        lock = self.hub.lock if self.hub is not None else nullcontext()
+        with lock:
+            self._expire_snow_movie_portal(time.monotonic())
+            portal = self.world_state.snow_movie_portal if self.world_state is not None else None
+            if portal is None:
+                self._send_system_chat("雪姬忍法帖的入口已关闭。")
+                return
+            if (self.active_copy_id is not None or self.active_hero_copy_id is not None
+                    or self.active_pve_level or self._is_dead()):
+                return
+            config = GAME_DATA_CATALOG.hidden_copy_config(SNOW_MOVIE_COPY_ID)
+            if self.character.level < config["requiredLevel"]:
+                self._send_system_chat(f"进入雪姬忍法帖需要达到 {config['requiredLevel']} 级。")
+                return
+            if (abs(self.x - portal["x"]) > self.PORTAL_NEAR_MAX_DELTA_X
+                    or abs(self.y - portal["y"]) > self.PORTAL_NEAR_MAX_DELTA_Y):
+                self._send_system_chat("请先靠近雪姬忍法帖的入口。")
+                return
+            initialize = not portal["entered"]
+            self._enter_copy_instance(SNOW_MOVIE_COPY_ID, int(portal["instance_id"]), 1, initialize_instance=initialize)
+            if self.active_copy_id == SNOW_MOVIE_COPY_ID:
+                portal["entered"] = True
+
+    # --- the seven movie dungeons (movie_dungeons.json): the entrance, the run's end and the hidden Boss --------------------------------------------------
+
+    def _try_open_movie_portal(self, monster: MonsterState) -> None:
+        """An ordinary monster of an entrance map may open that movie's dungeon: one shared, expiring entrance per map."""
+        copy_id = MOVIE_COPY_OF_MAP.get(self.character.map_id)
+        definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        if (copy_id is None or definition.boss or self.active_copy_id is not None or self.active_hero_copy_id is not None or self.active_pve_level):
+            return
+        dungeon, config = MOVIE_DUNGEONS[copy_id], GAME_DATA_CATALOG.hidden_copy_config(copy_id)
+        if config is None:
+            return
+        lock = self.hub.lock if self.hub is not None else nullcontext()
+        with lock:
+            if self.world_state is None:
+                self.world_state = WorldMapState(self.monsters, self.drops, self.chests)
+            now = time.monotonic()
+            self._expire_movie_portal(now)
+            if self.world_state.movie_portal is not None or self.random.randrange(10_000) >= int(dungeon["chancePer10k"]):
+                return
+            instance_id = self.hub.allocate_copy_instance() if self.hub is not None else time.time_ns() % 1_000_000
+            seconds = int(dungeon.get("portalSeconds", SNOW_MOVIE_PORTAL_SECONDS))
+            portal = {"object_id": MOVIE_PORTAL_OBJECT_BASE + instance_id, "instance_id": instance_id, "map_id": config["mapId"], "x": monster.x, "y": monster.y,
+                      "entered": False, "expires_at": now + seconds, "copy_id": copy_id}
+            self.world_state.movie_portal = portal
+            self._send_visible(self._snow_movie_portal_payload(portal))
+            self._send_system_chat(f"{dungeon['announcement']}，{seconds}秒内可进入「{dungeon['name']}」。")
+
+    def _movie_dungeon_for_command(self, query: str) -> int | None:
+        """The copy id a `@剧场` argument names: its number in the list (1-7), its copy id, or part of its name."""
+        copy_ids = sorted(MOVIE_DUNGEONS)
+        if query.isdigit() and 1 <= int(query) <= len(copy_ids):
+            return copy_ids[int(query) - 1]
+        if query.isdigit() and int(query) in MOVIE_DUNGEONS:
+            return int(query)
+        named = [copy_id for copy_id in copy_ids if query and query in MOVIE_DUNGEONS[copy_id]["name"]]
+        return named[0] if len(named) == 1 else None
+
+    def _enter_movie_dungeon_by_command(self, query: str) -> None:
+        """`@剧场 <number or name>` walks into that movie dungeon at once, alone, without waiting for an entrance to open."""
+        copy_id = self._movie_dungeon_for_command(query)
+        if copy_id is None:
+            listing = "、".join(f"{number}={MOVIE_DUNGEONS[copy]['name']}" for number, copy in enumerate(sorted(MOVIE_DUNGEONS), 1))
+            self._send_system_chat(f"用法：@剧场 编号或名字。{listing}")
+            return
+        config = GAME_DATA_CATALOG.hidden_copy_config(copy_id)
+        if self.active_copy_id is not None or self.active_hero_copy_id is not None or self.active_pve_level or self._is_dead():
+            self._send_system_chat("请先离开当前副本再进入剧场版副本。")
+        elif self.character.level < config["requiredLevel"]:
+            self._send_system_chat(f"进入{config['name']}需要达到 {config['requiredLevel']} 级。")
+        else:
+            instance_id = self.hub.allocate_copy_instance() if self.hub is not None else time.time_ns() % 1_000_000
+            self._enter_copy_instance(copy_id, instance_id, 1, initialize_instance=True)
+
+    def _expire_movie_portal(self, now: float) -> None:
+        lock = self.hub.lock if self.hub is not None else nullcontext()
+        with lock:
+            portal = self.world_state.movie_portal if self.world_state is not None else None
+            if portal is not None and now >= portal["expires_at"]:
+                self.world_state.movie_portal = None
+                self._send_visible(f"{op(ServerOpcode.REMOVE_PORTAL)}:{portal['object_id']}")
+
+    def _enter_movie_portal(self) -> bool:
+        """Take the movie entrance of this map if there is one; False when the map has none (the snow entrance is then tried)."""
+        lock = self.hub.lock if self.hub is not None else nullcontext()
+        with lock:
+            self._expire_movie_portal(time.monotonic())
+            portal = self.world_state.movie_portal if self.world_state is not None else None
+            if portal is None:
+                return False
+            copy_id = int(portal["copy_id"])
+            if (self.active_copy_id is not None or self.active_hero_copy_id is not None or self.active_pve_level or self._is_dead()):
+                return True
+            config = GAME_DATA_CATALOG.hidden_copy_config(copy_id)
+            if self.character.level < config["requiredLevel"]:
+                self._send_system_chat(f"进入{config['name']}需要达到 {config['requiredLevel']} 级。")
+                return True
+            if abs(self.x - portal["x"]) > self.PORTAL_NEAR_MAX_DELTA_X or abs(self.y - portal["y"]) > self.PORTAL_NEAR_MAX_DELTA_Y:
+                self._send_system_chat(f"请先靠近{config['name']}的入口。")
+                return True
+            initialize = not portal["entered"]
+            self._enter_copy_instance(copy_id, int(portal["instance_id"]), 1, initialize_instance=initialize)
+            if self.active_copy_id == copy_id:
+                portal["entered"] = True
+            return True
+
+    def _movie_drop_rows(self, monster: MonsterState, definition: MonsterDefinition, dungeon: dict) -> tuple[dict[str, Any], ...]:
+        """The dungeon's own material on top of the packs and equipment the hidden-map tables give: a little from every monster, a pile from each Boss."""
+        def item(item_id: int, low: int, high: int, prob: int) -> dict[str, Any]:
+            return {"kind": "item", "itemId": item_id, "count": self.random.randint(low, high), "prob10000": prob, "bind": False}
+
+        theme = dungeon.get("themeItems", {})
+        rows = [item(*row) for row in theme.get("boss" if definition.boss else "mob", ())]
+        if definition.boss:
+            rows.extend(self._boss_skill_book_rows())
+        return tuple(rows)
+
+    def _spawn_movie_drops(self, monster: MonsterState, drop_batch_positions: list) -> None:
+        dungeon = MOVIE_DUNGEONS.get(self.active_copy_id)
+        if dungeon is None:
+            return
+        definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        self._spawn_monster_drop_overrides(monster, self._movie_drop_rows(monster, definition, dungeon), drop_batch_positions)
+
+    def _record_movie_kill(self, killed_monster: MonsterState | None) -> None:
+        """The last Boss ends the run, as in the snow dungeon; before that, he may raise the hidden Boss, whose fall ends it instead."""
+        dungeon = MOVIE_DUNGEONS.get(self.active_copy_id)
+        if dungeon is None or killed_monster is None or self.active_copy_finished:
+            return
+        if (killed_monster.template_id == dungeon.get("finalBossId") and dungeon.get("hiddenBossId")
+                and self.random.randrange(10_000) < int(dungeon.get("hiddenChancePer10k", 0))):
+            hidden = self._spawn_copy_monster(MOVIE_HIDDEN_BOSS_OBJECT_ID, int(dungeon["hiddenBossId"]), killed_monster.x, killed_monster.y, killed_monster.foothold,
+                                              patrol_radius=MOVIE_HIDDEN_BOSS_PATROL)
+            if hidden is not None:
+                for member in self._active_copy_members():
+                    member._send_system_chat("地面震动，隐藏的首领现身了！")
+                return
+        if killed_monster.template_id not in (dungeon.get("finalBossId"), dungeon.get("hiddenBossId")):
+            return
+        exit_seconds = int(dungeon.get("exitSeconds", SNOW_MOVIE_EXIT_SECONDS))
+        for member in self._active_copy_members():
+            member.active_copy_finished = True
+            member.active_copy_exit_at = time.monotonic() + exit_seconds
+            member._send_system_chat(f"{dungeon['name']}通关！{exit_seconds}秒后离开，请拾取战利品。")
+
+    def _snow_movie_multiplier(self) -> int:
+        return SNOW_MOVIE_RATE_MULTIPLIER if self.active_copy_id == SNOW_MOVIE_COPY_ID else 1
+
+    def _snow_movie_drop_rows(self, monster: MonsterState, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """Extra drops inside the dungeon: 强化灵珠 and small gift packs from every monster, a full pile from the Bosses."""
+        def item(item_id: int, count: int, prob: int = 10_000) -> dict[str, Any]:
+            return {"kind": "item", "itemId": item_id, "count": count, "prob10000": prob, "bind": False}
+
+        shop = snow_movie_shop_pool()
+        if not definition.boss:
+            rows = [item(ENHANCE_BEAD_ID, self.random.randint(1, 3), 3_000), item(EXPERIENCE_SCROLL_ID, 1, 150), item(self.random.choice(SNOW_MOVIE_GIFTS), 1, 800)]
+            return (*rows, item(self.random.choice(shop), 1, 500)) if shop else tuple(rows)
+        final = monster.template_id == SNOW_MOVIE_FINAL_BOSS_ID
+        pair = 2 if final else 1
+        rows = [item(ENHANCE_BEAD_ID, 30 if final else 10), item(EXPERIENCE_SCROLL_ID, 5 if final else 2), item(SNOW_MOVIE_BOSS_GIFT, pair), item(11_010_044, pair),
+                item(11_010_043, pair, 10_000 if final else 5_000)]
+        if shop:
+            rows.extend(item(self.random.choice(shop), 1) for _ in range(4 if final else 2))
+        if final:
+            rows.append(item(11_000_250, 2))
+            books = elemental_book_pool()
+            if books:
+                rows.append(item(self.random.choice(books), 1))
+        return (*rows, *self._boss_skill_book_rows())
+
+    def _spawn_snow_movie_drops(self, monster: MonsterState, drop_batch_positions: list) -> None:
+        if self.active_copy_id != SNOW_MOVIE_COPY_ID:
+            return
+        definition = GAME_DATA_CATALOG.get_monster_definition(monster.template_id)
+        self._spawn_monster_drop_overrides(monster, self._snow_movie_drop_rows(monster, definition), drop_batch_positions)
+
+    def _record_snow_movie_kill(self, killed_monster: MonsterState | None) -> None:
+        """The last Boss ends the run: the party gets a minute to pick up, then everyone goes back; the next portal is a fresh dungeon."""
+        if killed_monster is None or killed_monster.template_id != SNOW_MOVIE_FINAL_BOSS_ID or self.active_copy_finished:
+            return
+        for member in self._active_copy_members():
+            member.active_copy_finished = True
+            member.active_copy_exit_at = time.monotonic() + SNOW_MOVIE_EXIT_SECONDS
+            member._send_system_chat(f"雪姬忍法帖通关！{SNOW_MOVIE_EXIT_SECONDS}秒后离开，请拾取战利品。")
+
     def _calculate_player_damage(
         self,
         monster: MonsterState,
@@ -47146,7 +48097,7 @@ class FakeFlashSession:
         )
         effective_defence = round(monster_defence * (100 - ignored_defence) / 100)
         mitigation = max(0, effective_defence - dexterity // 2)
-        damage = max(1, round(max(1, attack - mitigation) * damage_percent / 100))
+        damage = max(1, round(ratio_damage(attack, mitigation) * damage_percent / 100))
         critical = self._roll_combat_rate(self._current_critical())
         damage = EDITOR_RUNTIME.formula("combat", damage, critical=critical)
         extra_attack_rate = min(
@@ -47185,9 +48136,8 @@ class FakeFlashSession:
         )
 
     def _roll_combat_rate(self, value: int) -> bool:
-        """Roll original per-mille combat stats, capped at the game's 50 percent limit."""
-        chance = min(self.COMBAT_RATE_CAP, max(0, value))
-        return self.random.randrange(self.COMBAT_RATE_SCALE) < chance
+        """Roll a player's critical or evasion stat (per mille): linear to 50%, then ever slower, never certain (see combat_rate). The monsters' own critical rolls keep the 50% cap."""
+        return self.random.random() < combat_rate(value)
 
     def _attack_skill_id(self, read_str: str) -> int:
         """Read the skill ID from either the animation or impact phase."""
@@ -47906,7 +48856,38 @@ class FakeFlashSession:
         return self.random.randint(minimum, minimum * 2)
 
     @synchronized_world_combat
-    def _handle_monster_killed(
+    def _handle_monster_killed(self, monster: MonsterState, critical: bool = False) -> None:
+        """Settle one kill; when a boss falls, tell the player what it dropped."""
+        before = set(self.drops)
+        self._settle_monster_kill(monster, critical)
+        if GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss:
+            self._announce_boss_loot([self.drops[object_id] for object_id in sorted(set(self.drops) - before)])
+
+    def _announce_boss_loot(self, dropped: list["DropState"]) -> None:
+        """A chat line listing a boss's drops, and (through _loot_to_pick_up) a second one when the last of them is picked up."""
+        if not dropped:
+            return
+        counts: dict[str, int] = {}
+        for drop in dropped:
+            if drop.is_money:
+                name, amount = "金币", drop.item_id
+            else:
+                definition = GAME_DATA_CATALOG.get_item_definition(drop.item_id)
+                name, amount = (definition.name if definition is not None else f"物品{drop.item_id}"), max(1, drop.quantity)
+            counts[name] = counts.get(name, 0) + amount
+        shown = [f"{name}x{amount}" for name, amount in list(counts.items())[:BOSS_LOOT_NAMES_SHOWN]]
+        more = f"等{len(counts)}种" if len(counts) > BOSS_LOOT_NAMES_SHOWN else ""
+        self._send_system_chat(f"【首领掉落】共{len(dropped)}件：{'、'.join(shown)}{more}，拾取后会提示。")
+        self._loot_to_pick_up = {drop.object_id for drop in dropped}
+
+    def _loot_picked_up(self, object_id: int) -> None:
+        pending = getattr(self, "_loot_to_pick_up", None)
+        if pending and object_id in pending:
+            pending.discard(object_id)
+            if not pending:
+                self._send_system_chat("【首领掉落】战利品已全部拾取。")
+
+    def _settle_monster_kill(
         self,
         monster: MonsterState,
         critical: bool = False,
@@ -47959,6 +48940,8 @@ class FakeFlashSession:
         if definition.boss:
             self._advance_six_paths_on_boss_kill()
         self._reduce_crime_for_monster(definition.level)
+        if monster.template_id in KAGE_KILL_CRIME_TEMPLATES:
+            self._change_crime(KAGE_KILL_CRIME)
         respawn_delay = self._monster_respawn_delay(monster, definition)
         monster.hp = 0
         monster.respawn_at = time.monotonic() + respawn_delay
@@ -47996,7 +48979,7 @@ class FakeFlashSession:
                 f"{op(MonsterRemovalAnimation.IMMEDIATE if copy1_common else MonsterRemovalAnimation.PLAY_DEATH)}"
             )
         if self._counts_for_lianzhan(definition.level):
-            self._advance_lianzhan_kill(defer_save=copy1_common)
+            self._advance_lianzhan_kill()
         base_experience = monster.experience
         if (self.active_copy_id in {10_001, 10_004, 10_007}
                 and monster.template_id in {5_700_002, 5_700_006, 5_700_010}):
@@ -48007,7 +48990,6 @@ class FakeFlashSession:
         self._grant_experience(
             character_experience,
             apply_item_effect=False,
-            defer_save=copy1_common,
         )
         pet_experience = max(1, int(character_experience * 1.5))
         for pet in self.store.state.pets.values():
@@ -48018,8 +49000,9 @@ class FakeFlashSession:
                 self._grant_pet_experience(
                     pet,
                     pet_experience,
-                    defer_save=copy1_common,
                 )
+        if not definition.boss and not tower_enemy:
+            self._grant_monster_yuanbao(monster, definition)
         self._trigger_editor_events(
             "击杀怪物",
             {
@@ -48043,8 +49026,7 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(
                 monster, self._copy1_drop_rows(monster, definition), []
             )
-            self._flush_copy1_refill()  # the replacement appears the moment this one dies
-            return
+            return          # the next tick brings the replacement
         monster_event = (
             scheduled_monster_event[0]
             if scheduled_monster_event is not None
@@ -48098,7 +49080,13 @@ class FakeFlashSession:
                 )
         if monster_event is not None and self._is_random_event_boss(monster):
             kill_notice = str(monster_event.get("killNotice") or "").strip()
-            if kill_notice:
+            if monster_event.get("id") == AKATSUKI_EVENT_ID:
+                boss_name = definition.name.replace("【BOSS】", "")
+                self._broadcast_rare_event(
+                    f"玩家{self.character.name}击败了晓组织的{boss_name}",
+                    highlights=(self.character.name, boss_name),
+                )
+            elif kill_notice:
                 self._broadcast_rare_event(
                     kill_notice.replace("#name#", self.character.name).replace("#boss#", f"【{definition.name}】"),
                     highlights=(self.character.name, f"【{definition.name}】"),
@@ -48309,6 +49297,11 @@ class FakeFlashSession:
         ]
         if not boss_reward_source:
             item_rolls += self._roll_card_and_spirit_drops(monster.template_id, drop_level, elite=elite_reward_source)
+        pack_id = None if override_drop_rows is not None else self._roll_pack_drop(
+            monster, definition, elite=elite_reward_source, boss_reward_source=boss_reward_source,
+            open_world=not (activity_reward_source or instance_reward_source))
+        if pack_id is not None:
+            item_rolls.append((pack_id, 2, 1))
         for item_roll in item_rolls:
             if item_roll is None:
                 continue
@@ -48343,7 +49336,18 @@ class FakeFlashSession:
             self.drops[item_drop.object_id] = item_drop
             self._send_drop(item_drop)
 
+        if definition.boss and not monster.summoned_by_boss_reel and not monster.world_boss_mutant:
+            self._count_hidden_boss_kill()
+            self._spawn_hidden_boss_equipment(monster, drop_level, drop_batch_positions)
+            self._spawn_world_boss_pet_equipment(monster, drop_level, drop_batch_positions)
+        elif not definition.boss and PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops")).is_hidden_map(self.active_copy_id):
+            self._spawn_hidden_small_monster_loot(monster, drop_level, drop_batch_positions)
         self._try_open_mice_boss_portal(monster)
+        self._try_open_snow_movie_portal(monster)
+        self._try_open_movie_portal(monster)
+        self._spawn_snow_movie_drops(monster, drop_batch_positions)
+        self._spawn_movie_drops(monster, drop_batch_positions)
+        self._spawn_akatsuki_talisman(monster, drop_batch_positions)
         if scheduled_monster_event is not None:
             phase_rows = self._scheduled_phase_reward_rows(monster_event, monster.template_id)
             if phase_rows:
@@ -48364,7 +49368,12 @@ class FakeFlashSession:
             if boss_reward_source and self._is_wild_boss(monster, definition):
                 self._spawn_monster_drop_overrides(
                     monster,
-                    self._world_boss_bonus_rows(monster, definition),
+                    self._world_boss_bonus_rows(monster, definition)
+                    + self._world_boss_yuanbao_rows(definition)
+                    + self._world_boss_eye_rows(definition)
+                    + self._world_boss_pile_rows(definition)
+                    + self._world_boss_essence_rows(definition)
+                    + self._eight_gates_rows(definition),
                     drop_batch_positions,
                 )
             self._spawn_monster_drop_overrides(
@@ -48373,11 +49382,24 @@ class FakeFlashSession:
                 + self._named_boss_extra_rows(monster, definition),
                 drop_batch_positions,
             )
+            if boss_reward_source or self._is_hero_copy_boss(monster, definition):
+                self._spawn_monster_drop_overrides(monster, self._boss_skill_book_rows(), drop_batch_positions)
+            self._spawn_monster_drop_overrides(
+                monster,
+                tuple({"itemId": item_id, "count": count, "prob10000": chance, "bind": False}
+                      for item_id, count, chance in BOSS_RANDOM_DROPS.get(monster.template_id, ())),
+                drop_batch_positions,
+            )
+        if monster.template_id in MOVIE_MAP_BOSSES:
+            self._spawn_monster_drop_overrides(monster, self._movie_map_boss_rows(monster.template_id, definition), drop_batch_positions)
+        if not boss_reward_source and not definition.boss:
+            self._spawn_monster_drop_overrides(monster, self._soft_fist_band_rows(definition.level), drop_batch_positions)
         if monster.summoned_by_boss_reel:
             self._spawn_monster_drop_overrides(
                 monster, self._boss_reel_card_rows(), drop_batch_positions,
             )
-        if self.active_copy_id == EDO_TENSEI_COPY_ID and definition.boss:
+        if (self.active_copy_id == EDO_TENSEI_COPY_ID and definition.boss
+                and (self.active_copy_wave_index + 1) % EDO_TENSEI_BOSS_WAVE_EVERY == 0):
             self._spawn_monster_drop_overrides(
                 monster, self._album_card_rows(EDO_TENSEI_BOSS_CARD_COUNT), drop_batch_positions,
             )
@@ -48409,6 +49431,8 @@ class FakeFlashSession:
             and self.random.randrange(10_000) < self.WORLD_BOSS_MUTANT_CHANCE_PER_10K
         ):
             self._spawn_world_boss_mutant(monster)
+        if monster.template_id == RAIKAGE_AY_ID:
+            self._spawn_monster_drop_overrides(monster, self._raikage_ay_card_rows(), drop_batch_positions)
         if fake_world_template is not None:
             self._spawn_monster_drop_overrides(
                 monster,
@@ -48423,6 +49447,14 @@ class FakeFlashSession:
             self._spawn_monster_drop_overrides(
                 monster,
                 ({"itemId": frenzy_card_id, "count": 1, "prob10000": FRENZY_TRANSFORM_CARD_PER_10K, "bind": False},),
+                drop_batch_positions,
+            )
+
+        badge_drop = TAIL_BEAST_BADGE_DROPS.get(monster.template_id)
+        if badge_drop is not None:
+            self._spawn_monster_drop_overrides(
+                monster,
+                ({"itemId": badge_drop[0], "count": 1, "prob10000": badge_drop[1], "bind": False},),
                 drop_batch_positions,
             )
 
@@ -48446,6 +49478,13 @@ class FakeFlashSession:
                 monster,
                 tuple({"itemId": card, "count": 1, "prob10000": FOUR_WAR_TRANSFORM_CARD_PER_10K, "bind": False} for card in ultimate_cards),
                 drop_batch_positions,
+            )
+
+        if not elite_reward_source and self._is_wild_boss(monster, definition):
+            self._roll_imported_transform_card(monster, imported_transform_cards.drop_per_10k(definition.level), drop_batch_positions)
+        if self.active_copy_id is not None and monster.template_id in HIDDEN_MAP_FINAL_BOSS_IDS:
+            self._roll_imported_transform_card(
+                monster, imported_transform_cards.hidden_map_drop_per_10k(definition.level), drop_batch_positions
             )
 
         # Original quests can count kills, capture pets, or request an item from this monster.
@@ -48719,11 +49758,12 @@ class FakeFlashSession:
             drop_config.get(NORMAL_RARE_DROP_RATE_FIELDS["spirit"]),
             self._safe_int(BALANCE_DEFAULTS["monster_drops"].get(NORMAL_RARE_DROP_RATE_FIELDS["spirit"]), minimum),
         )
+        elite_multiplier = self._elite_drop_multiplier(drop_config, elite)
         spirit_rate = min(1_000_000, round(
-            max(minimum, min(maximum, configured_spirit)) * self._monster_drop_rate_multiplier(drop_config)))
+            max(minimum, min(maximum, configured_spirit)) * self._monster_drop_rate_multiplier(drop_config) * elite_multiplier))
         monster_name = GAME_DATA_CATALOG.get_monster_definition(monster_template_id).name
         rolls: list[tuple[int, int, int]] = []
-        for kind, rate in (("spirit", spirit_rate), ("card", NORMAL_CARD_DROP_PPM)):
+        for kind, rate in (("spirit", spirit_rate), ("card", min(1_000_000, round(NORMAL_CARD_DROP_PPM * self._snow_movie_multiplier() * elite_multiplier)))):
             if self.random.randrange(1_000_000) >= rate:
                 continue
             candidates = GAME_DATA_CATALOG.normal_rare_drop_candidates(
@@ -48733,7 +49773,109 @@ class FakeFlashSession:
             if candidates:
                 count = self.random.randint(*SPIRIT_DROP_COUNT_RANGE) if kind == "spirit" else 1
                 rolls.append((self.random.choice(candidates), 2, count))
-        return rolls
+        return rolls + self._basic_essence_rolls(monster_template_id, monster_level)
+
+    def _count_hidden_boss_kill(self) -> None:
+        """黄粱一梦榜: a Boss that falls in a hidden map counts for the killer."""
+        if not PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops")).is_hidden_map(self.active_copy_id):
+            return
+        with self.store.lock:
+            self.store.state.progression.hidden_boss_kills += 1
+            self.store.save()
+
+    def _spawn_hidden_boss_equipment(self, monster: MonsterState, level: int, drop_batch_positions: list[tuple[int, int]]) -> None:
+        """A hidden map's Boss drops two ready-made pieces of its own level, one for the character and one for the pet: orange +5 or purple +9/+10 (the map's ``bossEquipment`` rule)."""
+        rules = PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops"))
+        if rules.hidden_boss_equipment(self.active_copy_id, random.Random(0)) is None:
+            return
+        for candidates in (GAME_DATA_CATALOG.drop_candidates_by_kind(level, True)["equipment"], GAME_DATA_CATALOG.pet_equipment_candidates(level)):
+            profile = rules.hidden_boss_equipment(self.active_copy_id, self.random)
+            if candidates and profile:
+                self._drop_graded_equipment(monster, self.random.choice(candidates), *profile, drop_batch_positions)
+
+    def _spawn_world_boss_pet_equipment(self, monster: MonsterState, level: int, drop_batch_positions: list[tuple[int, int]]) -> None:
+        """A Boss of the open world drops a graded piece of pet equipment of its level besides its other drops (a hidden map's Boss already drops one with its rule)."""
+        rules = PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops"))
+        profile = None if rules.is_hidden_map(self.active_copy_id) else rules.boss_pet_equipment(monster.template_id, self.random)
+        candidates = GAME_DATA_CATALOG.pet_equipment_candidates(level)
+        if profile and candidates:
+            self._drop_graded_equipment(monster, self.random.choice(candidates), *profile, drop_batch_positions)
+
+    def _spawn_hidden_small_monster_loot(self, monster: MonsterState, level: int, drop_batch_positions: list[tuple[int, int]]) -> None:
+        """What an ordinary monster of a hidden map adds to its gift pack: refining hammers and shuriken talismans, 轮回精魄 from a mutated one, now and then a graded piece."""
+        rows = [
+            {"kind": "item", "itemId": REFINING_HAMMER_ID, "count": 1, "prob10000": HIDDEN_SMALL_HAMMER_PER_10K, "bind": False},
+            {"kind": "item", "itemId": SHURIKEN_TALISMAN_ID, "count": self.random.randint(1, 3), "prob10000": HIDDEN_SMALL_TALISMAN_PER_10K, "bind": False},
+        ]
+        if monster.elite_affixes:
+            rows.append({"kind": "item", "itemId": LUNHUI_SPIRIT_BOX_ID, "count": 1, "prob10000": HIDDEN_MUTANT_SPIRIT_PER_10K, "bind": False})
+        self._spawn_monster_drop_overrides(monster, tuple(rows), drop_batch_positions)
+        if self.random.randrange(10_000) >= HIDDEN_SMALL_GEAR_PER_10K:
+            return
+        rules = PackDropRules(GAME_DATA_CATALOG._balance_monster_drops().get("packDrops"))
+        profile = rules.hidden_boss_equipment(self.active_copy_id, self.random)
+        pool = self.random.choice((GAME_DATA_CATALOG.drop_candidates_by_kind(level, False)["equipment"], GAME_DATA_CATALOG.pet_equipment_candidates(level)))
+        if pool and profile:
+            self._drop_graded_equipment(monster, self.random.choice(pool), *profile, drop_batch_positions)
+
+    def _drop_graded_equipment(self, monster: MonsterState, item_id: int, aptitude: int, stars: int, drop_batch_positions: list[tuple[int, int]]) -> None:
+        item = self._new_graded_equipment(item_id, aptitude, stars)
+        if item is None:
+            return
+        drop_x, drop_y, drop_foothold = self._next_drop_position(monster.x, monster.y, monster.foothold, batch_positions=drop_batch_positions)
+        object_id = self.hub.allocate_drop_id(self) if self.hub is not None else self.next_drop_object_id
+        if self.hub is None:
+            self.next_drop_object_id += 1
+        drop = DropState(
+            object_id=object_id, item_id=item.item_id, x=drop_x, y=drop_y, aptitude=item.aptitude, inventory_item=item, foothold=drop_foothold,
+            owner_release_at=time.monotonic() + self.DERIVED_DROP_OWNER_PROTECTION_SECONDS, lifetime_seconds=self.DERIVED_DROP_LIFETIME_SECONDS)
+        self.drops[object_id] = drop
+        self._send_drop(drop)
+
+    def _new_graded_equipment(self, item_id: int, aptitude: int, stars: int) -> InventoryItem | None:
+        """A fresh piece of equipment, not yet in any bag, of the given quality (4 purple, 5 orange) and star level, with its secondary lines rolled."""
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item_id) or GAME_DATA_CATALOG.get_pet_equipment_definition(item_id)
+        if definition is None or definition.position == EquipmentPosition.TRANSFORM:
+            return None
+        item = InventoryItem(
+            item_id=item_id, slot=0, unique_id=int(time.time_ns() % 9_000_000_000) + self.random.randrange(1_000_000), can_trade=True, aptitude=aptitude,
+            base_attr_type=definition.base_attr_type, base_attr_value=definition.base_attr_value, max_endure=definition.max_endure, endure=definition.max_endure)
+        item.plus_attributes = self._roll_drop_plus_attributes(item, definition)
+        item.strength_level = stars
+        item.strength_info = [True] * stars
+        item.strength_value = self._equipment_strength_value(item, definition)
+        return item
+
+    def _roll_pack_drop(
+        self,
+        monster: MonsterState,
+        definition: MonsterDefinition,
+        *,
+        elite: bool,
+        boss_reward_source: bool,
+        open_world: bool,
+    ) -> int | None:
+        """The one gift pack of a kill (ordinary, elite or Boss), from the editor's ``packDrops`` table."""
+        if (monster.summoned_by_boss_reel or monster.world_boss_mutant or monster.second_phase
+                or self._is_wealth_mouse_family(monster.template_id)):
+            return None
+        drop_config = GAME_DATA_CATALOG._balance_monster_drops()
+        rules = PackDropRules(drop_config.get("packDrops"))
+        if rules.is_hidden_map(self.active_copy_id):
+            return rules.hidden_pack(self.active_copy_id, self.random, rate_multiplier=self._monster_drop_rate_multiplier(drop_config))
+        if boss_reward_source:
+            return rules.boss_pack(monster.template_id, self.random)
+        if definition.boss or not open_world:
+            return None
+        return rules.monster_pack(
+            self._drop_level(monster, definition), self.random, elite=elite,
+            rate_multiplier=self._monster_drop_rate_multiplier(drop_config))
+
+    def _elite_drop_multiplier(self, drop_config: dict[str, Any], elite: bool) -> float:
+        """How many times more often an elite drops ordinary items, 精魄 and album cards than a plain monster of its level (not yuanbao)."""
+        if not elite:
+            return 1.0
+        return max(1.0, min(10.0, float(self._safe_int(drop_config.get("eliteDropMultiplier"), 1))))
 
     def _roll_monster_item_drop(
         self,
@@ -48804,7 +49946,7 @@ class FakeFlashSession:
                     ),
                 ),
             )
-            normal_rate = min(1_000_000, round(base_normal_rate * drop_multiplier))
+            normal_rate = min(1_000_000, round(base_normal_rate * drop_multiplier * self._elite_drop_multiplier(drop_config, elite)))
             if self.random.randrange(1_000_000) >= normal_rate:
                 return None
         roll = self.random.randrange(100)
@@ -48857,6 +49999,37 @@ class FakeFlashSession:
             and definition.boss
             and monster.template_id == self.active_hero_boss_id
         )
+
+    def _roll_monster_yuanbao(self, monster: MonsterState, definition: MonsterDefinition) -> int:
+        """Yuanbao an ordinary monster's kill pays, 0 most of the time: 1-5 up to level 15, then the range rises by 5 every 15 levels; mutants pay 5x."""
+        if definition.boss or self.random.randrange(10_000) >= MONSTER_YUANBAO_CHANCE_PER_10K:
+            return 0
+        step = max(0, definition.level - 1) // MONSTER_YUANBAO_LEVEL_STEP
+        amount = self.random.randint(max(1, step * MONSTER_YUANBAO_STEP), (step + 1) * MONSTER_YUANBAO_STEP) * self._snow_movie_multiplier()
+        return amount * MONSTER_YUANBAO_MUTANT_MULTIPLIER if monster.elite_affixes else amount
+
+    def _grant_monster_yuanbao(self, monster: MonsterState, definition: MonsterDefinition) -> None:
+        """Pay the yuanbao straight to the purse and show it as a yellow +N, with no drop on the ground."""
+        amount = self._roll_monster_yuanbao(monster, definition)
+        if amount <= 0:
+            return
+        with self.store.lock:
+            self.store.state.cash_money += amount
+            self.store.save()
+        self.handle_cash_money("")
+        self.send_text(f"{op(ServerOpcode.CHAT_MESSAGE)}:1:512:+{amount}元宝:系统:0:0:-::0:0:0")
+
+    def _boss_skill_book_rows(self) -> tuple[dict[str, Any], ...]:
+        """One shared roll for ONE book of a drawn kind (pet, 世界忍术, 家族忍术, 奥义禁书, 特别忍术, 轮回眼), and a separate roll for an 元素忍术 book."""
+        world, family, forbidden = boss_book_pools()
+        listed_apart = set(special_book_pool()) | set(reincarnation_book_pool())
+        forbidden = tuple(book for book in forbidden if book not in listed_apart)
+        kinds = [books for books in (pet_book_pool(), world, family, forbidden, special_book_pool(), reincarnation_book_pool()) if books]
+        rolls = [(self.random.choice(self.random.choice(kinds)), BOSS_BOOK_CHANCE_PER_10K)] if kinds else []
+        elemental = elemental_book_pool()
+        if elemental:
+            rolls.append((self.random.choice(elemental), BOSS_ELEMENTAL_BOOK_CHANCE_PER_10K))
+        return tuple({"itemId": item_id, "count": 1, "prob10000": chance, "bind": False} for item_id, chance in rolls)
 
     def _send_yuanbao_pickup_effect(self) -> None:
         """Make the client play the 元宝光 effect on the character for a moment."""
@@ -49062,6 +50235,16 @@ class FakeFlashSession:
         """The 20 money bags and 25 different prizes drawn from the pool, new for every kill."""
         bags = tuple(prize for prize in TAIL_BEAST_BOSS_EXTRA_DROPS if prize[0] == MONEY_BAG)
         return bags + tuple(self.random.sample(TAIL_BEAST_PRIZE_POOL, TAIL_BEAST_RANDOM_KIND_COUNT))
+
+    def _roll_imported_transform_card(
+        self, monster: MonsterState, chance_per_10k: int, drop_batch_positions: list[tuple[int, int]]
+    ) -> None:
+        if self.random.randrange(10_000) >= chance_per_10k:
+            return
+        card = self.random.choice(imported_transform_cards.ENHENG_TRANSFORM_CARD_IDS)
+        self._spawn_monster_drop_overrides(
+            monster, ({"itemId": card, "count": 1, "prob10000": 10_000, "bind": False},), drop_batch_positions
+        )
 
     def _named_boss_extra_rows(
         self,
@@ -49279,7 +50462,7 @@ class FakeFlashSession:
             for attribute in self.WORLD_BOSS_MUTANT_ATTRIBUTES
         )
         object_id = max(self.monsters, default=20_000) + 1
-        max_hp = min(INT32_MAX, definition.max_hp * multiplier)
+        max_hp = definition.max_hp * multiplier
         mutant = MonsterState(
             object_id=object_id,
             template_id=dead_boss.template_id,
@@ -49329,23 +50512,29 @@ class FakeFlashSession:
             phase.announcement.format(player=self.character.name, boss=boss_name)
         )
 
-    def _spawn_second_phase_body(self, template_id: int, dead_boss: MonsterState, offset: int) -> None:
+    def _spawn_second_phase_body(self, template_id: int, dead_boss: MonsterState, offset: int,
+                                 stand_by: Any = None) -> None:
+        """Stand a new body beside the boss, or, with stand_by (a player), on that player's own platform."""
         definition = GAME_DATA_CATALOG.get_monster_definition(template_id)
         object_id = max(self.monsters, default=20_000) + 1
-        x = dead_boss.x + offset
+        x, y, foothold = dead_boss.x + offset, dead_boss.y, dead_boss.foothold
+        floor = self.current_map.foothold_below(stand_by.x, stand_by.y) if stand_by is not None and self.current_map else None
+        if floor is not None:
+            x = max(floor.left + SUMMON_EDGE_MARGIN, min(floor.right - SUMMON_EDGE_MARGIN, stand_by.x + offset))
+            y, foothold = floor.y_at(x), floor.foothold_id
         body = MonsterState(
             object_id=object_id,
             template_id=template_id,
             x=x,
-            y=dead_boss.y,
-            foothold=dead_boss.foothold,
+            y=y,
+            foothold=foothold,
             first_attack=1,
             max_hp=definition.max_hp,
             hp=definition.max_hp,
             experience=definition.experience,
             spawn_x=x,
-            spawn_y=dead_boss.y,
-            spawn_foothold=dead_boss.foothold,
+            spawn_y=y,
+            spawn_foothold=foothold,
             base_max_hp=definition.max_hp,
             base_experience=definition.experience,
             respawn_seconds=0,
@@ -49452,6 +50641,90 @@ class FakeFlashSession:
             },
         )
 
+    @staticmethod
+    def _world_boss_yuanbao_rows(definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """One 元宝袋 holding the Boss's level x 20 yuanbao."""
+        amount = definition.level * WORLD_BOSS_YUANBAO_PER_LEVEL
+        return ({"itemId": YUANBAO_BAG_ID, "count": 1, "yuanbao": amount, "prob10000": 10_000, "bind": False},)
+
+    @staticmethod
+    def _soft_fist_band_rows(level: int) -> tuple[dict[str, Any], ...]:
+        """The 柔拳 scroll of the monster's level band, at SOFT_FIST_BAND_DROP_PER_10K."""
+        for first, last, scroll_id in SOFT_FIST_BAND_DROPS:
+            if first <= level <= last:
+                return ({"itemId": scroll_id, "count": 1, "prob10000": SOFT_FIST_BAND_DROP_PER_10K, "bind": False},)
+        return ()
+
+    @staticmethod
+    def spirit_jade_bead_count(level: int) -> int:
+        """精玉灵珠 of a Boss: 10 at level 100 and below, one more per 10 levels, 20 at level 200 and above."""
+        return max(10, min(20, 10 + (level - 100) // 10))
+
+    @staticmethod
+    def movie_boss_progress(level: int) -> float:
+        """0 for the lowest of these Bosses' levels, 1 for the highest."""
+        low, high = MOVIE_MAP_BOSS_LEVELS
+        return min(1.0, max(0.0, (level - low) / (high - low)))
+
+    @staticmethod
+    def movie_map_scaled(amount: int, map_number: int) -> int:
+        """An amount for the second map is 1.5 times the first's and for the third 1.2 times the second's, each rounded down."""
+        second, third = MOVIE_MAP_BOSS_MAP_SCALE
+        if map_number >= 2:
+            amount = int(amount * second)
+        if map_number >= 3:
+            amount = int(amount * third)
+        return amount
+
+    def _movie_map_boss_rows(self, template_id: int, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """Every drop of a movie dungeon's map-1/2/3 Boss (see MOVIE_MAP_BOSS_FIXED_ITEMS); each is certain."""
+        map_number = self._safe_int(MOVIE_MAP_BOSSES[template_id].get("mapNumber"), 1)
+        progress = self.movie_boss_progress(definition.level)
+
+        def scaled(amount: int) -> int:
+            return self.movie_map_scaled(amount, map_number)
+
+        def between(low_and_high: tuple[int, int]) -> int:
+            low, high = low_and_high
+            return scaled(low + int((high - low) * progress))
+
+        def item(item_id: int, count: int) -> dict[str, Any]:
+            return {"itemId": item_id, "count": count, "prob10000": 10_000, "bind": False}
+
+        tier = min(2, int(progress * 3))
+        jade_stack = GAME_DATA_CATALOG.get_item_definition(LEVEL_ONE_JADE_ID).stack_max
+        rows: list[dict[str, Any]] = [{"kind": "money", "count": definition.level * MOVIE_MAP_BOSS_GOLD_PER_LEVEL, "prob10000": 10_000}
+                                      for _ in range(scaled(MOVIE_MAP_BOSS_MONEY_BAGS))]
+        rows += [item(item_id, scaled(count)) for item_id, count in MOVIE_MAP_BOSS_FIXED_ITEMS]
+        rows.append(item(LEVEL_ONE_JADE_ID, min(jade_stack, self.random.randint(LEVEL_ONE_JADE_MIN, scaled(LEVEL_ONE_JADE_MAX)))))
+        rows.append(item(SPIRIT_JADE_BEAD_ID, scaled(self.spirit_jade_bead_count(definition.level))))
+        rows.append(item(ADVANCE_TALISMAN_ID, between(ADVANCE_TALISMAN_COUNTS)))
+        rows.append(item(POTENTIAL_TALISMAN_ID, between(POTENTIAL_TALISMAN_COUNTS)))
+        rows.append(item(SPIRIT_BLESSING_PILL_IDS[tier], scaled(BLESSING_PILL_COUNT)))
+        rows.append(item(SOFT_FIST_BLESSING_PILL_IDS[tier], scaled(BLESSING_PILL_COUNT)))
+        rows.append(item(self.random.choice(RANDOM_GIFT_PACK_IDS), between(RANDOM_GIFT_PACK_COUNTS)))
+        return tuple(rows)
+
+    @staticmethod
+    def _eight_gates_rows(definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """One 八门神符 from every world Boss of level 60 or more."""
+        if definition.level < TALISMAN_WORLD_BOSS_MIN_LEVEL:
+            return ()
+        return ({"itemId": EIGHT_GATES_TALISMAN_ID, "count": 1, "prob10000": 10_000, "bind": False},)
+
+    def _spawn_akatsuki_talisman(self, monster: MonsterState, drop_batch_positions: list) -> None:
+        """An ordinary monster of the 晓组织 maps may drop an 八门神符 (the bosses there drop theirs as world Bosses)."""
+        if (self.character.map_id not in AKATSUKI_DUNGEON_MAPS or self.active_copy_id is not None
+                or GAME_DATA_CATALOG.get_monster_definition(monster.template_id).boss):
+            return
+        row = {"kind": "item", "itemId": EIGHT_GATES_TALISMAN_ID, "count": 1, "prob10000": AKATSUKI_TALISMAN_PER_10K, "bind": False}
+        self._spawn_monster_drop_overrides(monster, (row,), drop_batch_positions)
+
+    def _world_boss_eye_rows(self, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """One 写轮眼祝福丹 or 写轮眼幸运符, certain to drop, each of the ten kinds with the same chance."""
+        item_id = self.random.choice(WORLD_BOSS_EYE_ITEM_IDS)
+        return ({"itemId": item_id, "count": WORLD_BOSS_EYE_ITEM_COUNT, "prob10000": 10_000, "bind": False},)
+
     def _world_boss_bonus_rows(
         self,
         monster: MonsterState,
@@ -49475,6 +50748,45 @@ class FakeFlashSession:
         ]
         rows.extend(self._high_level_boss_jade_rows(definition))
         return tuple(rows)
+
+    @staticmethod
+    def _world_boss_pile_rows(definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """Ten piles of 通灵潜力符 and ten of 秘印灵珠 from a world Boss of level 120 and up (see WORLD_BOSS_PILES)."""
+        if definition.level < WORLD_BOSS_PILE_MIN_LEVEL:
+            return ()
+        big = definition.level >= BIG_WORLD_BOSS_PILE_MIN_LEVEL
+        return tuple({"itemId": item_id, "count": big_count if big else count, "prob10000": 10_000, "bind": False}
+                     for item_id, count, big_count in WORLD_BOSS_PILES for _ in range(WORLD_BOSS_PILE_COUNT))
+
+    @staticmethod
+    def _essence_row_by_level(item_id: int, level: int, levels: tuple[int, int]) -> dict[str, Any]:
+        """The chance and the count of a world Boss's essence rise in a straight line from the first level of `levels` to its last."""
+        progress = min(1.0, max(0.0, (level - levels[0]) / (levels[1] - levels[0])))
+
+        def along(span: tuple[int, int]) -> int:
+            return round(span[0] + progress * (span[1] - span[0]))
+
+        return {"itemId": item_id, "count": along(SIX_PATHS_ESSENCE_COUNTS),
+                "prob10000": along(SIX_PATHS_ESSENCE_CHANCE_PER_10K), "bind": False}
+
+    @classmethod
+    def _world_boss_essence_rows(cls, definition: MonsterDefinition) -> tuple[dict[str, Any], ...]:
+        """六道精华 from a world Boss of level 80 and up, 基础精华 from one below."""
+        if definition.level >= SIX_PATHS_ESSENCE_LEVELS[0]:
+            return (cls._essence_row_by_level(SIX_PATHS_ESSENCE_ID, definition.level, SIX_PATHS_ESSENCE_LEVELS),)
+        return (cls._essence_row_by_level(BASIC_ESSENCE_ID, definition.level, BASIC_ESSENCE_BOSS_LEVELS),)
+
+    def _basic_essence_rolls(self, monster_template_id: int, monster_level: int) -> list[tuple[int, int, int]]:
+        """An ordinary monster that has no 精魄 to drop may drop one 基础精华 (1% to 5% by its level)."""
+        name = GAME_DATA_CATALOG.get_monster_definition(monster_template_id).name
+        if GAME_DATA_CATALOG.normal_rare_drop_candidates("spirit", name, monster_level, monster_template_id=monster_template_id):
+            return []
+        first, last = BASIC_ESSENCE_MONSTER_LEVELS
+        progress = min(1.0, max(0.0, (monster_level - first) / (last - first)))
+        low, high = BASIC_ESSENCE_MONSTER_CHANCE_PER_10K
+        if self.random.randrange(10_000) >= round(low + progress * (high - low)):
+            return []
+        return [(BASIC_ESSENCE_ID, 2, 1)]
 
     def _high_level_boss_jade_rows(self, definition: MonsterDefinition) -> list[dict[str, Any]]:
         """Level-60+ Bosses drop 1-3 Heaven Curse Mark Gouyu and an Inari jade chain."""
@@ -49594,6 +50906,7 @@ class FakeFlashSession:
                     owner_release_at=time.monotonic()
                     + self.DATABASE_DROP_OWNER_PROTECTION_SECONDS,
                     lifetime_seconds=self.DATABASE_DROP_LIFETIME_SECONDS,
+                    yuanbao_amount=max(0, self._safe_int(row.get("yuanbao"), 0)),
                 )
             self.drops[drop.object_id] = drop
             self._send_drop(drop)
@@ -50000,15 +51313,16 @@ class FakeFlashSession:
 
     def _monster_drop_rate_multiplier(self, config: dict[str, Any] | None = None) -> float:
         """Apply timed double-drop events once; fixed Boss rewards bypass this path."""
+        copy_multiplier = float(self._snow_movie_multiplier())
         monster_event, _ = self._active_double_gain()
         if not monster_event:
-            return 1.0
+            return copy_multiplier
         resolved = config or GAME_DATA_CATALOG._balance_monster_drops()
         try:
             multiplier = float(resolved.get("doubleDropRateMultiplier", 2.0))
         except (TypeError, ValueError, OverflowError):
             multiplier = 2.0
-        return max(1.0, min(10.0, multiplier))
+        return max(1.0, min(10.0, multiplier)) * copy_multiplier
 
     @staticmethod
     def _experience_required_for_level(level: int) -> int:
@@ -50018,7 +51332,7 @@ class FakeFlashSession:
         return 0
 
     def _monster_experience_reward(self, amount: int) -> int:
-        """Apply GameData's transform-card monster-experience percentage."""
+        """Apply GameData's transform-card monster-experience percentage, and the snow dungeon's doubling."""
         rate = max(0, self._equipped_attribute_bonus(EquipmentAttribute.MOB_EXP))
         rate += self._lianzhan_exp_rate()
         rate += self._bond_party_experience_rate()
@@ -50034,7 +51348,7 @@ class FakeFlashSession:
             if self._has_active_vip():
                 rate += event_bonus
         rate += self._active_gain_item_rate("exp")
-        return max(1, round(amount * (100 + rate) / 100))
+        return max(1, round(amount * (100 + rate) / 100 * self._snow_movie_multiplier()))
 
     def _bond_party_experience_rate(self) -> int:
         """Apply 同生共死 only for the real spouse in the same party and world."""
@@ -50077,7 +51391,6 @@ class FakeFlashSession:
         amount: int,
         *,
         apply_item_effect: bool = True,
-        defer_save: bool = False,
     ) -> None:
         """Add experience, perform every crossed level-up, grow stats, and persist the result."""
         if amount <= 0 or self.character.level >= MAX_CHARACTER_LEVEL:
@@ -50105,10 +51418,7 @@ class FakeFlashSession:
                 # Level-up restores the derived limits, including cultivation and attached pet.
                 character.hp = self._current_max_hp()
                 character.mp = self._current_max_mp()
-            if defer_save:
-                self._schedule_combat_save()
-            else:
-                self.store.save()
+            self.store.save()
         updates: dict[StatType, int] = {}
         if leveled_up:
             account = self.accounts.account_by_id(self.account_id) if self.account_id else None
@@ -50252,7 +51562,7 @@ class FakeFlashSession:
                 f"{op(ServerOpcode.REMOVE_ITEM_FROM_MAP)}:"
                 f"{op(DropRemoveAnimation.EXPIRE)}:{object_id}:false:0"
             )
-        if not expired_ids or any(not drop.persistent for drop in self.drops.values()):
+        if not expired_ids or any(not drop.persistent for drop in tuple(self.drops.values())):
             return
         hidden = (
             GAME_DATA_CATALOG.hidden_copy_config(self.active_copy_id)
@@ -50404,6 +51714,9 @@ class FakeFlashSession:
 
     def _send_drop(self, drop: DropState) -> None:
         """Create a map drop in ItemDropInfo.decode2's exact field order."""
+        if not drop.is_money and drop.item_id in MODELLESS_TRANSFORM_CARD_IDS:
+            self.drops.pop(drop.object_id, None)
+            return
         if (
             not drop.is_money
             and GAME_DATA_CATALOG.is_equipment_item(drop.item_id)
@@ -50543,7 +51856,7 @@ class FakeFlashSession:
         nearby = sorted(
             (
                 drop
-                for drop in self.drops.values()
+                for drop in tuple(self.drops.values())
                 if not drop.persistent
                 and now - drop.spawned_at >= AUTO_PICKUP_SETTLE_SECONDS
                 and abs(drop.x - self.x) <= AUTO_PICKUP_RANGE_X
@@ -50562,24 +51875,35 @@ class FakeFlashSession:
             self.handle_item_pickup(f"{op(ClientOpcode.ITEM_PICKUP)}:{drop.object_id}")
 
     def handle_item_pickup(self, read_str: str) -> None:
+        """Pick one drop up, and say so when it was the last of a boss's loot."""
+        fields = self._request_fields(read_str, ClientOpcode.ITEM_PICKUP)
+        object_id = self._safe_int(fields[0], -1) if fields else -1
+        on_the_ground = object_id in self.drops
+        self._pick_up_drop(read_str)
+        if on_the_ground and object_id not in self.drops:
+            self._loot_picked_up(object_id)
+
+    def _claim_drop(self, object_id: int) -> DropState | None:
+        """Take a drop off the map under the world lock; None when it is gone, not for picking up, or still protected for its owner."""
+        with self.hub.lock if self.hub is not None else self.combat_lock:
+            drop = self.drops.get(object_id)
+            if drop is None or drop.persistent:
+                return None
+            if drop.owner_character_id not in (None, 0, self.character.character_id) and drop.owner_release_at > time.monotonic():
+                self._send_system_chat("该掉落仍在归属保护时间内。")
+                return None
+            del self.drops[object_id]
+            return drop
+
+    def _pick_up_drop(self, read_str: str) -> None:
         """Move a known map drop into an existing stack or the first free bag slot."""
         fields = self._request_fields(read_str, ClientOpcode.ITEM_PICKUP)
         if not fields:
             return
         object_id = self._safe_int(fields[0], -1)
-        drop = self.drops.get(object_id)
+        drop = self._claim_drop(object_id)
         if drop is None:
             return
-        if drop.persistent:
-            return
-        now = time.monotonic()
-        if (
-            drop.owner_character_id not in (None, 0, self.character.character_id)
-            and drop.owner_release_at > now
-        ):
-            self._send_system_chat("该掉落仍在归属保护时间内。")
-            return
-        self.drops.pop(object_id, None)
         if drop.is_money:
             with self.store.lock:
                 self.store.state.money += drop.item_id
@@ -50626,7 +51950,7 @@ class FakeFlashSession:
                 )
                 return
             if definition is not None and definition.use_type == YUANBAO_BAG_USE_TYPE:
-                amount = max(1, self._safe_int(definition.parameters.get("amount"), 1)) * drop.quantity
+                amount = drop.yuanbao_amount or max(1, self._safe_int(definition.parameters.get("amount"), 1)) * drop.quantity
                 with self.store.lock:
                     self.store.state.cash_money += amount
                     self.store.save()
@@ -50676,11 +52000,7 @@ class FakeFlashSession:
                     item.aptitude = min(4, max(1, drop.aptitude))
                     equipment = GAME_DATA_CATALOG.get_equipment_definition(drop.item_id)
                     if equipment is not None and equipment.position != EquipmentPosition.TRANSFORM:
-                        item.plus_attributes = self._generate_plus_attributes(
-                            item,
-                            equipment,
-                            equipment_plus_attribute_count(item.aptitude, self.random),
-                        )
+                        item.plus_attributes = self._roll_drop_plus_attributes(item, equipment)
                 self.store.save()
             if created:
                 if GAME_DATA_CATALOG.is_equipment_item(item.item_id):
@@ -50702,7 +52022,7 @@ class FakeFlashSession:
         if (
             hidden is not None
             and self._safe_int(hidden.get("type"), 0) == 101
-            and not any(not value.persistent for value in self.drops.values())
+            and not any(not value.persistent for value in tuple(self.drops.values()))
         ):
             for member in self._active_copy_members():
                 member._complete_active_copy()
@@ -50897,9 +52217,20 @@ class FakeFlashSession:
                 self.store.save()
 
     def _normalize_tier_equipment(self) -> None:
-        """超影 pieces made before their stage had a base value carry 1: give them the stage's base value and durability."""
+        """超影 pieces made before their stage had a base value carry 1: give them the stage's base value and durability.
+        A worn piece above the character's level (an upgrade used to keep it worn) goes back to the bag."""
         changed = False
         with self.store.lock:
+            for item in tuple(self.store.state.inventory.values()):
+                definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+                if item.slot >= 0 or definition is None or definition.required_level <= self.character.level:
+                    continue
+                free = next((slot for slot in range(1, self.store.state.bag_capacity + 1) if slot not in self.store.state.inventory), 0)
+                if free and item.slot in {op(position) for position in CHARACTER_EQUIPPED_POSITIONS}:
+                    del self.store.state.inventory[item.slot]
+                    item.slot = free
+                    self.store.state.inventory[free] = item
+                    changed = True
             for item in self.store.state.inventory.values():
                 definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
                 if (
@@ -51090,7 +52421,7 @@ class FakeFlashSession:
 
     def _has_inventory_capacity(self, rewards: list[tuple[int, int]]) -> bool:
         """Check free slots before transactions that must not partially mutate state."""
-        occupied = {slot for slot in self.store.state.inventory if slot > 0}
+        occupied = {slot for slot in tuple(self.store.state.inventory) if slot > 0}
         required_slots = 0
         for item_id, quantity in rewards:
             if quantity <= 0:
@@ -51106,7 +52437,7 @@ class FakeFlashSession:
                     stack_limit
                     - _safe_item_quantity(current.item_id, current.quantity),
                 )
-                for current in self.store.state.inventory.values()
+                for current in tuple(self.store.state.inventory.values())
                 if current.slot > 0
                 and self._items_can_stack(
                     current,
@@ -51156,6 +52487,8 @@ class FakeFlashSession:
             source_item = inventory.get(source)
             if source_item is None:
                 return
+            if destination == op(EquipmentPosition.KUN_CHONG_BAG):
+                destination = self._insect_slot_for_wearing(inventory)
             destination_item = inventory.get(destination)
             if destination < 0 and not self._can_equip(source_item, destination):
                 return
@@ -51491,6 +52824,12 @@ class FakeFlashSession:
             self.store.save()
         self._send_storage_positions()
 
+    @staticmethod
+    def _insect_slot_for_wearing(inventory: dict[int, InventoryItem]) -> int:
+        """The client's 佩戴 button names the insect panel as a whole (-205); wear into the first free of its four slots, else the first."""
+        slots = [op(position) for position in KUN_CHONG_EQUIPPED_POSITIONS]
+        return next((slot for slot in slots if slot not in inventory), slots[0])
+
     def _can_equip(self, item: InventoryItem, destination: int) -> bool:
         """Check the original equipment slot, level, and job before accepting a wear request."""
         definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
@@ -51586,27 +52925,6 @@ class FakeFlashSession:
             if len(values) >= 2 and values[0] == attribute_type
         )
         return total
-
-    def _equipped_myth_attribute_rate(self, attribute_type: EquipmentAttribute) -> int:
-        """Sum equipped myth attributes, which the client displays as percentages."""
-        equipped_positions = {op(position) for position in CHARACTER_EQUIPPED_POSITIONS}
-        return sum(
-            values[1]
-            for item in self.store.state.inventory.values()
-            if item.slot in equipped_positions
-            and item.crash_time <= 0
-            and (item.max_endure < 0 or item.endure > 0)
-            for values in item.myth_attributes
-            if len(values) >= 2 and values[0] == op(attribute_type)
-        )
-
-    def _apply_equipped_myth_rate(
-        self,
-        value: int,
-        attribute_type: EquipmentAttribute,
-    ) -> int:
-        rate = self._equipped_myth_attribute_rate(attribute_type)
-        return max(1, round(value * max(0, 100 + rate) / 100))
 
     def _active_item_parameter(self, name: str, *, effect_type: str = "shuxing") -> int:
         """Sum one parameter from currently active, persisted item effects."""
@@ -51734,7 +53052,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.ATTACK),
             self._equipped_attribute_bonus(EquipmentAttribute.ATTACK_RATE),
             self._active_item_parameter("atk_rate"),
             self._family_flag_attr_rates().get("atk_rate", 0),
@@ -51763,7 +53080,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.DEFENCE),
             self._active_item_parameter("def_rate"),
             self._family_flag_attr_rates().get("def_rate", 0),
             skill_rate,
@@ -51786,7 +53102,6 @@ class FakeFlashSession:
         ) - self._active_skill_buff_value(CombatBuffType.REDUCE_BSK)
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.CRITICAL),
             self._active_item_parameter("bsk_rate"),
             skill_rate,
             self._sage_stat_rate(),
@@ -51811,7 +53126,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.EVASION),
             self._active_item_parameter("avd_rate"),
             skill_rate,
             self._sage_stat_rate(),
@@ -51877,11 +53191,12 @@ class FakeFlashSession:
             1,
             round(base_value * max(0.0, 100.0 - slow) / 100.0),
         )
-        return self._apply_independent_percentage_bonuses(
+        walk_speed = self._apply_independent_percentage_bonuses(
             base_value,
             self._active_item_parameter("wlkspeed_rate"),
             flat_bonus=self._active_item_parameter("wlkspeed"),
         ) + self._editor_buff_bonus("移动速度")
+        return min(WALK_SPEED_CAP, walk_speed)
 
     def _current_walk_speed(self) -> int:
         return self._scale_edo_stat(self._unscaled_current_walk_speed())
@@ -51896,7 +53211,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.MAX_HP),
             self._active_item_parameter("maxhp_rate"),
             self._family_flag_attr_rates().get("maxhp_rate", 0),
             self._active_skill_buff_value(CombatBuffType.REDUCE_AVD_ADD_MAXHP),
@@ -51915,7 +53229,6 @@ class FakeFlashSession:
         )
         return self._apply_independent_percentage_bonuses(
             base_value,
-            self._equipped_myth_attribute_rate(EquipmentAttribute.MAX_MP),
             self._active_item_parameter("maxmp_rate"),
         ) + self._editor_buff_bonus("查克拉上限")
 
@@ -52049,7 +53362,7 @@ class FakeFlashSession:
         self._merge_growth_attributes(bonuses, self._passive_skill_attribute_bonuses())
         for state_key, config_name, maximum_stage in (
             ("结印", "JieYin", 12),
-            ("柔拳", "RouQuan", 8),
+            ("柔拳", "RouQuan", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan")),
             (
                 "写轮眼",
                 "XieLunYan",
@@ -52282,10 +53595,8 @@ class FakeFlashSession:
 
     def _ling_qi_skill_level_bonus(self, stat_type: StatType) -> int:
         """Return the opened sword's authored job/world skill bonus while equipped."""
-        item = self.store.state.inventory.get(op(EquipmentPosition.LING_QI))
-        if item is None:
-            return 0
-        return self._equipment_attribute_total(item, op(stat_type))
+        worn = (self.store.state.inventory.get(op(EquipmentPosition.LING_QI)), *self.store.state.ling_qi_subs)
+        return sum(self._equipment_attribute_total(item, op(stat_type)) for item in worn if item is not None)
 
     @staticmethod
     def _pet_total_dream_score(pet: PetState) -> int:
@@ -52359,7 +53670,9 @@ class FakeFlashSession:
                 ),
             }
             dream_multiplier = self._pet_dream_multiplier(pet)
+            scales = self.PET_BUDGET_SCALE["tailed" if 401 <= pet.item_id <= 409 else "summon"]
             for attribute, base_bonus in base_bonuses.items():
+                base_bonus = int(base_bonus * scales.get(attribute, 1.0))
                 passive_rate = self._pet_passive_attribute_rate(pet, attribute.value)
                 passive_bonus = base_bonus * passive_rate // 100
                 result[attribute.value] += base_bonus + passive_bonus
@@ -52436,36 +53749,68 @@ class FakeFlashSession:
             )
         return total
 
+    # --- a pet's bonus is linear in its potential: the original curve's value at PET_FREE_POTENTIAL (what the budget below is calibrated on), scaled by potential / PET_FREE_POTENTIAL.
+    PET_FREE_POTENTIAL = 6_200
+    # what a pet's bonus is multiplied by so that three attached pets at full dream reach the budget: 通灵兽 (忍犬, 蛤蟆, 忍蛇) 20万 / 10万 / 70万, 尾兽 100万 / 55万 / 300万
+    PET_BUDGET_SCALE = {
+        "summon": {CultivationAttribute.ATTACK: 4.42, CultivationAttribute.DEFENCE: 2.59, CultivationAttribute.MAX_HP: 5.68},
+        "tailed": {CultivationAttribute.ATTACK: 22.1, CultivationAttribute.DEFENCE: 14.3, CultivationAttribute.MAX_HP: 24.3},
+    }
+
+    @classmethod
+    def _linear_potential_bonus(cls, curve, potential: int, level: int) -> int:
+        return int(curve(cls.PET_FREE_POTENTIAL, level) * max(0, potential) / cls.PET_FREE_POTENTIAL)
+
+    @classmethod
+    def _pet_attack_bonus(cls, potential: int, level: int) -> int:
+        return cls._linear_potential_bonus(cls._pet_attack_curve, potential, level)
+
+    @classmethod
+    def _pet_defence_bonus(cls, potential: int, level: int) -> int:
+        return cls._linear_potential_bonus(cls._pet_defence_curve, potential, level)
+
+    @classmethod
+    def _pet_critical_bonus(cls, potential: int, level: int) -> int:
+        return cls._linear_potential_bonus(cls._pet_critical_curve, potential, level)
+
+    @classmethod
+    def _pet_hp_bonus(cls, potential: int, level: int) -> int:
+        return cls._linear_potential_bonus(cls._pet_hp_curve, potential, level)
+
+    @classmethod
+    def _pet_mp_bonus(cls, potential: int, level: int) -> int:
+        return cls._linear_potential_bonus(cls._pet_mp_curve, potential, level)
+
     @staticmethod
-    def _pet_attack_bonus(potential: int, level: int) -> int:
+    def _pet_attack_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue attack/evasion curve."""
         if potential > 1400:
             potential = potential * 0.82 + 213
         return max(0, int((2 * potential / 300 + 0.003) * level + 0.0000388 * potential**2 + 0.018 * potential - 0.231))
 
     @staticmethod
-    def _pet_defence_bonus(potential: int, level: int) -> int:
+    def _pet_defence_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue defence curve."""
         if potential > 1400:
             potential = potential * 0.772 + 346
         return max(0, int((0.006 * potential - 0.005) * level + 0.000032 * potential**2 + 0.008 * potential + 0.905))
 
     @staticmethod
-    def _pet_critical_bonus(potential: int, level: int) -> int:
+    def _pet_critical_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue critical curve."""
         if potential > 1000:
             potential = potential * 0.5 + 500
         return max(0, int((0.0005 * potential - 0.004) * level + 0.0000121 * potential**2 - 0.007 * potential + 5.634))
 
     @staticmethod
-    def _pet_hp_bonus(potential: int, level: int) -> int:
+    def _pet_hp_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue maximum-HP curve."""
         if potential > 1400:
             potential = potential * 0.715 + 417
         return max(0, int((0.02 * potential - 0.002) * level + 0.00012 * potential**2 + 0.057 * potential - 2.803))
 
     @staticmethod
-    def _pet_mp_bonus(potential: int, level: int) -> int:
+    def _pet_mp_curve(potential: int, level: int) -> int:
         """Calculate the original PetAddValue maximum-MP curve."""
         if potential > 1400:
             potential = potential * 0.649 + 508
@@ -52796,8 +54141,10 @@ class FakeFlashSession:
             self._send_character_notice(f"灵药自动恢复{'、'.join(restored)}。")
 
     def _counts_for_lianzhan(self, monster_level: int) -> bool:
-        """A monster counts toward the 连斩 if it is at least the player's level, or if it is level 80 or more."""
-        return monster_level >= self.character.level or monster_level >= self.LIANZHAN_ALWAYS_COUNTS_FROM_LEVEL
+        """A player of level 100 or lower gets 连斩 from monsters of his level minus 15 or more, in any map; a higher player only from monsters of level 100 or more."""
+        if self.character.level <= self.LIANZHAN_LOW_LEVEL_PLAYER_UP_TO:
+            return monster_level >= self.character.level - self.LIANZHAN_LEVEL_MARGIN
+        return monster_level >= self.LIANZHAN_HIGH_LEVEL_MONSTER_FROM
 
     def _lianzhan_config(self) -> dict[str, Any]:
         raw = GAME_DATA_CATALOG.raw_etc.get("Lianzhan")
@@ -52859,7 +54206,7 @@ class FakeFlashSession:
             self.store.save()
             self._send_lianzhan_stage()
 
-    def _advance_lianzhan_kill(self, *, defer_save: bool = False) -> None:
+    def _advance_lianzhan_kill(self) -> None:
         now = time.monotonic()
         self._refresh_lianzhan(now)
         self.lianzhan_count = min(LIANZHAN_MAX_COUNT, self.lianzhan_count + 1)
@@ -52877,10 +54224,7 @@ class FakeFlashSession:
             self.store.state.progression.lianzhan_buff_expires_at = int(time.time()) + cooldown
             self._send_lianzhan_stage()
             self._send_character_notice(f"达成{self.lianzhan_count}连斩！")
-        if defer_save:
-            self._schedule_combat_save(now)
-        else:
-            self.store.save()
+        self.store.save()
         self.store.state.progression.lianzhan_best = max(
             self.store.state.progression.lianzhan_best,
             self.lianzhan_count,
@@ -53011,6 +54355,90 @@ class FakeFlashSession:
             f"{self._encode_pet_update(pet)}"
         )
         return True
+
+    def _use_potential_charms(
+        self,
+        slot: int,
+        definition: ItemDefinition,
+        selection: dict[str, Any] | None,
+        requested_count: int,
+    ) -> None:
+        """Use up to `requested_count` 通灵潜力符 (or one 潜力扩容符) in one step: one bag update, one pet update."""
+        pet = self._active_pet_for_item()
+        if pet is None:
+            self._send_system_chat("请先选择一只宠物。")
+            return
+        if definition.item_id == POTENTIAL_EXPANSION_TALISMAN_ID:
+            self._use_potential_expansion(slot, definition, pet)
+            return
+        attr = selection.get("potent") if isinstance(selection, dict) else None
+        if attr not in {"atk", "def", "dex", "str"}:
+            self._send_system_chat("请选择需要提升的通灵兽属性。")
+            return
+        gain = max(0, self._safe_int(definition.parameters.get(attr), 0))
+        item = self.store.state.inventory.get(slot)
+        if gain <= 0 or item is None or slot <= 0 or item.item_id != definition.item_id:
+            return
+        cap = potential_talisman_cap_points(GAME_DATA_CATALOG.pet_stage(pet.item_id), pet.potential_expansions)
+        count = min(requested_count, item.quantity, (cap - pet.potential_talisman_points) // gain)
+        if count <= 0:
+            self._send_system_chat(
+                f"该通灵兽已经吃了{pet.potential_talisman_points // POTENTIAL_BIG_TALISMAN_POINTS}/{cap // POTENTIAL_BIG_TALISMAN_POINTS}张大潜力符（按大符折算），"
+                f"已到上限。可在商城购买潜力扩容符（{POTENTIAL_EXPANSION_MALL_PRICE}元宝）增加{POTENTIAL_EXPANSION_BIG_TALISMANS}张上限。"
+            )
+            return
+        added = gain * count
+        real_name, total_name = f"potential_real_{attr}", f"potential_total_{attr}"
+        with self.store.lock:
+            item.quantity -= count
+            if item.quantity == 0:
+                del self.store.state.inventory[slot]
+            pet.potential_talisman_points += added
+            setattr(pet, total_name, max(getattr(pet, real_name), getattr(pet, total_name), 0) + added)
+            setattr(pet, real_name, max(0, getattr(pet, real_name)) + added)
+            self.store.save()
+        if item.quantity == 0:
+            self._send_inventory_clear(slot, InventoryType.BAG)
+        else:
+            self._send_inventory_update(item, from_drop=0)
+        self.send_text(f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.UPDATE)}:{self._encode_pet_update(pet)}")
+        self._send_all_stats()
+        attr_name = {"atk": "攻击", "def": "防御", "dex": "灵巧", "str": "健体"}[attr]
+        self._send_character_notice(f"使用了{count}张，通灵兽{attr_name}潜力与潜力上限各提升{added}。")
+        self._advance_original_quests(
+            QuestObjectiveKind.USE_ITEM, definition.item_id, amount=count, map_id=self.character.map_id
+        )
+        self._refresh_all_original_quests()
+
+    def _buy_potential_expansion(self) -> None:
+        """Pay POTENTIAL_EXPANSION_MALL_PRICE yuanbao to raise the attached pet's 通灵潜力符 cap by POTENTIAL_EXPANSION_BIG_TALISMANS."""
+        pet = self._active_pet_for_item()
+        if pet is None:
+            self._send_system_chat("请先选择一只宠物。")
+            return
+        if self.store.state.cash_money < POTENTIAL_EXPANSION_MALL_PRICE:
+            self._send_native_server_message(f"元宝不足! 需要{POTENTIAL_EXPANSION_MALL_PRICE}元宝", 5)
+            return
+        with self.store.lock:
+            self.store.state.cash_money -= POTENTIAL_EXPANSION_MALL_PRICE
+            pet.potential_expansions += 1
+            self.store.save()
+        self.handle_cash_money("")
+        self.send_text(f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.UPDATE)}:{self._encode_pet_update(pet)}")
+        cap = potential_talisman_cap_points(GAME_DATA_CATALOG.pet_stage(pet.item_id), pet.potential_expansions)
+        self._send_character_notice(f"潜力符上限已提升到{cap // POTENTIAL_BIG_TALISMAN_POINTS}张（按大符折算）。")
+
+    def _use_potential_expansion(self, slot: int, definition: ItemDefinition, pet: PetState) -> None:
+        """One 潜力扩容符 raises how many 通灵潜力符 this pet may take by POTENTIAL_EXPANSION_BIG_TALISMANS."""
+        with self.store.lock:
+            consumed, _ = self._consume_parameter_item(slot, definition)
+            if consumed is None:
+                return
+            pet.potential_expansions += 1
+            self.store.save()
+        cap = potential_talisman_cap_points(GAME_DATA_CATALOG.pet_stage(pet.item_id), pet.potential_expansions)
+        self.send_text(f"{op(ServerOpcode.PET_ACTION)}:{op(PetResponseAction.UPDATE)}:{self._encode_pet_update(pet)}")
+        self._send_character_notice(f"潜力符上限已提升到{cap // POTENTIAL_BIG_TALISMAN_POINTS}张（按大符折算）。")
 
     def _use_cultivation_blessing(
         self,
@@ -53353,6 +54781,8 @@ class FakeFlashSession:
             return None
         consume_count = max(1, int(consume_count))
         rewards = self._authored_gift_reward_rows(definition)
+        if kind != "libao_select":
+            rewards = [reward for reward in rewards if reward["item_id"] not in MODELLESS_TRANSFORM_CARD_IDS]
         for reward in rewards:
             reward["announcement_probability_ppm"] = (
                 self._gift_reward_probability_ppm(reward, rewards)
@@ -53380,6 +54810,9 @@ class FakeFlashSession:
                 self._send_character_notice(
                     "\u8bf7\u5148\u5728\u81ea\u9009\u793c\u5305\u4e2d\u9009\u62e9\u4e00\u4ef6\u5956\u52b1\u3002"
                 )
+                return 0
+            if rewards[selected_index]["item_id"] in MODELLESS_TRANSFORM_CARD_IDS:
+                self._send_character_notice("这件奖励暂时不能领取，请选择别的。")
                 return 0
             rewards = [rewards[selected_index]]
             # A manually selected reward has no random rarity, even when the
@@ -53668,7 +55101,7 @@ class FakeFlashSession:
                 ServerOpcode.LUN_HUI_YAN, "轮眼", "LunHuiYan"
             )
             return True
-        if kind in {"pet_potent", "wuxing", "zizhi", "huolishendan", "pet_dream"}:
+        if kind in {"wuxing", "zizhi", "huolishendan", "pet_dream"}:
             if pet is None:
                 self._send_system_chat("请先选择一只宠物。")
                 return True
@@ -53685,31 +55118,11 @@ class FakeFlashSession:
             if kind == "pet_dream" and pet.dream >= 100:
                 self._send_system_chat("当前宠物梦幻灵珠进度已经达到满值。")
                 return True
-            selected_attr: str | None = None
-            if kind == "pet_potent":
-                raw_attr = selection.get("potent") if isinstance(selection, dict) else None
-                if raw_attr in {"atk", "def", "dex", "str"}:
-                    selected_attr = raw_attr
-                else:
-                    self._send_system_chat("请选择需要提升的通灵兽属性。")
-                    return True
             with self.store.lock:
                 consumed, _ = self._consume_parameter_item(slot, definition)
                 if consumed is None:
                     return True
-                if kind == "pet_potent":
-                    attr = selected_attr
-                    # Potential charms use GameData gain verbatim. Do not restore
-                    # the legacy gain *= 10 multiplier.
-                    gain = max(0, self._safe_int(params.get(attr), 0))
-                    total_name = f"potential_total_{attr}"
-                    real_name = f"potential_real_{attr}"
-                    old_real = max(0, getattr(pet, real_name))
-                    old_total = max(old_real, getattr(pet, total_name), 0)
-                    new_total = old_total + gain
-                    setattr(pet, total_name, new_total)
-                    setattr(pet, real_name, min(new_total, old_real + gain))
-                elif kind == "wuxing":
+                if kind == "wuxing":
                     pet.savvy = 100
                 elif kind == "zizhi":
                     maximum = GAME_DATA_CATALOG.get_pet_maximum_potential(
@@ -53743,9 +55156,6 @@ class FakeFlashSession:
                 self._send_character_notice("通灵兽悟性已提升至满值 100。")
             elif kind == "zizhi":
                 self._send_character_notice("通灵兽四项潜力已提升至当前满值。")
-            elif kind == "pet_potent":
-                attr_name = {"atk": "攻击", "def": "防御", "dex": "灵巧", "str": "健体"}.get(selected_attr, "")
-                self._send_character_notice(f"通灵兽{attr_name}潜力与潜力上限均已提升。")
             return True
         if kind == "vip_card":
             now = int(time.time())
@@ -54039,6 +55449,9 @@ class FakeFlashSession:
         definition = GAME_DATA_CATALOG.get_item_definition(requested_item_id)
         if definition is None or self.character.level < definition.required_level:
             return
+        if requested_item_id == POTENTIAL_EXPANSION_TALISMAN_ID and slot == 0:
+            self._buy_potential_expansion()      # the 潜力提升 window's 元宝解锁上限 button: no item in the bag
+            return
         if definition.mp_restore > 0 and self._is_mp_sealed():
             self._send_item_cooldown(requested_item_id, 0, 0)
             self._send_system_chat("五行封印期间无法使用回复查克拉的药品。")
@@ -54077,6 +55490,9 @@ class FakeFlashSession:
                 self.handle_item_move(
                     f"{op(ClientOpcode.ITEM_MOVE)}:0:{slot}:{op(equipment.position)}"
                 )
+            return
+        if requested_item_id in BYAKUGAN_ESSENCE_IDS:
+            self._use_byakugan_essence(requested_item_id, consume_count)
             return
         if definition.use_type.lower() == "rouquan" or self._is_rouquan_progress_item(
             requested_item_id
@@ -54142,6 +55558,9 @@ class FakeFlashSession:
             if inventory_item is not None and inventory_item.item_id == requested_item_id
             else 0
         )
+        if definition.use_type.lower() == "pet_potent":
+            self._use_potential_charms(slot, definition, gift_selection, consume_count)
+            return
         if self._use_parameterized_item(slot, definition, gift_selection):
             consumed_count = max(
                 0,
@@ -54392,6 +55811,9 @@ class FakeFlashSession:
         except ValueError:
             return
         skill_id = self._safe_int(fields[1], 0)
+        to_limit = skill_id >= UPGRADE_TO_LIMIT_FLAG          # the 一键升级 button asks for every level the skill can reach
+        if to_limit:
+            skill_id -= UPGRADE_TO_LIMIT_FLAG
         definition = GAME_DATA_CATALOG.get_skill_definition(skill_id)
         if definition is None or not (
             skill_id < 10_000
@@ -54402,7 +55824,7 @@ class FakeFlashSession:
         if action == SkillChangeAction.LEARN:
             self._learn_skill(definition)
         elif action == SkillChangeAction.UPGRADE:
-            self._upgrade_skill(definition)
+            self._upgrade_skill(definition, to_limit=to_limit)
 
     def _send_item_cooldown(self, item_id: int, cool_type: int, seconds: int) -> None:
         """Replay the original item-specific cooldown contract."""
@@ -54553,6 +55975,9 @@ class FakeFlashSession:
             and project_prerequisite not in self.store.state.skills
         ):
             return "请先学习前置特别忍术。"
+        gate = SECRET_ART_GATES.get(definition.skill_id)
+        if gate is not None and not self._mai_gate_opened(gate[0], gate[1]):
+            return f"需要先开启{gate[2]}。"
         current_mai_list = self._current_mai_list_id()
         opened_mai = (
             current_mai_list * 8
@@ -54589,42 +56014,51 @@ class FakeFlashSession:
             return f"需要家族贡献 {definition.required_family_contribution}。"
         return ""
 
-    def _upgrade_skill(self, definition: SkillDefinition) -> None:
-        """Raise a skill after paying coins and the mastery-adjusted essence cost."""
+    def _upgrade_skill_one_level(self, skill: SkillState, definition: SkillDefinition) -> str:
+        """Raise the skill one level for its coins and the mastery-adjusted essence; the reason it cannot, or "" when it was raised."""
+        if skill.level >= len(EXP_BY_LEVEL) - 1:
+            return "角色等级不足，暂时不能继续升级这个技能。"
+        next_level = skill.level + 1
+        if self.character.level < next_level:
+            return f"角色需要达到 {next_level} 级才能升级这个技能。"
+        money_cost, mastery_required = definition.upgrade_requirements(next_level)
+        if money_cost <= 0 or mastery_required <= 0:
+            return "这个技能不能继续升级。"
+        essence_cost = mastery_required - max(0, min(skill.master_level, mastery_required))
+        if self.character.zq < essence_cost:
+            return f"查克拉精华不足，还需要 {essence_cost}点。"
+        if self.store.state.money < money_cost:
+            return "金币不足，无法升级技能。"
+        self.store.state.money -= money_cost
+        self.character.zq -= essence_cost
+        skill.level += 1
+        skill.master_level = 0
+        return ""
+
+    def _upgrade_skill(self, definition: SkillDefinition, *, to_limit: bool = False) -> None:
+        """Raise a skill one level, or (to_limit) as many levels as its coins, essence and the character's level allow."""
         if definition.skill_id in NON_UPGRADABLE_BOND_SKILL_IDS:
             self._send_character_notice("羁绊忍术随羁绊阶段解锁，不能手动升级。")
             return
+        raised, refusal = 0, ""
         with self.store.lock:
             skill = self.store.state.skills.get(definition.skill_id)
             if skill is None:
                 self._send_system_chat("请先学习这个技能。")
                 return
-            max_level = len(EXP_BY_LEVEL) - 1
-            if skill.level >= max_level:
-                self._send_system_chat("角色等级不足，暂时不能继续升级这个技能。")
-                return
-            next_level = skill.level + 1
-            if self.character.level < next_level:
-                self._send_system_chat(f"角色需要达到 {next_level} 级才能升级这个技能。")
-                return
-            money_cost, mastery_required = definition.upgrade_requirements(next_level)
-            if money_cost <= 0 or mastery_required <= 0:
-                return
-            current_mastery = max(0, min(skill.master_level, mastery_required))
-            essence_cost = mastery_required - current_mastery
-            if self.character.zq < essence_cost:
-                self._send_system_chat(
-                    f"查克拉精华不足，还需要 {essence_cost}点。"
-                )
-                return
-            if self.store.state.money < money_cost:
-                self._send_system_chat("金币不足，无法升级技能。")
-                return
-            self.store.state.money -= money_cost
-            self.character.zq -= essence_cost
-            skill.level += 1
-            skill.master_level = 0
-            self.store.save()
+            while True:
+                refusal = self._upgrade_skill_one_level(skill, definition)
+                if refusal:
+                    break
+                raised += 1
+                if not to_limit:
+                    break
+            if raised:
+                self.store.save()
+        if refusal and not (to_limit and (raised or self._upgrade_all_notice_is_recent())):
+            self._send_system_chat(refusal)
+        if not raised:
+            return
         self._send_skill_update(skill)
         self._send_stats(
             {
@@ -54633,6 +56067,13 @@ class FakeFlashSession:
             }
         )
         self._send_all_stats()
+
+    def _upgrade_all_notice_is_recent(self) -> bool:
+        """The 一键升级 button asks once per skill; only the first refusal of a burst is shown."""
+        now = time.monotonic()
+        recent = now - self.last_upgrade_all_notice_at < 2.0
+        self.last_upgrade_all_notice_at = now
+        return recent
 
     def _consume_bag_item(self, item_id: int) -> tuple[InventoryItem | None, bool]:
         """Consume one matching positive-slot item and report whether its stack vanished."""
@@ -55098,8 +56539,8 @@ class FakeFlashSession:
     BULK_SELL_POTION_MENU_BASE = 7_700
     BULK_SELL_CARD_MENU_BASE = 7_800
     QUICK_SELL_MENU_BASE = 7_600
-    QUICK_SALE_ANY_LEVEL_FROM = 120       # the window's last level option (120) sells equipment of any level
-    QUICK_SELL_MENU_JADE = 5
+    QUICK_SALE_ANY_LEVEL_FROM = 180       # the window's last level option (180) sells equipment of any level
+    QUICK_SELL_MENU_JADE = 6
     BULK_SELL_ALL = 99
     INSECT_ITEM_ID_RANGE = range(1_310_000, 1_320_000)
     INSECT_SELL_PRICE = 1
@@ -55461,9 +56902,9 @@ class FakeFlashSession:
             return
         if (
             active_npc.template_id == SIX_PATHS_NPC_ID
-            and self.SIX_PATHS_MENU_BASE <= raw_action < self.SIX_PATHS_MENU_BASE + self.SIX_PATHS_MENU_MAX_ROWS
+            and self.STONE_SHOP_MENU_BASE <= raw_action < self.STONE_SHOP_MENU_BASE + len(STONE_SHOP)
         ):
-            self._upgrade_to_six_paths(active_npc, raw_action - self.SIX_PATHS_MENU_BASE)
+            self._buy_stones(active_npc, raw_action - self.STONE_SHOP_MENU_BASE)
             return
         if self._is_merchant_npc(active_npc.template_id) and raw_action in (
             self.GIFTS_OPEN_ACTION, self.GIFTS_DESTROY_ASK_ACTION, self.GIFTS_DESTROY_ACTION,
@@ -55503,8 +56944,8 @@ class FakeFlashSession:
             self._send_destroy_stones_menu(active_npc)
         elif action == NpcMenuAction.CLEAR_GIFT_PACKS and self._is_merchant_npc(active_npc.template_id):
             self._send_clear_gifts_menu(active_npc)
-        elif action == NpcMenuAction.SIX_PATHS_UPGRADE and active_npc.template_id == SIX_PATHS_NPC_ID:
-            self._send_six_paths_menu(active_npc)
+        elif action == NpcMenuAction.STONE_SHOP and active_npc.template_id == SIX_PATHS_NPC_ID:
+            self._send_stone_shop_menu(active_npc)
         elif bulk_sell_kind and self._is_merchant_npc(active_npc.template_id):
             self._send_bulk_sell_menu(active_npc, bulk_sell_kind)
         elif action == NpcMenuAction.DEDUP_TRANSFORM_CARDS and self._is_merchant_npc(active_npc.template_id):
@@ -55788,7 +57229,17 @@ class FakeFlashSession:
         self.scheduled_warfield_section = ""
         self.scheduled_warfield_return_map_id = None
         self.scheduled_warfield_return_position = None
+        self.warfield_clock_started = False
         self.pvp_mode = 1
+
+    def _show_warfield_clock_when_due(self, seconds_left: int, place: str) -> None:
+        """The countdown the client shows over the player's head ("即将关闭，倒计时：N"), started once for the last WARFIELD_CLOCK_SECONDS before a battlefield or a hidden map
+        ends, together with a chat line that names the place."""
+        if seconds_left <= WARFIELD_CLOCK_SECONDS and not self.warfield_clock_started:
+            self.warfield_clock_started = True
+            seconds = max(1, seconds_left)
+            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{seconds}")
+            self._send_system_chat(f"{place}即将关闭，{seconds}秒后将被传送出去。")
 
     def _enter_scheduled_warfield(self, section_name: str, label: str) -> bool:
         """Validate and enter one GameData-authored recurring battlefield."""
@@ -55838,7 +57289,6 @@ class FakeFlashSession:
         self.scheduled_warfield_section = section_name
         self.pvp_mode = 5
         self._warp_to_map(map_id)
-        self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
         self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:9:0:-:{remaining}")
         self._send_native_server_message(
             f"已进入{label}，活动结束后将自动返回。", 16
@@ -55954,8 +57404,8 @@ class FakeFlashSession:
             self.scheduled_warfield_return_map_id = DEFAULT_MAP_ID
             self.scheduled_warfield_return_position = None
             self.pvp_mode = 5
-            self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:8:{remaining}")
             self.send_text(f"{op(ServerOpcode.OPEN_PVP_ACTION)}:9:0:-:{remaining}")
+        self._show_warfield_clock_when_due(remaining, label)
 
     def _enter_artifact_warfield(self) -> None:
         """Enter the 神器战场 while it is open; anyone of level may go in and the bosses drop the swords."""
@@ -56067,13 +57517,14 @@ class FakeFlashSession:
             )
 
     def _tick_artifact_war(self) -> None:
-        phase, _, season_key = self._artifact_war_phase()
+        phase, remaining, season_key = self._artifact_war_phase()
         if phase != "open":
             self._settle_artifact_war()                   # before the season changes under the holder
         if self.hub is not None:
             with self.hub.lock:
                 self._prepare_artifact_war_season_locked(season_key, phase)
         if phase == "open":
+            self._show_warfield_clock_when_due(remaining, "神器战场")
             self._sync_artifact_war_drop()
             if time.monotonic() - self.artifact_war_last_exp_at >= 30:
                 self.artifact_war_last_exp_at = time.monotonic()
@@ -56389,6 +57840,18 @@ class FakeFlashSession:
         if action == op(LingQiAction.COMBINE):
             self._combine_ling_qi()
             return
+        if action == op(LingQiAction.FACE_LIST):
+            self._send_ling_qi_sub_page()
+            return
+        if action == op(LingQiAction.SUB_EQUIP):
+            self._equip_ling_qi_from_bag(
+                self._safe_int(fields[1], 0) if len(fields) > 1 else 0,
+                self._safe_int(fields[2], -1) if len(fields) > 2 else -1,
+            )
+            return
+        if action == op(LingQiAction.SUB_UNEQUIP):
+            self._unequip_ling_qi_place(self._safe_int(fields[1], 0) if len(fields) > 1 else 0)
+            return
         if len(fields) < 3:
             return
         item_id = self._safe_int(fields[1], 0)
@@ -56408,6 +57871,90 @@ class FakeFlashSession:
             self._spiritualize_ling_qi(item)
         elif action == op(LingQiAction.WASH):
             self._wash_ling_qi(item)
+
+    def _ling_qi_in_bag(self) -> list[tuple[int, int]]:
+        """(bag slot, item id) of every 灵器 waiting in the bag, in slot order."""
+        with self.store.lock:
+            return sorted(
+                (slot, item.item_id)
+                for slot, item in self.store.state.inventory.items()
+                if slot > 0 and self._inventory_item_section(item) == "LingQi"
+            )
+
+    def _worn_ling_qi_ids(self) -> list[int]:
+        """Item ids of every worn 灵器: the character page's first, then the four places of the 灵器 tab (0 for an empty place)."""
+        main = self.store.state.inventory.get(op(EquipmentPosition.LING_QI))
+        return [main.item_id if main else 0, *(item.item_id if item else 0 for item in self.store.state.ling_qi_subs)]
+
+    def _send_ling_qi_sub_page(self) -> None:
+        """Answer the 灵器 tab: no 外观 rows (the client's face list stays empty), the worn 八咫镜 and 灵器, then the 灵器 in the bag."""
+        in_bag = self._ling_qi_in_bag()[:LING_QI_SUB_PAGE_ROWS]
+        worn = self._worn_ling_qi_ids()
+        mirror = self.store.state.inventory.get(op(EquipmentPosition.REN_JU))
+        body = bytearray(struct.pack("<Biii", op(LingQiAction.FACE_LIST), 0, 0, mirror.item_id if mirror else 0))
+        body.extend(struct.pack(f"<{1 + LING_QI_SUB_PLACES}i", *worn))
+        body.extend(struct.pack("<i", len(in_bag)))
+        for slot, item_id in in_bag:
+            body.extend(struct.pack("<ii", slot, item_id))
+        self.send_original_packet(ServerOpcode.LING, bytes(body))
+
+    def _equip_ling_qi_from_bag(self, slot: int, place: int = -1) -> None:
+        """Wear the 灵器 in bag `slot` in `place` (0 the character page's, 1 to 4 the tab's); -1 takes the first empty one, or the first when all are full."""
+        with self.store.lock:
+            item = self.store.state.inventory.get(slot)
+            if slot <= 0 or item is None or self._inventory_item_section(item) != "LingQi":
+                self._send_character_notice("请选择背包里的灵器。")
+                return
+            if item.item_id in self._worn_ling_qi_ids():
+                self._send_character_notice("相同类型的灵器只能同时佩戴一件。")
+                return
+            if not self._can_equip(item, op(EquipmentPosition.LING_QI)):
+                return
+            if not 0 <= place <= LING_QI_SUB_PLACES:
+                place = next((index for index, worn_id in enumerate(self._worn_ling_qi_ids()) if worn_id == 0), 0)
+            previous = None
+            if place > 0:
+                subs = self.store.state.ling_qi_subs
+                previous = subs[place - 1]
+                item.slot = 0
+                subs[place - 1] = item
+                del self.store.state.inventory[slot]
+                if previous is not None:
+                    previous.slot = slot
+                    self.store.state.inventory[slot] = previous
+                self.store.save()
+        if place == 0:
+            self.handle_item_move(f"{op(ClientOpcode.ITEM_MOVE)}:0:{slot}:{op(EquipmentPosition.LING_QI)}")
+        else:
+            self._send_inventory_clear(slot, InventoryType.BAG)
+            if previous is not None:
+                self._send_inventory_add(previous, from_drop=0)
+            self._send_all_stats()
+        self._send_ling_qi_sub_page()
+
+    def _unequip_ling_qi_place(self, place: int) -> None:
+        """Take the worn thing off place 0 (the character page's 灵器), 1 to 4 (the tab's) or 5 (the 八咫镜) into the first free bag slot."""
+        if place in (0, LING_QI_SUB_PLACES + 1):
+            worn_position = EquipmentPosition.LING_QI if place == 0 else EquipmentPosition.REN_JU
+            self.handle_item_move(f"{op(ClientOpcode.ITEM_MOVE)}:0:{op(worn_position)}:0")
+            self._send_ling_qi_sub_page()
+            return
+        with self.store.lock:
+            subs = self.store.state.ling_qi_subs
+            item = subs[place - 1] if 1 <= place <= LING_QI_SUB_PLACES else None
+            if item is None:
+                return
+            slot = next((value for value in range(1, self.store.state.bag_capacity + 1) if value not in self.store.state.inventory), 0)
+            if slot == 0:
+                self._send_character_notice("背包已满，无法卸下灵器。")
+                return
+            item.slot = slot
+            self.store.state.inventory[slot] = item
+            subs[place - 1] = None
+            self.store.save()
+        self._send_inventory_add(item, from_drop=0)
+        self._send_all_stats()
+        self._send_ling_qi_sub_page()
 
     def handle_renju(self, read_str: str) -> None:
         """Handle the native RenJu awakening and six-fragment exchange actions."""
@@ -56629,42 +58176,55 @@ class FakeFlashSession:
         self._send_all_stats()
 
     def handle_byakugan(self, read_str: str) -> None:
-        """Answer the 白眼 page: open it, pour in 叛忍精魄, and always report the status back."""
+        """Answer the 白眼 page: open it, pour in the stage's material, break through to 转生眼, and always report the status back."""
         fields = self._request_fields(read_str, ClientOpcode.BYAKUGAN_ACTION)
         action = self._safe_int(fields[0], -1) if fields else -1
         if action == op(ByakuganRequest.OPEN):
             self._open_byakugan()
         elif action == op(ByakuganRequest.FEED):
             self._feed_byakugan()
+        elif action == op(ByakuganRequest.BREAKTHROUGH):
+            self._break_through_byakugan()
         self._send_byakugan_state()
 
     def _send_byakugan_state(self) -> None:
-        stage, progress = self._byakugan_stage(), self._byakugan_progress()
-        self.send_text(f"{op(ServerOpcode.BYAKUGAN_ACTION)}:{op(CultivationResponseAction.STATUS)}:{stage}:{progress}")
+        stage, progress, blessing = self._byakugan_stage(), self._byakugan_progress(), self._byakugan_blessing()
+        self.send_text(f"{op(ServerOpcode.BYAKUGAN_ACTION)}:{op(CultivationResponseAction.STATUS)}:{stage}:{progress}:{blessing}")
 
     def _byakugan_stage(self) -> int:
         return max(0, self.store.state.progression.stages.get(BYAKUGAN_STATE_KEY, 0))
 
     def _byakugan_requirement(self) -> int:
-        return GAME_DATA_CATALOG.cultivation_progress_requirement(BYAKUGAN_CONFIG, BYAKUGAN_OPEN_STAGE)
+        """What the bar of the stage the 白眼 is in takes (the first stage's before it is opened)."""
+        return GAME_DATA_CATALOG.cultivation_progress_requirement(BYAKUGAN_CONFIG, max(BYAKUGAN_OPEN_STAGE, self._byakugan_stage()))
+
+    def _byakugan_blessing(self) -> int:
+        return max(0, self.store.state.progression.stage_progress.get(BYAKUGAN_BLESSING_KEY, 0))
 
     def _byakugan_progress(self) -> int:
         progress = self.store.state.progression.stage_progress.get(BYAKUGAN_STATE_KEY, 0)
         return min(self._byakugan_requirement(), max(0, progress))
 
     def _byakugan_complete(self) -> bool:
+        """A full first stage, or any later stage, is a full 白眼 (its 柔拳 and 八卦空掌 bonuses stay once the 转生眼 is reached)."""
+        if self._byakugan_stage() >= BYAKUGAN_TENSEIGAN_STAGE:
+            return True
         requirement = self._byakugan_requirement()
         opened = self._byakugan_stage() >= BYAKUGAN_OPEN_STAGE
         return opened and requirement > 0 and self._byakugan_progress() >= requirement
 
     def _byakugan_attributes(self) -> dict[str, int]:
-        """The 白眼's stats, growing with the filled share of its bar."""
-        requirement = self._byakugan_requirement()
-        if self._byakugan_stage() < BYAKUGAN_OPEN_STAGE or requirement <= 0:
+        """The stats of the finished stages in full plus those of the current one, growing with the filled share of its bar."""
+        stage, requirement = self._byakugan_stage(), self._byakugan_requirement()
+        if stage < BYAKUGAN_OPEN_STAGE or requirement <= 0:
             return {}
-        full = self._cultivation_attributes(BYAKUGAN_CONFIG, BYAKUGAN_OPEN_STAGE)
         progress = self._byakugan_progress()
-        return {name: value * progress // requirement for name, value in full.items()}
+        result: dict[str, int] = {}
+        for number in range(BYAKUGAN_OPEN_STAGE, stage + 1):
+            share = progress if number == stage else requirement
+            for name, value in self._cultivation_attributes(BYAKUGAN_CONFIG, number).items():
+                result[name] = result.get(name, 0) + value * share // requirement
+        return result
 
     def _byakugan_skill_damage_multiplier(self, skill_definition: object) -> int:
         """八卦空掌 hits twice as hard with a full 白眼."""
@@ -56674,8 +58234,8 @@ class FakeFlashSession:
         )
         return BYAKUGAN_PALM_DAMAGE_MULTIPLIER if is_palm and self._byakugan_complete() else 1
 
-    def _byakugan_stage_config(self, key: str) -> dict[str, Any]:
-        stage = GAME_DATA_CATALOG.get_cultivation_stage(BYAKUGAN_CONFIG, BYAKUGAN_OPEN_STAGE)
+    def _byakugan_stage_config(self, key: str, stage_number: int | None = None) -> dict[str, Any]:
+        stage = GAME_DATA_CATALOG.get_cultivation_stage(BYAKUGAN_CONFIG, stage_number or max(BYAKUGAN_OPEN_STAGE, self._byakugan_stage()))
         return stage.get(key) if isinstance(stage.get(key), dict) else {}
 
     def _open_byakugan(self) -> None:
@@ -56683,7 +58243,10 @@ class FakeFlashSession:
         if self._byakugan_stage() >= BYAKUGAN_OPEN_STAGE:
             self._send_system_chat("白眼已经激活。")
             return
-        cost = self._byakugan_stage_config("stageUp")
+        if self._cultivation_stage("柔拳", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan")) < BYAKUGAN_OPEN_ROUQUAN_STAGE:
+            self._send_system_chat("激活白眼需要柔拳达到八卦宗掌波以上。")
+            return
+        cost = self._byakugan_stage_config("stageUp", BYAKUGAN_OPEN_STAGE)
         item_id, item_count = self._safe_int(cost.get("needItemId"), 0), self._safe_int(cost.get("needItemCnt"), 0)
         if self._inventory_item_quantity(item_id) < item_count:
             self._send_system_chat(f"激活白眼需要{self._item_display_name(item_id, '柔拳灵符')}×{item_count}。")
@@ -56701,27 +58264,82 @@ class FakeFlashSession:
         )
 
     def _feed_byakugan(self) -> None:
-        """Pour as many 叛忍精魄 as the bar still takes into the 白眼."""
+        """Pour as many of the stage's material (基础精华, then 六道精华) as the bar still takes into the 白眼."""
+        material_id = self._safe_int(self._byakugan_stage_config("levelUp").get("itemId"), 0)
+        self._pour_into_byakugan(material_id, self._inventory_item_quantity(material_id))
+
+    def _use_byakugan_essence(self, item_id: int, count: int) -> None:
+        """Using a 基础精华 or 六道精华 from the bag feeds the 白眼 the way using a 精魄 feeds the 写轮眼."""
+        material_id = self._safe_int(self._byakugan_stage_config("levelUp").get("itemId"), 0)
+        if self._byakugan_stage() >= BYAKUGAN_OPEN_STAGE and item_id != material_id:
+            self._send_system_chat(f"当前白眼阶段需要使用{self._item_display_name(material_id, '对应阶段的精华')}。")
+            return
+        self._pour_into_byakugan(item_id, min(count, self._inventory_item_quantity(item_id)))
+        self._send_byakugan_state()
+
+    def _pour_into_byakugan(self, spirit_id: int, available: int) -> None:
         if self._byakugan_stage() < BYAKUGAN_OPEN_STAGE:
             self._send_system_chat("请先激活白眼。")
             return
         room = self._byakugan_requirement() - self._byakugan_progress()
         if room <= 0:
-            self._send_system_chat("白眼修炼已经圆满。")
+            self._send_system_chat("白眼修炼已经圆满，可以突破转生眼了。" if self._byakugan_stage() < BYAKUGAN_TENSEIGAN_STAGE else "转生眼修炼已经圆满。")
             return
-        spirit_id = self._safe_int(self._byakugan_stage_config("levelUp").get("itemId"), 0)
-        used = min(room, self._inventory_item_quantity(spirit_id))
+        used = min(room, available)
         if used <= 0:
-            self._send_system_chat(f"背包里没有{self._item_display_name(spirit_id, '叛忍精魄')}。")
+            self._send_system_chat(f"背包里没有{self._item_display_name(spirit_id, '修炼材料')}。")
             return
         with self.store.lock:
             inventory_changes = self._consume_inventory_quantity(spirit_id, used)
             self.store.state.progression.stage_progress[BYAKUGAN_STATE_KEY] = self._byakugan_progress() + used
+            self.store.state.progression.spirits_eaten_total += used
             self.store.save()
         self._send_inventory_changes(inventory_changes)
         self._send_all_stats()
-        if self._byakugan_complete():
-            self._send_character_notice("白眼修炼圆满：柔拳加成×5，八卦空掌伤害×2！")
+        if self._byakugan_progress() >= self._byakugan_requirement():
+            if self._byakugan_stage() >= BYAKUGAN_TENSEIGAN_STAGE:
+                self._send_character_notice("转生眼修炼圆满！")
+            else:
+                self._send_character_notice("白眼修炼圆满：柔拳加成×5，八卦空掌伤害×2！可以突破转生眼了。")
+
+    def _break_through_byakugan(self) -> None:
+        """Try the stage-up from a full 白眼 to 转生眼 with 轮回灵符: the luck grows with every failure, and the odds follow the stage's zhufu_min / zhufu_max."""
+        if self._byakugan_stage() < BYAKUGAN_OPEN_STAGE:
+            self._send_system_chat("请先激活白眼。")
+            return
+        if self._byakugan_stage() >= BYAKUGAN_TENSEIGAN_STAGE:
+            self._send_system_chat("已经是转生眼了。")
+            return
+        if not self._byakugan_complete():
+            self._send_system_chat("白眼修炼还没有圆满。")
+            return
+        stage_up = self._byakugan_stage_config("stageUp", BYAKUGAN_TENSEIGAN_STAGE)
+        item_id, item_count = self._safe_int(stage_up.get("needItemId"), 0), self._safe_int(stage_up.get("needItemCnt"), 0)
+        if self._inventory_item_quantity(item_id) < item_count:
+            self._send_system_chat(f"突破转生眼需要{self._item_display_name(item_id, '轮回灵符')}×{item_count}。")
+            return
+        blessing = self._byakugan_blessing()
+        success = self._threshold_stage_up_success(stage_up, blessing, self._safe_int(stage_up.get("prob"), 0))
+        with self.store.lock:
+            inventory_changes = self._consume_inventory_quantity(item_id, item_count)
+            progression = self.store.state.progression
+            if success:
+                progression.stages[BYAKUGAN_STATE_KEY] = BYAKUGAN_TENSEIGAN_STAGE
+                progression.stage_progress[BYAKUGAN_STATE_KEY] = 0
+                progression.stage_progress[BYAKUGAN_BLESSING_KEY] = 0
+            else:
+                limit = max(0, self._safe_int(stage_up.get("zhufu_show"), 1_000))
+                progression.stage_progress[BYAKUGAN_BLESSING_KEY] = min(limit, blessing + self.random.randint(1, 3))
+            self.store.save()
+        self._send_inventory_changes(inventory_changes)
+        self._send_all_stats()
+        if success:
+            self._broadcast_rare_event(
+                f"恭喜{self.character.name}玩家突破白眼瓶颈，觉醒了转生眼！",
+                highlights=(self.character.name, "白眼", "转生眼"),
+            )
+        else:
+            self._send_system_chat("突破失败，祝福值增加了。")
 
     # --- 仙人模式 (the rules are in sage_mode.py) ----------------------------------------------------------------
     SAGE_STATE_ATTRIBUTES = ("maxhp", "maxmp", "atk", "def", "avd", "bsk", "damage_reflect", "damage_reduce")
@@ -56940,6 +58558,42 @@ class FakeFlashSession:
             self._send_stats({StatType.ZQ: self.character.zq})
             self._send_character_notice(f"「{GAME_DATA_CATALOG.skill_names.get(skill_id) or '忍术'}」升级成了仙术！")
 
+    night_gai_until: float = 0.0
+    night_gai_next_drain_at: float = 0.0
+
+    def _night_gai_damage_multiplier(self, skill_definition: object) -> float:
+        """Twice the damage for every attack but 夜凯 itself while its state lasts."""
+        active = time.monotonic() < self.night_gai_until
+        is_night_gai = isinstance(skill_definition, SkillDefinition) and skill_definition.skill_id == NIGHT_GAI_SKILL_ID
+        return NIGHT_GAI_DAMAGE_MULTIPLIER if active and not is_night_gai else 1
+
+    def _apply_night_gai_debuffs(self, monster: MonsterState, skill_level: int) -> None:
+        """Slow a monster's walking and its attacks (see NIGHT_GAI_*)."""
+        expires_at = time.monotonic() + NIGHT_GAI_DEBUFF_MS / 1_000.0
+        for effect_type, value in (("slow", NIGHT_GAI_SLOW_PERCENT), ("reduce_atk_speed", NIGHT_GAI_ATTACK_SLOW_PERCENT)):
+            payload = {"skill_id": NIGHT_GAI_SKILL_ID, "skill_level": skill_level, "value": value, "value2": 0,
+                       "caster_id": self.character.character_id, "expires_at": expires_at, "next_tick_at": expires_at}
+            monster.skill_statuses[effect_type] = payload
+            self._send_monster_status(monster, effect_type, payload)
+
+    def _tick_night_gai(self, now: float) -> None:
+        """While 夜凯's state lasts the caster loses a share of his life every second, but never the last point."""
+        if not self.entered_game or now >= self.night_gai_until or now < self.night_gai_next_drain_at:
+            return
+        self.night_gai_next_drain_at = now + 1.0
+        if self._is_dead():
+            self.night_gai_until = 0.0
+            return
+        loss = min(self.character.hp - 1, max(1, round(self._current_max_hp() * NIGHT_GAI_DRAIN_PERCENT / 100.0)))
+        if loss <= 0:
+            return
+        with self.store.lock:
+            self.character.hp -= loss
+        self.store.save()
+        self.send_text(f"{op(ServerOpcode.DAMAGE_PLAYER)}:{self.character.character_id}:0:false:{loss}:0:0:0:0")
+        self._send_stats({StatType.HP: self.character.hp})
+        self._send_visible(f"{op(ServerOpcode.PLAYER_HP)}:{self.character.character_id}:{self._current_max_hp()}:{self.character.hp}")
+
     def _tick_sage_mode(self, now: float) -> None:
         """While the mode is on it burns 自然能量 (and ends at zero or on death); while it is off the energy gathers slowly."""
         if not self.entered_game:
@@ -57031,7 +58685,7 @@ class FakeFlashSession:
         return item_id == self._safe_int(level_up.get("itemId"), 0)
 
     def _is_rouquan_progress_item(self, item_id: int) -> bool:
-        stage = self._cultivation_stage("柔拳", 8)
+        stage = self._cultivation_stage("柔拳", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan"))
         stage_data = GAME_DATA_CATALOG.get_cultivation_stage("RouQuan", stage)
         level_up = (
             stage_data.get("levelUp")
@@ -57044,7 +58698,7 @@ class FakeFlashSession:
         self, slot: int, item_id: int, consume_count: int = 1
     ) -> None:
         """Consume the current-stage manual and apply its authored random progress."""
-        stage = self._cultivation_stage("柔拳", 8)
+        stage = self._cultivation_stage("柔拳", GAME_DATA_CATALOG.cultivation_max_stage("RouQuan"))
         stage_data = GAME_DATA_CATALOG.get_cultivation_stage("RouQuan", stage)
         level_up = (
             stage_data.get("levelUp")
@@ -57113,6 +58767,7 @@ class FakeFlashSession:
                 return
             eaten = eye_mastery.eat(self.store.state.progression.stage_progress, item_id, min(max(1, consume_count), item.quantity))
             item.quantity -= eaten
+            self.store.state.progression.spirits_eaten_total += eaten
             removed = item.quantity == 0
             if removed:
                 del self.store.state.inventory[slot]
@@ -57131,8 +58786,11 @@ class FakeFlashSession:
         requirement = GAME_DATA_CATALOG.cultivation_progress_requirement("XieLunYan", stage)
         extras = eye_mastery.full_bar_extras(stage_progress.get("写轮眼", 0), requirement) if stage == eye_mastery.STAGE else {}
         eaten = eye_mastery.eaten_bonus(stage_progress)
+        free = eye_mastery.free_extras(stage_progress)
         values = [
-            extras.get("avd", 0), extras.get("bsk", 0), stage_progress.get(eye_mastery.EATEN_KEY, 0),
+            eye_mastery.on_bar(extras.get("avd", 0) + free["avd"], eye_mastery.EVASION_MAX),
+            eye_mastery.on_bar(extras.get("bsk", 0) + free["bsk"], eye_mastery.CRITICAL_MAX),
+            stage_progress.get(eye_mastery.EATEN_KEY, 0),
             eye_mastery.limit_of(stage_progress), eaten["atk"], eaten["def"], eaten["maxhp"],
         ]
         self.send_text(f"{op(ServerOpcode.EYE_MASTERY_ACTION)}:{op(CultivationResponseAction.STATUS)}:" + ":".join(str(v) for v in values))
@@ -57172,6 +58830,7 @@ class FakeFlashSession:
                 return
             used = min(max(1, consume_count), item.quantity, requirement - current)
             item.quantity -= used
+            self.store.state.progression.spirits_eaten_total += used
             removed = item.quantity == 0
             if removed:
                 del self.store.state.inventory[slot]
@@ -57263,7 +58922,7 @@ class FakeFlashSession:
         if action == op(CultivationRequestAction.STATUS_OR_TRAIN):
             maximum_stage = (
                 GAME_DATA_CATALOG.cultivation_max_stage(config_name)
-                if config_name == "LunHuiYan"
+                if config_name in ("LunHuiYan", "RouQuan")
                 else 8
             )
             self._advance_stage_cultivation(state_key, config_name, maximum_stage, server_opcode)
@@ -57518,7 +59177,7 @@ class FakeFlashSession:
 
     SIX_PATHS_STAGE = 9
     SIX_PATHS_BAR_PERCENT_PER_BOSS = 0.5
-    SIX_PATHS_DOUBLED_ATTRIBUTES = frozenset({"maxhp", "avd", "bsk", "def", "atk"})
+    SIX_PATHS_DOUBLED_ATTRIBUTES: frozenset[str] = frozenset()      # 六道 used to start at twice the 外道 values; on the 800万 budget it starts at them
 
     def _lunhuiyan_current_attributes(self, stage: int) -> dict[str, int]:
         """轮回六道 starts at double the 外道 attributes; the rest of its bonus grows with the bar."""
@@ -57565,7 +59224,7 @@ class FakeFlashSession:
 
     JING_YAN_STAGE = 14
     JING_YAN_BASE_ATTRIBUTES = {
-        "maxhp": 600_000, "maxmp": 38_000, "atk": 152_000, "def": 76_000, "atkspeed": 40,
+        "maxhp": 478_123, "maxmp": 256_138, "atk": 683_033, "def": 204_910, "atkspeed": 40,
         "wlkspeed": 20, "anqi_trigger": 20, "damage_reflect": 20, "damage_reduce": 20,
     }
     ANY_STAGE_SPIRIT_ITEM_IDS = frozenset(SHARINGAN_SPIRIT_ITEM_IDS)
@@ -57599,6 +59258,8 @@ class FakeFlashSession:
         if stage == eye_mastery.STAGE:
             stage_progress = self.store.state.progression.stage_progress
             extras = {**eye_mastery.full_bar_extras(progress, requirement), **eye_mastery.eaten_bonus(stage_progress)}
+            for name, value in eye_mastery.free_extras(stage_progress).items():
+                extras[name] = extras.get(name, 0) + value
             for name, value in extras.items():
                 attributes[name] = attributes.get(name, 0) + value
         return attributes
@@ -57637,7 +59298,10 @@ class FakeFlashSession:
                 for name in names
             }
         if self._byakugan_complete():
-            result = {name: value * BYAKUGAN_FIST_BONUS_MULTIPLIER for name, value in result.items()}
+            result = {
+                name: value if name in BYAKUGAN_UNMULTIPLIED_ATTRIBUTES else value * BYAKUGAN_FIST_BONUS_MULTIPLIER
+                for name, value in result.items()
+            }
         return result
 
     @staticmethod
@@ -57706,6 +59370,9 @@ class FakeFlashSession:
 
     def _attempt_mai_point(self, fields: list[str]) -> None:
         """Validate and reserve one point attempt before the original delayed explosion."""
+        if len(fields) > 2 and self._safe_int(fields[2], 0) == self.MAI_OPEN_ALL_POINTS:
+            self._open_all_mai_points(self._safe_int(fields[1], -1))
+            return
         list_id = self._current_mai_list_id()
         mai_id = max(0, self._safe_int(fields[1], 0)) if len(fields) > 1 else 0
         if self.pending_mai_explosion is not None:
@@ -57813,6 +59480,66 @@ class FakeFlashSession:
             f"{str(self.pending_mai_explosion.last_point).lower()}"
         )
 
+    def _open_all_mai_points(self, mai_id: int) -> None:
+        """一键开启: open the points of one gate (every gate when mai_id < 0) in order, each attempt paying the point's 查克拉精华
+        and succeeding at the point's own rate (plus the 20% every attempt gets); a failed attempt is paid for and tried again."""
+        list_id = self._current_mai_list_id()
+        if self.pending_mai_explosion is not None:
+            self._send_system_chat("八门穴道正在倒计时，请等待本次开通结束。")
+            self._send_mai_attempt_result(list_id, max(0, mai_id), None)
+            return
+        gate_ids = [mai_id] if mai_id >= 0 else sorted(
+            self._safe_int(key, 0) for key in (GAME_DATA_CATALOG.get_mai_list(list_id).get("mai") or {})
+        )
+        opened_by_gate: dict[int, int] = {}
+        spent = failures = 0
+        any_point_left = False
+        with self.store.lock:
+            for gate_id in gate_ids:
+                points = self._mai_gate(list_id, gate_id).get("pts")
+                if not isinstance(points, dict):
+                    continue
+                ordered_points = self._mai_client_ordered_points(points)
+                key = f"八门:{list_id}:{gate_id}"
+                before = min(len(ordered_points), max(0, self.store.state.progression.stage_progress.get(key, 0)))
+                count = before
+                while count < len(ordered_points):
+                    cost = max(0, self._safe_int(ordered_points[count][1].get("zq"), 0))
+                    if self.character.zq < cost:
+                        break
+                    self.character.zq -= cost
+                    spent += cost
+                    rate = min(100, max(0, self._safe_int(ordered_points[count][1].get("prob"), 0)) + 20)
+                    if self.random.randrange(100) < rate:
+                        count += 1
+                    else:
+                        failures += 1
+                any_point_left = any_point_left or count < len(ordered_points)
+                if count != before:
+                    self.store.state.progression.stage_progress[key] = count
+                    opened_by_gate[gate_id] = count - before
+            if opened_by_gate:
+                self.store.save()
+        for gate_id in opened_by_gate:
+            self._send_mai_attempt_result(list_id, gate_id, None)
+        if not opened_by_gate:
+            if spent:
+                self._send_stats({StatType.ZQ: self.character.zq})
+            self._send_system_chat(
+                f"查克拉精华不足，{failures} 次开通失败，消耗查克拉精华 {spent}。" if spent
+                else ("查克拉精华不足。" if any_point_left else "这里的八门穴位已经全部开通。")
+            )
+            return
+        self._grant_mai_shared_experience(sum(opened_by_gate.values()))
+        self._send_mai_character_progress(list_id)
+        self._send_stats({StatType.ZQ: self.character.zq})
+        self._send_all_stats()
+        self._send_mai_statistics()
+        self._send_system_chat(
+            f"一键开启：开通了 {sum(opened_by_gate.values())} 个穴位，失败 {failures} 次，消耗查克拉精华 {spent}。"
+            + ("精华不足，剩下的穴位没有开通。" if any_point_left else "")
+        )
+
     def _send_mai_attempt_result(
         self,
         list_id: int,
@@ -57890,8 +59617,8 @@ class FakeFlashSession:
             monster.hp = 0
             self._handle_monster_killed(monster)
 
-    def _grant_mai_shared_experience(self) -> None:
-        """Adapt the original nearby-player share reward to the local on-map character."""
+    def _grant_mai_shared_experience(self, point_count: int = 1) -> None:
+        """Adapt the original nearby-player share reward to the local on-map character, for each point just opened."""
         amount = max(
             1,
             self.character.level
@@ -57904,10 +59631,10 @@ class FakeFlashSession:
             amount = amount * 3 // 2
         with self.store.lock:
             progression = self.store.state.progression
-            progression.mai_shared_exp += amount
-            progression.mai_shared_exp_count += 1
+            progression.mai_shared_exp += amount * point_count
+            progression.mai_shared_exp_count += point_count
             self.store.save()
-        self._grant_experience(amount)
+        self._grant_experience(amount * point_count)
 
     def _level_up_mai(self) -> None:
         """Consume the authored talisman and ZQ costs after every current point is open."""
@@ -58022,6 +59749,40 @@ class FakeFlashSession:
             )
             total += min(len(points), max(0, saved))
         return total
+
+    def _jie_yin_completed_seals(self) -> int:
+        """Seals fully trained: every stage already passed, plus the last stage once its bar is full."""
+        progression = self.store.state.progression
+        stage = self._cultivation_stage("结印", self.JIE_YIN_MAX_STAGE)
+        completed = stage - 1
+        if stage >= self.JIE_YIN_MAX_STAGE:
+            _, required = self._jie_yin_stage_requirements(stage)
+            completed += progression.stage_progress.get("结印", 0) >= required
+        return completed
+
+    def _mai_gate_opened(self, list_id: int, mai_id: int) -> bool:
+        """Whether every point of one gate of one list is open."""
+        mai_root = GAME_DATA_CATALOG.get_mai_list(list_id).get("mai")
+        gate = mai_root.get(str(mai_id)) if isinstance(mai_root, dict) else None
+        points = gate.get("pts") if isinstance(gate, dict) else None
+        if not isinstance(points, dict) or not points:
+            return False
+        return self.store.state.progression.stage_progress.get(f"八门:{list_id}:{mai_id}", 0) >= len(points)
+
+    def _mai_opened_gate_count(self, list_id: int) -> int:
+        """Count the gates of one list whose every point is open (the 表·八门 achievements count one per gate)."""
+        mai_root = GAME_DATA_CATALOG.get_mai_list(list_id).get("mai")
+        if not isinstance(mai_root, dict):
+            return 0
+        stage_progress = self.store.state.progression.stage_progress
+        return sum(
+            1
+            for raw_mai_id, gate in mai_root.items()
+            if isinstance(gate, dict)
+            and isinstance(gate.get("pts"), dict)
+            and gate["pts"]
+            and stage_progress.get(f"八门:{list_id}:{raw_mai_id}", 0) >= len(gate["pts"])
+        )
 
     def _mai_cumulative_exploded_point_count(self, list_id: int) -> int:
         """Keep completed prior tiers visible after an Eight Gates breakthrough."""
@@ -58228,28 +59989,7 @@ class FakeFlashSession:
             ItemChangeAction.RESET_MYTH_WUXING,
             ItemChangeAction.RESET_MYTH_FORGE,
         }:
-            item = self.store.state.inventory.get(slot)
-            definition = (
-                GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
-                if item is not None
-                else None
-            )
-            if (
-                item is None
-                or definition is None
-                or not self._supports_standard_equipment_forge(definition)
-            ):
-                self._send_system_chat("请先放入可进行神话锻造的普通角色装备。")
-                return
-            if action == ItemChangeAction.WASH_MYTH_ATTRIBUTES:
-                quality = self._safe_int(fields[2], 0) if len(fields) > 2 else 0
-                self._forge_myth_attribute(item, quality)
-            elif action == ItemChangeAction.SELECT_MYTH_ATTRIBUTES:
-                self._send_myth_attribute_result(item, ForgeResult.SUCCESS)
-            elif action == ItemChangeAction.RESET_MYTH_WUXING:
-                self._reset_myth_wuxing(item)
-            else:
-                self._reset_myth_forge(item)
+            self._send_system_chat("神话装备已经取消。")
             return
         if action in (ItemChangeAction.INLAY, ItemChangeAction.INLAY_JADE) and len(fields) > 2:
             self._inlay_equipment_stone(slot, self._safe_int(fields[2], 0))
@@ -58303,130 +60043,6 @@ class FakeFlashSession:
             self._send_system_chat("该装备只支持自身专属玩法，不能使用普通装备打造。")
             return
         handler(item, definition, fields)
-
-    def _send_myth_attribute_result(
-        self,
-        item: InventoryItem,
-        result: ForgeResult,
-    ) -> None:
-        attributes = "@".join(
-            f"{values[0]}&{values[1]}"
-            for values in item.myth_attributes
-            if len(values) >= 2
-        ) or "-"
-        self.send_text(
-            f"{op(ServerOpcode.WASH_MYTH_ATTRIBUTE_RESULT)}:{item.slot}:"
-            f"{op(result)}:{attributes}:{item.myth_forge_count}:"
-            f"{item.myth_forge_type}:{item.myth_skill_id}:"
-            f"{item.myth_skill_level}:{item.myth_wuxing}:"
-            f"{item.myth_wuxing_level}"
-        )
-
-    def _forge_myth_attribute(self, item: InventoryItem, quality: int) -> None:
-        """Settle the five-step myth forge contract exposed by the Nya client."""
-        material_ids = {1: 16_000_185, 2: 16_000_186, 3: 16_000_187}
-        value_ranges = {1: (2, 5), 2: (5, 10), 3: (10, 18)}
-        material_id = material_ids.get(quality, 0)
-        if material_id <= 0:
-            self._send_system_chat("请先选择普通、精良或完美锻造品质。")
-            return
-        if item.myth_forge_count >= 5:
-            self._send_system_chat("该装备的五条神话属性已经锻造完成。")
-            self._send_myth_attribute_result(item, ForgeResult.FAILURE)
-            return
-        if self._inventory_item_quantity(material_id) < 1:
-            self._send_system_chat("神话属性锻造石不足。")
-            return
-        gold_cost = 5_000_000
-        if self.store.state.money < gold_cost:
-            self._send_system_chat("金币不足，需要5000000金币。")
-            return
-        success_rates = (100, 80, 60, 40, 20)
-        success_rate = success_rates[item.myth_forge_count]
-        with self.store.lock:
-            changes = self._consume_inventory_quantity(material_id, 1)
-            self.store.state.money -= gold_cost
-            succeeded = self.random.randrange(100) < success_rate
-            if succeeded:
-                used_types = {
-                    values[0]
-                    for values in item.myth_attributes
-                    if len(values) >= 2
-                }
-                candidates = [
-                    int(attribute_type)
-                    for attribute_type in (
-                        EquipmentAttribute.MAX_HP,
-                        EquipmentAttribute.MAX_MP,
-                        EquipmentAttribute.ATTACK,
-                        EquipmentAttribute.DEFENCE,
-                        EquipmentAttribute.CRITICAL,
-                        EquipmentAttribute.EVASION,
-                    )
-                    if int(attribute_type) not in used_types
-                ]
-                attribute_type = self.random.choice(candidates or [int(EquipmentAttribute.ATTACK)])
-                value_min, value_max = value_ranges[quality]
-                item.myth_attributes.append(
-                    [attribute_type, self.random.randint(value_min, value_max)]
-                )
-                item.myth_forge_count += 1
-                item.myth_forge_type = (item.myth_forge_type * 10 + quality) % 100_000
-                if item.myth_wuxing <= 0:
-                    item.myth_wuxing = self.random.randint(1, 5)
-                item.myth_wuxing_level = max(item.myth_wuxing_level, quality)
-                if item.myth_forge_count >= 3 and item.myth_skill_id <= 0:
-                    item.myth_skill_id = self.random.choice(
-                        (101, 102, 103, 104, 105, 201, 202, 203, 301, 302)
-                    )
-                if item.myth_skill_id > 0:
-                    item.myth_skill_level = max(item.myth_skill_level, quality)
-            self._finish_forge(item, changes, succeeded)
-        result = ForgeResult.SUCCESS if succeeded else ForgeResult.FAILURE
-        self._send_myth_attribute_result(item, result)
-        if succeeded:
-            self._send_all_stats()
-        else:
-            self._send_system_chat("神话属性锻造失败，本次锻造次数不增加。")
-
-    def _reset_myth_wuxing(self, item: InventoryItem) -> None:
-        material_id = 16_000_189
-        if item.myth_forge_count <= 0 or item.myth_wuxing <= 0:
-            self._send_system_chat("该装备还没有可重置的神话五行。")
-            return
-        if self._inventory_item_quantity(material_id) < 1 or self.store.state.money < 5_000_000:
-            self._send_system_chat("神话五行重置石或金币不足。")
-            return
-        candidates = [value for value in range(1, 6) if value != item.myth_wuxing]
-        with self.store.lock:
-            changes = self._consume_inventory_quantity(material_id, 1)
-            self.store.state.money -= 5_000_000
-            item.myth_wuxing = self.random.choice(candidates)
-            self._finish_forge(item, changes, True)
-        self._send_myth_attribute_result(item, ForgeResult.SUCCESS)
-        self._send_all_stats()
-
-    def _reset_myth_forge(self, item: InventoryItem) -> None:
-        material_id = 16_000_188
-        if item.myth_forge_count <= 0:
-            self._send_system_chat("该装备还没有可重置的神话锻造成果。")
-            return
-        if self._inventory_item_quantity(material_id) < 1 or self.store.state.money < 5_000_000:
-            self._send_system_chat("神话锻造重置石或金币不足。")
-            return
-        with self.store.lock:
-            changes = self._consume_inventory_quantity(material_id, 1)
-            self.store.state.money -= 5_000_000
-            item.myth_attributes = []
-            item.myth_forge_count = 0
-            item.myth_forge_type = 0
-            item.myth_skill_id = 0
-            item.myth_skill_level = 0
-            item.myth_wuxing = 0
-            item.myth_wuxing_level = 0
-            self._finish_forge(item, changes, True)
-        self._send_myth_attribute_result(item, ForgeResult.SUCCESS)
-        self._send_all_stats()
 
     def _swap_transform_card_attributes(
         self,
@@ -58824,6 +60440,11 @@ class FakeFlashSession:
             f"{old_item_id}:{level}:0:{old_item_id}:{level}"
         )
 
+    def _jade_chain_attributes(self, item: InventoryItem, definition: EquipmentDefinition) -> list[list[int]]:
+        """Every attribute line EquipSystem.plus gives a jade chain of this stage (fixed values), else the item's own additional ones."""
+        lines = self._generate_plus_attributes(item, definition, 99)
+        return lines or [[int(attribute_type), int(value)] for attribute_type, value in definition.additional_attributes]
+
     def _special_stage_up(self, slot: int) -> None:
         """Advance one jade chain through EquipSystem.special.stageup."""
         item = self.store.state.inventory.get(slot)
@@ -58864,10 +60485,7 @@ class FakeFlashSession:
                 item.base_attr_value = next_definition.base_attr_value
                 item.max_endure = next_definition.max_endure
                 item.endure = next_definition.max_endure
-                item.plus_attributes = [
-                    [int(attribute_type), int(value)]
-                    for attribute_type, value in next_definition.additional_attributes
-                ]
+                item.plus_attributes = self._jade_chain_attributes(item, next_definition)
             self.store.save()
         self._send_stats({StatType.MONEY: self.store.state.money})
         inventory_type = InventoryType.EQUIPPED if slot < 0 else InventoryType.BAG
@@ -59275,18 +60893,8 @@ class FakeFlashSession:
 
     @staticmethod
     def _equipment_strength_value(item: InventoryItem, definition: EquipmentDefinition) -> int:
-        """Keep each high-star step equal to the same item's rounded 11-star base."""
-        strength = GAME_DATA_CATALOG.get_equipment_system_config("strength")
-        row = strength.get(f"level{item.strength_level}")
-        if (
-            item.strength_level >= 11
-            and isinstance(row, dict)
-            and definition.required_level >= FakeFlashSession._high_star_min_level(row)
-        ):
-            ratio = int(strength["level11"]["addRatio"])
-            baseline = item.base_attr_value + round(item.base_attr_value * ratio / 100)
-            return baseline * (item.strength_level - 10) - item.base_attr_value
-        config = strength.get(f"level{item.strength_level}")
+        """What the star level adds: the star's share (addRatio, +20 is 70% and +25 is 100%) of the piece's base value, the same on every tier."""
+        config = GAME_DATA_CATALOG.get_equipment_system_config("strength").get(f"level{item.strength_level}")
         ratio = int(config.get("addRatio", 0)) if isinstance(config, dict) else 0
         return round(item.base_attr_value * ratio / 100)
 
@@ -59386,6 +60994,8 @@ class FakeFlashSession:
             if material.item_id == alternative_id
             else normal_percent
         )
+        if definition.required_level >= QUASI_SIX_PATHS_LEVEL:
+            percent = max(1, percent // FINAL_STEP_STONE_DIVISOR)
         changes: list[tuple[InventoryItem, bool]] = []
         promoted = False
         with self.store.lock:
@@ -59414,7 +61024,7 @@ class FakeFlashSession:
                 item.endure = next_definition.max_endure
                 item.stageup120_percent = 0
                 item.strength_value = self._equipment_strength_value(item, next_definition)
-                if next_definition.required_level in (SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL):
+                if next_definition.required_level in (SUPER_SHADOW_LEVEL, QUASI_SIX_PATHS_LEVEL, SIX_PATHS_LEVEL):
                     extra = self._tier_extra_attribute_count(item, next_definition)
                     item.plus_attributes = self._generate_plus_attributes(item, next_definition, extra)
                 promoted = True
@@ -59423,6 +61033,9 @@ class FakeFlashSession:
             self._send_equipment_slot_update(filled_bar_item)
         self._finish_forge(item, changes, True)
         self._send_equipment_slot_update(item)
+        if promoted and item.slot < 0 and self.character.level < next_definition.required_level:
+            self._send_system_chat(f"{self._item_display_name(next_definition.item_id, '装备')}需要{next_definition.required_level}级才能穿戴，已放回背包。")
+            self.handle_item_move(f"{op(ClientOpcode.ITEM_MOVE)}:0:{item.slot}:0")
         if promoted:
             old_name = self._item_display_name(definition.item_id, "装备")
             new_name = self._item_display_name(next_definition.item_id, "装备")
@@ -59438,13 +61051,14 @@ class FakeFlashSession:
         definition: EquipmentDefinition,
         fields: list[str],
     ) -> None:
-        """Raise white through purple equipment aptitude using original reset-stone costs."""
-        self._send_system_chat("装备掉落后品级固定，不能通过洗练改变品级。")
-        return
+        """重生灵珠: reset the extra attributes (their number, kinds and sizes) of a piece of any quality; the quality itself stays.
+
+        The window's cost row is the item's quality (orange uses purple's), a success re-rolls every line, a failure keeps the lines and still costs;
+        each 幸运符 adds its three percent and one more draw per line, of which the best is kept (the window: "放入的越多，则出现的属性越好").
+        """
         root = GAME_DATA_CATALOG.get_equipment_system_config("changeAptitude")
-        tier = root.get(f"apt{min(4, max(1, item.aptitude))}")
-        if not isinstance(tier, dict) or item.aptitude >= 5:
-            self._send_system_chat("装备资质已达橙色上限。")
+        tier = root.get(f"apt{min(self.PURPLE_APTITUDE, max(1, item.aptitude))}")
+        if not isinstance(tier, dict):
             return
         config = {**tier, "needItemId": root.get("needItemId"), "helpItemId": root.get("helpItemId"), "maxHelpCnt": root.get("maxHelpCnt")}
         help_count = max(0, self._safe_int(fields[2], 0)) if len(fields) > 2 else 0
@@ -59455,12 +61069,30 @@ class FakeFlashSession:
             changes, effective_help = paid
             succeeded = self._roll_forge(self._safe_int(config.get("prob"), 0), effective_help)
             if succeeded:
-                item.aptitude = min(5, item.aptitude + 1)
-                if not item.plus_attributes:
-                    item.plus_attributes = self._generate_plus_attributes(item, definition, item.aptitude)
+                item.plus_attributes = self._reroll_plus_attributes(item, definition, effective_help)
             self._finish_forge(item, changes, succeeded)
         if not succeeded:
-            self._send_system_chat("资质提升失败，原资质保留。")
+            self._send_system_chat("附加属性重置失败，原有附加属性保留。")
+
+    def _reroll_plus_attributes(self, item: InventoryItem, definition: EquipmentDefinition, help_count: int) -> list[list[int]]:
+        """A fresh set of extra attributes for the item's quality: how many lines it gets, which kinds of the stage's rows, and a size for each
+        (the best of 1 + help_count draws)."""
+        stage_root = GAME_DATA_CATALOG.get_equipment_system_config("plus").get(f"stage{definition.stage}")
+        type_root = stage_root.get(definition.type_name) if isinstance(stage_root, dict) else None
+        rows = [row for _, row in sorted(type_root.items()) if isinstance(row, dict)] if isinstance(type_root, dict) else []
+        count = equipment_plus_attribute_count(item.aptitude, self.random)
+        if item.aptitude < PURPLE_APTITUDE:
+            count = min(count, len(rows))
+        shuffled = self.random.sample(rows, len(rows))
+        attributes: list[list[int]] = []
+        for row in (shuffled[index % len(shuffled)] for index in range(count)) if shuffled else ():
+            attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(row.get("type") or "").lower())
+            if attribute is None:
+                continue
+            value_from = self._safe_int(row.get("valueFrom"), 1)
+            value_to = max(value_from, self._safe_int(row.get("valueTo"), value_from))
+            attributes.append([int(attribute), max(self.random.randint(value_from, value_to) for _ in range(1 + help_count))])
+        return attributes
 
     def _forge_reset_strength(
         self,
@@ -59605,15 +61237,20 @@ class FakeFlashSession:
         if not succeeded:
             self._send_system_chat("秘印刻印失败，原秘印保留。")
 
+    def _roll_drop_plus_attributes(self, item: InventoryItem, definition: EquipmentDefinition) -> list[list[int]]:
+        """The extra attributes of a freshly dropped piece: 5 when purple and 6 when orange (kinds repeat where a stage has fewer rows)."""
+        count = equipment_plus_attribute_count(item.aptitude, self.random)
+        return self._generate_plus_attributes(item, definition, count, repeat_kinds=item.aptitude >= PURPLE_APTITUDE)
+
     def _top_up_plus_attributes(self, item: InventoryItem) -> bool:
-        """Give a purple (5) or orange (6) piece of 超影 or above the extra attributes it lacks, keeping the ones it has."""
+        """Give a purple (5) or orange (6) piece the extra attributes it lacks, keeping the ones it has."""
         definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
         if definition is None:
             return False
         missing = missing_plus_attributes(item.aptitude, definition.stage, len(item.plus_attributes))
         if not missing:
             return False
-        rolled = self._generate_plus_attributes(item, definition, len(item.plus_attributes) + missing)
+        rolled = self._generate_plus_attributes(item, definition, len(item.plus_attributes) + missing, repeat_kinds=True)
         added = rolled[len(item.plus_attributes):]
         item.plus_attributes.extend(added)
         return bool(added)
@@ -59629,6 +61266,83 @@ class FakeFlashSession:
             if changed:
                 self.store.save()
 
+    MYTH_STONE_IDS = range(16_000_184, 16_000_190)
+    SIX_PATHS_PLUS_STAGES = (11, 12)
+
+    def _retire_modelless_transform_cards(self) -> None:
+        """Take the transform cards that have no model yet out of the bag, the warehouse and the worn slot."""
+        changed = False
+        with self.store.lock:
+            for container in (self.store.state.inventory, self.store.state.storage):
+                for slot in [slot for slot, item in container.items() if item.item_id in MODELLESS_TRANSFORM_CARD_IDS]:
+                    del container[slot]
+                    changed = True
+            if changed:
+                self.store.save()
+
+    def _retire_myth_equipment(self) -> None:
+        """神话 forging is gone: wipe what it left on equipment and take its stones out of the bag and warehouse."""
+        changed = False
+        with self.store.lock:
+            for container in (self.store.state.inventory, self.store.state.storage):
+                for slot in [slot for slot, item in container.items() if item.item_id in self.MYTH_STONE_IDS]:
+                    del container[slot]
+                    changed = True
+                for item in container.values():
+                    if item.myth_attributes or item.myth_forge_count or item.myth_wuxing or item.myth_skill_id:
+                        item.myth_attributes, item.myth_forge_type, item.myth_forge_count = [], 0, 0
+                        item.myth_wuxing = item.myth_wuxing_level = item.myth_skill_id = item.myth_skill_level = 0
+                        changed = True
+            if changed:
+                self.store.save()
+
+    def _cap_six_paths_plus_attributes(self) -> None:
+        """Pull the extra attributes of every piece down to the top of their own row of the table, and the star bonus of every piece to its star's share."""
+        changed = False
+        with self.store.lock:
+            for container in (self.store.state.inventory, self.store.state.storage):
+                for item in container.values():
+                    changed = self._cap_plus_attribute_values(item) or changed
+                    changed = self._cap_base_values(item) or changed
+                    changed = self._renew_strength_value(item) or changed
+            if changed:
+                self.store.save()
+
+    def _cap_base_values(self, item: InventoryItem) -> bool:
+        """A 准六道 or 六道 piece made when the base value was a hundred times larger takes the table's base, and its born attribute stays within it."""
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+        if definition is None or definition.stage not in self.SIX_PATHS_PLUS_STAGES:
+            return False
+        base = min(item.base_attr_value, definition.base_attr_value)
+        born = min(item.born_attr_value, base)
+        if (base, born) == (item.base_attr_value, item.born_attr_value):
+            return False
+        item.base_attr_value, item.born_attr_value = base, born
+        return True
+
+    def _renew_strength_value(self, item: InventoryItem) -> bool:
+        """A piece strengthened under the old high-star rule carries a bonus many times the star's share: work it out again."""
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+        if definition is None or not item.strength_level:
+            return False
+        renewed = self._kun_chong_strength_value(item) if item.item_id in KUN_CHONG_ITEM_IDS else self._equipment_strength_value(item, definition)
+        if item.strength_value == renewed:
+            return False
+        item.strength_value = renewed
+        return True
+
+    def _cap_plus_attribute_values(self, item: InventoryItem) -> bool:
+        definition = GAME_DATA_CATALOG.get_equipment_definition(item.item_id)
+        if definition is None:
+            return False
+        changed = False
+        for index, line in enumerate(item.plus_attributes):
+            top = self._plus_line_maximum(definition, item, index) if len(line) >= 2 else 0
+            if top and line[1] > top:
+                line[1] = top
+                changed = True
+        return changed
+
     def _generate_plus_attributes(
         self,
         item: InventoryItem,
@@ -59636,8 +61350,10 @@ class FakeFlashSession:
         requested_count: int,
         *,
         maximum: bool = False,
+        repeat_kinds: bool = False,
     ) -> list[list[int]]:
-        """Generate unique original secondary attributes for one equipment stage and type."""
+        """Generate original secondary attributes for one equipment stage and type: unique kinds first, and with repeat_kinds the kinds start
+        over when the stage has fewer rows than lines wanted (a purple piece has five lines and an orange one six, whatever the stage)."""
         plus_root = GAME_DATA_CATALOG.get_equipment_system_config("plus")
         stage_root = plus_root.get(f"stage{definition.stage}")
         type_root = stage_root.get(definition.type_name) if isinstance(stage_root, dict) else None
@@ -59648,8 +61364,8 @@ class FakeFlashSession:
         candidates = [value for _, value in sorted(type_root.items()) if isinstance(value, dict)]
         attributes: list[list[int]] = []
         chosen = candidates[: min(requested_count, len(candidates))]
-        if maximum and candidates:
-            # A stage with fewer kinds than lines (120级 has three or four) repeats them, as the 超影 tables do.
+        if (maximum or repeat_kinds) and candidates:
+            # A stage with fewer kinds than lines (the stages below 超影 have three or four) repeats them, as the 超影 tables do.
             chosen = [candidates[index % len(candidates)] for index in range(requested_count)]
         for config in chosen:
             attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(config.get("type") or "").lower())
@@ -59802,6 +61518,24 @@ class FakeFlashSession:
             item.special_level, item.special_effect_type, item.afterimage_flag = extra
             self._finish_forge(item, [], True)
 
+    def _plus_line_maximum(self, definition: EquipmentDefinition, item: InventoryItem, line_index: int) -> int:
+        """The top of the range the line rolled in: its own row of the stage table (a 准六道 or 六道 piece has several rows of one
+        attribute, each with its own range), or the highest row of that attribute when the line has no row of its own."""
+        stage_root = GAME_DATA_CATALOG.get_equipment_system_config("plus").get(f"stage{definition.stage}")
+        type_root = stage_root.get(definition.type_name) if isinstance(stage_root, dict) else None
+        if not isinstance(type_root, dict):
+            return 0
+        rows = [row for _, row in sorted(type_root.items()) if isinstance(row, dict)]
+        attribute_type = item.plus_attributes[line_index][0]
+
+        def attribute_of(row: dict[str, Any]) -> int | None:
+            attribute = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(row.get("type") or "").lower())
+            return None if attribute is None else int(attribute)
+
+        if line_index < len(rows) and attribute_of(rows[line_index]) == attribute_type:
+            return self._safe_int(rows[line_index].get("valueTo"), 0)
+        return max((self._safe_int(row.get("valueTo"), 0) for row in rows if attribute_of(row) == attribute_type), default=0)
+
     def _forge_full_plus_attribute(
         self,
         item: InventoryItem,
@@ -59815,18 +61549,7 @@ class FakeFlashSession:
         plus_root = GAME_DATA_CATALOG.get_equipment_system_config("plus")
         full_config = plus_root.get("fullone") if isinstance(plus_root.get("fullone"), dict) else {}
         config = {"needItemId": full_config.get("needItemId"), "needItemCnt": 1}
-        stage_root = plus_root.get(f"stage{definition.stage}")
-        type_root = stage_root.get(definition.type_name) if isinstance(stage_root, dict) else {}
-        attribute_type = item.plus_attributes[attribute_index][0]
-        maximum = item.plus_attributes[attribute_index][1]
-        if isinstance(type_root, dict):
-            for candidate in type_root.values():
-                if not isinstance(candidate, dict):
-                    continue
-                candidate_type = EQUIPMENT_ATTRIBUTE_BY_NAME.get(str(candidate.get("type") or "").lower())
-                if candidate_type is not None and int(candidate_type) == attribute_type:
-                    maximum = max(maximum, self._safe_int(candidate.get("valueTo"), maximum))
-                    break
+        maximum = max(item.plus_attributes[attribute_index][1], self._plus_line_maximum(definition, item, attribute_index))
         with self.store.lock:
             paid = self._consume_forge_cost(config)
             if paid is None:
@@ -60079,7 +61802,7 @@ class FakeFlashSession:
             for raw_item_id in item_ids:
                 item_id = self._safe_int(raw_item_id, 0)
                 definition = GAME_DATA_CATALOG.get_item_definition(item_id)
-                if definition is None:
+                if definition is None or item_id in MODELLESS_TRANSFORM_CARD_IDS:
                     continue
                 captured = self._captured_merchant_item(config, item_id)
                 price = self._merchant_price(item_id, config)
@@ -60424,7 +62147,7 @@ class FakeFlashSession:
                 self.store.state.coupon_money -= total_price
             else:
                 self.store.state.cash_money -= total_price
-            self.store.save()
+            self.store.save_now()
         if created:
             self._send_inventory_add(item, from_drop=0)
         else:
@@ -60493,6 +62216,7 @@ class FakeFlashSession:
         return False
 
     PURPLE_APTITUDE = 4
+    QUICK_SALE_MAX_STRENGTH = 20          # 一键出售 sells purple and below up to +20; anything stronger is kept
 
     def _quick_sale_extra_category(
         self,
@@ -60558,7 +62282,7 @@ class FakeFlashSession:
                         continue
                     if item.aptitude > maximum_aptitude:
                         continue
-                    if item.strength_level > maximum_strength or item.strength_level >= 7:
+                    if item.strength_level > min(maximum_strength, self.QUICK_SALE_MAX_STRENGTH):
                         continue
                     if item.inlays:
                         continue
@@ -60641,26 +62365,7 @@ class FakeFlashSession:
         )
         self._send_npc_dialog("已处理完毕。", npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
 
-    SIX_PATHS_MENU_BASE = 7_900
-    SIX_PATHS_MENU_MAX_ROWS = 40
-
-    @staticmethod
-    def _six_paths_target(item_id: int) -> int:
-        """The piece one tier up that a 神, 超影 or 准六道 piece is changed into (0 when it is none of these)."""
-        source = GAME_DATA_CATALOG.get_equipment_definition(item_id)
-        target = GAME_DATA_CATALOG.get_equipment_definition(item_id + SIX_PATHS_ID_STEP)
-        upgrade = TIER_UPGRADES.get(source.required_level) if source is not None else None
-        if upgrade is None or target is None or target.required_level != upgrade[0]:
-            return 0
-        return target.item_id
-
-    @staticmethod
-    def _six_paths_cost(item_id: int) -> tuple[tuple[int, int], ...]:
-        """The materials that lift this piece one tier."""
-        return TIER_UPGRADES[GAME_DATA_CATALOG.get_equipment_definition(item_id).required_level][1]
-
-    def _materials_text(self, cost: tuple[tuple[int, int], ...]) -> str:
-        return "、".join(f"{self._item_display_name(item_id, '材料')}×{count}" for item_id, count in cost)
+    STONE_SHOP_MENU_BASE = 7_900
 
     @staticmethod
     def _tier_extra_attribute_count(item: InventoryItem, target: EquipmentDefinition) -> int:
@@ -60669,69 +62374,36 @@ class FakeFlashSession:
             return SIX_PATHS_EXTRA_ATTRIBUTE_COUNT
         return max(7, len(item.plus_attributes))
 
-    def _send_six_paths_menu(self, npc: NpcState, note: str = "") -> None:
-        """六道仙人 lists every 神, 超影 and 准六道 piece the player wears or carries; choosing one lifts it a tier."""
-        slots = sorted(
-            (slot for slot, item in self.store.state.inventory.items() if self._six_paths_target(item.item_id)),
-            key=lambda slot: (slot >= 0, abs(slot)),
-        )[: self.SIX_PATHS_MENU_MAX_ROWS]
-        self.six_paths_slots = slots
-        owned = "，".join(
-            f"{self._item_display_name(item_id, '材料')} {self._inventory_item_quantity(item_id)}"
-            for item_id, _ in SIX_PATHS_UPGRADE_COST
-        )
-        if not slots:
-            text = f"{note}你身上和背包里没有可以升阶的神装、超影或准六道装备。".lstrip()
-            self._send_npc_dialog(text, npc.template_id, f"离开&{op(NpcMenuAction.LEAVE)}")
-            return
+    def _send_stone_shop_menu(self, npc: NpcState, note: str = "") -> None:
+        """六道仙人 sells 升阶灵石 and 升阶神石 for gold; the stones are used in the forge's 快速进阶 window."""
         rows = [
-            f"{self._item_display_name(self.store.state.inventory[slot].item_id, '装备')}"
-            f"（{'身上' if slot < 0 else '背包'}）&{self.SIX_PATHS_MENU_BASE + index}"
-            for index, slot in enumerate(slots)
+            f"{self._item_display_name(item_id, '材料')}×{count}（{gold}金币）&{self.STONE_SHOP_MENU_BASE + index}"
+            for index, (item_id, count, gold) in enumerate(STONE_SHOP)
         ]
         rows.append(f"离开&{op(NpcMenuAction.LEAVE)}")
         self._send_npc_dialog(
-            f"{note}选一件装备升一阶。神装升超影、超影升准六道，每件需要{self._materials_text(SIX_PATHS_UPGRADE_COST)}；"
-            f"准六道升六道，每件需要{self._materials_text(FINAL_UPGRADE_COST)}。你现在有：{owned}。",
+            f"{note}装备升阶：右键装备选「快速进阶」，用升阶灵石填满进度。你现在有金币{self.store.state.money}，"
+            f"升阶灵石{self._inventory_item_quantity(STONE_ID)}个，升阶神石{self._inventory_item_quantity(DIVINE_STONE_ID)}个。",
             npc.template_id,
             "@".join(rows),
         )
 
-    def _upgrade_to_six_paths(self, npc: NpcState, index: int) -> None:
-        """Change the chosen 神 or 超影 piece, worn or in the bag, into the next tier's piece for the stones and beads."""
-        slots = self.six_paths_slots
-        item = self.store.state.inventory.get(slots[index]) if 0 <= index < len(slots) else None
-        target = GAME_DATA_CATALOG.get_equipment_definition(self._six_paths_target(item.item_id)) if item else None
-        if item is None or target is None:
-            self._send_six_paths_menu(npc, "这件装备已经不能升阶了。")
+    def _buy_stones(self, npc: NpcState, index: int) -> None:
+        item_id, count, gold = STONE_SHOP[index]
+        name = self._item_display_name(item_id, "材料")
+        if self.store.state.money < gold:
+            self._send_stone_shop_menu(npc, f"金币不够，{name}×{count}需要{gold}金币。")
             return
-        cost = self._six_paths_cost(item.item_id)
-        short = [
-            (item_id, count - self._inventory_item_quantity(item_id)) for item_id, count in cost
-            if self._inventory_item_quantity(item_id) < count
-        ]
-        if short:
-            lacking = "、".join(f"{self._item_display_name(item_id, '材料')}×{count}" for item_id, count in short)
-            self._send_six_paths_menu(npc, f"材料不够，还差：{lacking}。")
+        if not self._has_inventory_capacity([(item_id, count)]):
+            self._send_stone_shop_menu(npc, "背包空间不足。")
             return
-        old_name = self._item_display_name(item.item_id, "装备")
         with self.store.lock:
-            changes = [
-                change for item_id, count in cost for change in self._consume_inventory_quantity(item_id, count)
-            ]
-            item.item_id = target.item_id
-            item.base_attr_type = target.base_attr_type
-            item.base_attr_value = target.base_attr_value
-            item.max_endure = target.max_endure
-            item.endure = target.max_endure
-            item.strength_value = self._equipment_strength_value(item, target)
-            item.plus_attributes = self._generate_plus_attributes(item, target, self._tier_extra_attribute_count(item, target))
-        self._finish_forge(item, changes, True)
-        self._refresh_inventory_item(item)
-        self._send_all_stats()
-        new_name = self._item_display_name(item.item_id, "六道装备")
-        self._send_system_chat(f"六道仙人：{old_name}已经升为{new_name}。")
-        self._send_six_paths_menu(npc, f"{old_name}升为了{new_name}。")
+            self.store.state.money -= gold
+            granted = self._add_inventory_item_in_stacks(item_id, count)
+            self.store.save()
+        self._send_stats({StatType.MONEY: self.store.state.money})
+        self._send_czhuodong_inventory_changes(granted)
+        self._send_stone_shop_menu(npc, f"买到了{name}×{count}。")
 
     GIFTS_OPEN_ACTION = 7_710
     GIFTS_DESTROY_ASK_ACTION = 7_711
@@ -60823,12 +62495,12 @@ class FakeFlashSession:
         rows = [
             f"{name}&{self.QUICK_SELL_MENU_BASE + aptitude}"
             for aptitude, name in ((1, "出售白品及以下装备"), (2, "出售绿品及以下装备"),
-                                   (3, "出售蓝品及以下装备"), (4, "出售紫品及以下装备"))
+                                   (3, "出售蓝品及以下装备"), (4, "出售紫品及以下装备"), (5, "出售橙品及以下装备"))
         ]
         rows.append(f"出售玉链（不含紫色、不含镶嵌）&{self.QUICK_SELL_MENU_BASE + self.QUICK_SELL_MENU_JADE}")
         rows.append(f"离开&{op(NpcMenuAction.LEAVE)}")
         self._send_npc_dialog(
-            "选择要出售的范围。强化 7 星以上、镶嵌了宝石的装备不会被卖，卖出后不可撤销。",
+            "选择要出售的范围。强化 +20 以上、镶嵌了宝石的装备不会被卖，卖出后不可撤销。",
             npc.template_id,
             "@".join(rows),
         )
@@ -60836,15 +62508,15 @@ class FakeFlashSession:
     def _quick_sell_from_menu(self, npc: NpcState, choice: int) -> None:
         if choice == self.QUICK_SELL_MENU_JADE:
             count, gold = self._sell_matching_equipment(
-                maximum_aptitude=self.PURPLE_APTITUDE, maximum_strength=6,
+                maximum_aptitude=self.PURPLE_APTITUDE, maximum_strength=self.QUICK_SALE_MAX_STRENGTH,
                 sell_flags=4, announce_in_shop=False,
             )
             label = "玉链"
-        elif 1 <= choice <= 4:
+        elif 1 <= choice <= ORANGE_APTITUDE:
             count, gold = self._sell_matching_equipment(
-                maximum_aptitude=choice, maximum_strength=6, sell_flags=1, announce_in_shop=False,
+                maximum_aptitude=choice, maximum_strength=self.QUICK_SALE_MAX_STRENGTH, sell_flags=1, announce_in_shop=False,
             )
-            label = f"{('白', '绿', '蓝', '紫')[choice - 1]}品及以下装备"
+            label = f"{('白', '绿', '蓝', '紫', '橙')[choice - 1]}品及以下装备"
         else:
             self._send_quick_sale_menu(npc)
             return
@@ -61311,6 +62983,28 @@ class FakeFlashSession:
             ]
         return self.random.choice(available) if available else None
 
+    def _ring_milestone_on_completion(self, mode: str) -> RingMilestoneReward | None:
+        """The extra reward for the ring about to be completed: the day's 20th, or every 20th of the week's (the 100th adds cards)."""
+        if mode == "daily":
+            completed = min(20, self.store.state.ring_daily_count + 1)
+            if completed < 20:
+                return None
+            yuanbao, card_count = DAILY_RING_YUANBAO, 0
+        else:
+            completed = min(100, self.store.state.ring_weekly_count + 1)
+            if completed % WEEKLY_RING_BATCH:
+                return None
+            yuanbao = WEEKLY_RING_YUANBAO
+            card_count = WEEKLY_RING_FINAL_CARDS if completed == 100 else 0
+        packs = self.random.sample(ring_gift_pack_ids(), RING_PACK_KINDS)
+        cards = self.random.sample(ring_ultimate_card_ids(), card_count)
+        return RingMilestoneReward(items=tuple((item_id, 1) for item_id in (*packs, *cards)), yuanbao=yuanbao)
+
+    def _announce_ring_milestone(self, mode: str, milestone: RingMilestoneReward) -> None:
+        names = "、".join(GAME_DATA_CATALOG.get_item_definition(item_id).name for item_id, _ in milestone.items)
+        title = "今日二十环全部完成" if mode == "daily" else "周环又完成了二十环"
+        self._send_system_chat(f"{title}，额外奖励：{names}，元宝 {milestone.yuanbao}。")
+
     def _start_daily_ring_quest(self) -> bool:
         """Compatibility wrapper for tests and older internal callers."""
         return self._start_ring_quest("daily")
@@ -61733,6 +63427,8 @@ class FakeFlashSession:
         is_family_quest = definition.quest_id == 8101
         if is_family_quest:
             self._refresh_family_quest_period()
+        if is_ring_quest:
+            self._refresh_ring_quest_periods()
         reward_multiplier = (
             max(1, min(5, progress.rich_degree)) if is_ring_quest else 1
         )
@@ -61741,11 +63437,12 @@ class FakeFlashSession:
             for reward in definition.item_rewards
             if reward.job in (0, self.character.job)
         ]
+        milestone = self._ring_milestone_on_completion(ring_mode) if is_ring_quest else None
+        if milestone is not None:
+            reward_specs.extend(milestone.items)
         if not self._has_inventory_capacity(reward_specs):
             self._send_system_chat("背包空间不足，无法领取任务奖励。")
             return
-        if is_ring_quest:
-            self._refresh_ring_quest_periods()
         inventory_updates: list[tuple[InventoryItem, bool]] = []
         reward_updates: list[tuple[InventoryItem, bool]] = []
         next_ring_quest_id = 0
@@ -61830,6 +63527,8 @@ class FakeFlashSession:
             self.store.state.money += (
                 definition.reward_money * reward_multiplier + family_gold
             )
+            if milestone is not None:
+                self.store.state.cash_money += milestone.yuanbao
             self._add_zq(definition.reward_zq * reward_multiplier)
             for item_id, count in reward_specs:
                 reward_updates.append(self._add_inventory_item(item_id, count))
@@ -61850,6 +63549,9 @@ class FakeFlashSession:
         )
         updates = {StatType.MONEY: self.store.state.money, StatType.ZQ: self.character.zq}
         self._send_stats(updates)
+        if milestone is not None:
+            self.handle_cash_money("")
+            self._announce_ring_milestone(ring_mode, milestone)
         if is_family_quest:
             self.send_text(
                 f"{op(ServerOpcode.BANGHUI)}:20:"
@@ -64051,7 +65753,9 @@ class FakeFlashSession:
             body.extend(struct.pack("<h", len(attributes)))
             for values in attributes:
                 values.extend(["0", "0"])
-                body.extend(struct.pack("<Bh", self._safe_int(values[0], 0) & 0xFF, self._safe_int(values[1], 0)))
+                # SubAttribute is a byte and a 32-bit value (patch_mai_wide_attributes.py widened the client's readShort), so the full 八门 totals show.
+                shown = max(-INT32_MAX, min(INT32_MAX, self._safe_int(values[1], 0)))
+                body.extend(struct.pack("<Bi", self._safe_int(values[0], 0) & 0xFF, shown))
             body.extend(struct.pack("<h", len(exploded)))
             for values in exploded:
                 values.extend(["0", "0"])
@@ -64066,10 +65770,10 @@ class FakeFlashSession:
             body.extend(struct.pack("<iH", self._safe_int(fields[2], 0), len(attributes)))
             for values in attributes:
                 values.extend(["0", "0"])
-                value = max(-32768, min(32767, self._safe_int(values[1], 0)))
+                value = max(-INT32_MAX, min(INT32_MAX, self._safe_int(values[1], 0)))
                 body.extend(
                     struct.pack(
-                        "<Bh",
+                        "<Bi",
                         self._safe_int(values[0], 0) & 0xFF,
                         value,
                     )
@@ -66785,6 +68489,8 @@ def _serve_connections(port: int, lan_ip: str, label: str) -> None:
 
 def serve_forever() -> None:
     """Start login/channel listeners and create one thread per connection."""
+    # The editor's changes reach the running game through one watcher thread (PICTO_EDITOR_CONFIG_POLL_SECONDS=0 turns it off for a finished game).
+    EDITOR_RUNTIME.watch(float(os.environ.get("PICTO_EDITOR_CONFIG_POLL_SECONDS", "1")))
     if os.environ.get("NARUTO_ENABLE_SIMULATED_PLAYERS", "1") != "0":
         from simulated_player_ai import start_simulated_players
 
@@ -66811,3 +68517,5 @@ def serve_forever() -> None:
 
 if __name__ == "__main__":
     serve_forever()
+
+

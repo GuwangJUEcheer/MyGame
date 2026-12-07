@@ -69,7 +69,8 @@ def session(seed=1):
 
 def kill(result, template_id, extras=False, **kwargs):
     if not extras:  # the budget tests measure the original pools, not the guaranteed extras
-        for name in ("_world_boss_bonus_rows", "_named_boss_extra_rows", "_guaranteed_insect_rows"):
+        for name in ("_world_boss_bonus_rows", "_named_boss_extra_rows", "_guaranteed_insect_rows",
+                     "_world_boss_yuanbao_rows", "_world_boss_eye_rows"):
             setattr(result, name, lambda *args, **kwargs: ())
     definition = game.GAME_DATA_CATALOG.get_monster_definition(template_id)
     monster = game.MonsterState(template_id=template_id, max_hp=definition.max_hp, hp=0, **kwargs)
@@ -448,8 +449,9 @@ class RewardTests(unittest.TestCase):
                                     for drop in equipment))
 
     def test_boss_optional_book_roll_is_not_retried_to_fill_material_slots(self):
-        result = session()
+        result = session(2)    # a seed on which the Boss's own tables roll no book
         result._roll_monster_item_drop = Mock(return_value=None)
+        result._roll_pack_drop = Mock(return_value=None)    # the pack roll draws random numbers too, and this seeded test is about books
         drops = kill(result, 2100001)
         self.assertEqual(result._roll_monster_item_drop.call_count, 1)
         dropped_books = [drop.item_id for drop in drops if not drop.is_money
@@ -640,6 +642,7 @@ class RewardTests(unittest.TestCase):
         other._enter_mice_boss_portal()
         self.assertFalse(other._enter_copy_instance.call_args.kwargs['initialize_instance'])
 
+    @patch.object(game, "RAIKAGE_AY_CHANCE_PER_10K", 0)  # these two count the usual three; 雷影·艾 has his own tests
     def test_secret_base_spawns_one_real_and_two_fake_bosses(self):
         result = session()
         config = game.GAME_DATA_CATALOG.hidden_copy_config(game.MICE_BOSS_COPY_ID)
@@ -652,6 +655,7 @@ class RewardTests(unittest.TestCase):
         self.assertEqual(len(ids), 3)
         self.assertEqual(sum(str(mid) in config["raw"]["realBossList"].split(",") for mid in ids), 1)
 
+    @patch.object(game, "RAIKAGE_AY_CHANCE_PER_10K", 0)
     def test_real_instance_entry_exit_and_reentry_preserve_boss_state(self):
         result = session(1)
         result.copy_instance_id = 0

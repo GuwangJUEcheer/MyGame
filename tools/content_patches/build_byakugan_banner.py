@@ -22,7 +22,7 @@ SWF_FOLDER = story.LIVE / 'swf/UISwf'
 TEMPLATE = SWF_FOLDER / 'UISwf_RouQuan.swf'
 TARGET = SWF_FOLDER / 'UISwf_BaiYan1.swf'
 TEMPLATE_NAME, NAME = b'UISwf_RouQuan', b'UISwf_BaiYan1'
-BANNER_SIZE = (414, 150)
+BANNER_SIZE = (408, 201)      # the swf's shape is 408x201: a smaller bitmap leaves its bottom rows smeared from the last pixel row
 
 
 def cover(picture: Image.Image, size: tuple[int, int]) -> Image.Image:

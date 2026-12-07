@@ -10,7 +10,7 @@ import fake_flash_server as game
 
 CATALOG = game.GAME_DATA_CATALOG
 REBEL_SPIRIT, MONKEY_SPIRIT = 15_022_001, 15_022_002
-BAR = 100_000
+BAR = 3_000                      # the mastery bar (it was 100,000 before the 800万 budget)
 
 
 class RuleTests(unittest.TestCase):
@@ -27,6 +27,13 @@ class RuleTests(unittest.TestCase):
         eye_mastery.eat(progress, MONKEY_SPIRIT, 2)
         self.assertEqual(eye_mastery.eaten_bonus(progress), {"atk": 12, "def": 7, "maxhp": 35})
 
+    def test_free_spirits_add_evasion_and_critical_by_grade_points_up_to_a_ceiling(self):
+        progress: dict[str, int] = {}
+        eye_mastery.eat(progress, MONKEY_SPIRIT, 700)        # grade 2: 1,400 grade points
+        self.assertEqual(eye_mastery.free_extras(progress), {"avd": 2, "bsk": 1})
+        eye_mastery.eat(progress, 15_022_014, 100_000)       # grade 14: far past both ceilings
+        self.assertEqual(eye_mastery.free_extras(progress), {"avd": eye_mastery.FREE_EVASION_MAX, "bsk": eye_mastery.FREE_CRITICAL_MAX})
+
     def test_the_limit_is_raised_only_by_eating_at_it(self):
         progress: dict[str, int] = {}
         eye_mastery.eat(progress, REBEL_SPIRIT, eye_mastery.FREE_LIMIT_STEP)
@@ -36,7 +43,11 @@ class RuleTests(unittest.TestCase):
                          ((10_000, 10_000), 20_000))
 
     def test_the_filling_bar_gives_its_share_of_evasion_and_critical(self):
-        self.assertEqual(eye_mastery.full_bar_extras(BAR // 2, BAR), {"avd": 50_000, "bsk": 50_000})
+        self.assertEqual(eye_mastery.full_bar_extras(BAR // 2, BAR), {"avd": eye_mastery.FULL_EVASION // 2, "bsk": eye_mastery.FULL_CRITICAL // 2})
+
+    def test_the_bars_run_to_100000_where_this_system_can_give_no_more(self):
+        self.assertEqual([eye_mastery.on_bar(0, eye_mastery.EVASION_MAX), eye_mastery.on_bar(eye_mastery.EVASION_MAX // 2, eye_mastery.EVASION_MAX),
+                          eye_mastery.on_bar(eye_mastery.CRITICAL_MAX, eye_mastery.CRITICAL_MAX)], [0, 50_000, 100_000])
 
 
 class ServerTests(unittest.TestCase):
@@ -67,16 +78,16 @@ class ServerTests(unittest.TestCase):
         item, _ = self.session._add_inventory_item(item_id, quantity)
         return item.slot
 
-    def test_the_stage_exists_and_its_bar_takes_a_hundred_thousand_spirits(self):
+    def test_the_stage_exists_and_its_bar_takes_three_thousand_spirits(self):
         self.assertEqual((CATALOG.cultivation_max_stage('XieLunYan'), CATALOG.cultivation_progress_requirement('XieLunYan', eye_mastery.STAGE)), (15, BAR))
 
-    def test_the_new_stage_starts_at_jing_yan_full_and_ends_at_ten_times_it(self):
+    def test_the_new_stage_starts_at_jing_yan_full_and_ends_at_the_full_budget(self):
         full_jing_yan = CATALOG.get_cultivation_stage('XieLunYan', 14)['attrs']['2']['value']
         self.progress['写轮眼'] = 0
         start = self.session._xielunyan_current_attributes(eye_mastery.STAGE)['atk']
         self.progress['写轮眼'] = BAR
         end = self.session._xielunyan_current_attributes(eye_mastery.STAGE)
-        self.assertEqual((start, end['atk'], end['avd'], end['bsk']), (full_jing_yan, full_jing_yan * 10, 100_000, 100_000))
+        self.assertEqual((start, end['atk'], end['avd'], end['bsk']), (full_jing_yan, 1_000_000, eye_mastery.FULL_EVASION, eye_mastery.FULL_CRITICAL))
 
     def test_a_spirit_fills_the_bar_before_the_bar_is_full(self):
         self.progress['写轮眼'] = 0
@@ -93,6 +104,21 @@ class ServerTests(unittest.TestCase):
                      for key, name in (('2', 'atk'), ('3', 'def'), ('0', 'maxhp'))}
         self.assertEqual(({name: bonus[name] - ten_times[name] for name in bonus}, slot in self.session.store.state.inventory),
                          ({'atk': 12, 'def': 8, 'maxhp': 40}, False))
+
+    def test_the_state_the_window_gets_is_scaled_to_the_bars_of_100000(self):
+        self.progress['写轮眼'] = BAR
+        self.session._send_eye_mastery_state()
+        sent = self.session.send_text.call_args[0][0].split(':')
+        evasion, critical = int(sent[2]), int(sent[3])
+        self.assertEqual((evasion, critical), (eye_mastery.on_bar(eye_mastery.FULL_EVASION, eye_mastery.EVASION_MAX), eye_mastery.on_bar(eye_mastery.FULL_CRITICAL, eye_mastery.CRITICAL_MAX)))
+
+    def test_eating_past_the_full_bar_raises_the_evasion_and_critical_of_the_eye(self):
+        self.progress['写轮眼'] = BAR
+        before = self.session._xielunyan_current_attributes(eye_mastery.STAGE)
+        slot = self.spirits(MONKEY_SPIRIT, 700)
+        self.session._use_xielunyan_progress_item(slot, MONKEY_SPIRIT, 700)
+        after = self.session._xielunyan_current_attributes(eye_mastery.STAGE)
+        self.assertEqual((after['avd'] - before['avd'], after['bsk'] - before['bsk']), (2, 1))
 
     def test_the_look_other_players_see_stays_at_jing_yan(self):
         self.assertEqual(self.session._display_xielunyan_stage(), 14)

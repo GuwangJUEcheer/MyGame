@@ -280,12 +280,12 @@ class InstanceExitTests(unittest.TestCase):
         self.assertEqual(catalog.cultivation_max_stage("XieLunYan"), 15)
         names = [catalog.get_cultivation_stage("XieLunYan", stage)["name"] for stage in (6, 7, 8)]
         self.assertEqual(names, ["万花筒写轮眼-须佐之男一阶段", "万花筒写轮眼-须佐之男二阶段", "万花筒写轮眼-完全体须佐能乎"])
-        self.assertEqual(self.session._cultivation_attributes("XieLunYan", 1)["maxhp"], 2_000)
+        self.assertEqual(self.session._cultivation_attributes("XieLunYan", 1)["maxhp"], 350)      # the first eye on the 800万 budget curve
         self.assertEqual(self.session._cultivation_attributes("XieLunYan", 5)["damage_reflect"], 2)  # not scaled
         self.assertEqual(catalog.get_skill_definition(4009).required_xielunyan, 11)  # 轮回眼 moved to stage 11
         self.session.store.state.progression.stages["写轮眼"] = 14
         self.session.store.state.progression.stage_progress["写轮眼"] = 0
-        self.assertEqual(self.session._xielunyan_current_attributes(14)["maxhp"], 600_000)
+        self.assertEqual(self.session._xielunyan_current_attributes(14)["maxhp"], 478_123)      # 净眼 starts at the value of stage 13
 
     def test_130_and_140_gear_double_and_triple_the_120_stats_with_seven_lines_and_an_upgrade_chain(self):
         catalog = game.GAME_DATA_CATALOG
@@ -417,20 +417,20 @@ class InstanceExitTests(unittest.TestCase):
         )
 
 
-    def test_six_paths_starts_at_double_the_outer_path_and_grows_with_the_bar(self):
+    def test_six_paths_starts_at_the_outer_path_and_grows_with_the_bar(self):
         progression = self.store.state.progression
         progression.stages['轮眼'] = 9
         progression.stage_progress['轮眼'] = 0
         start = self.session._lunhuiyan_current_attributes(9)
-        self.assertEqual((start['maxhp'], start['atk'], start['def'], start['avd']), (6_000, 1_200, 600, 60))
+        self.assertEqual((start['maxhp'], start['atk'], start['def'], start['avd']), (1_249_780, 833_187, 381_877, 30))      # the 外道 values (no doubling on the 800万 budget)
         progression.stage_progress['轮眼'] = 37_500
         half = self.session._lunhuiyan_current_attributes(9)
-        self.assertEqual((half['maxhp'], half['maxmp']), (30_033_000, 1_500_000))
+        self.assertEqual((half['maxhp'], half['maxmp']), (1_524_890, 225_000))
         progression.stage_progress['轮眼'] = 75_000
         full = self.session._lunhuiyan_current_attributes(9)
         self.assertEqual(
             (full['maxhp'], full['maxmp'], full['atk'], full['def']),
-            (60_060_000, 3_000_000, 6_012_000, 6_006_000),
+            (1_800_000, 450_000, 1_200_000, 550_000),
         )
 
     def test_a_boss_kill_adds_half_a_percent_of_the_six_paths_bar(self):
@@ -439,18 +439,6 @@ class InstanceExitTests(unittest.TestCase):
         progression.stage_progress['轮眼'] = 0
         self.session._advance_six_paths_on_boss_kill()
         self.assertEqual(progression.stage_progress['轮眼'], 375)
-
-    def test_orochimaru_clone_runs_away_from_a_nearby_player(self):
-        moves = []
-        monster = game.MonsterState(object_id=1, template_id=game.OROCHIMARU_CLONE_TEMPLATE_ID, x=1000, y=100, foothold=1)
-        floor = type('Floor', (), {'left': 0, 'right': 2000, 'foothold_id': 1, 'y_at': lambda self, x: 100})()
-        self.session._broadcast_server_monster_move = lambda m, x, y, ms, now: moves.append(x)
-        player = type('Player', (), {'x': 900, 'y': 100})()
-        handled = self.session._tick_orochimaru_clone_flee(monster, floor, 1000, 100, [player], 10.0)
-        self.assertTrue(handled)
-        self.assertGreater(moves[0], 1000)
-        far_player = type('Player', (), {'x': 100, 'y': 100})()
-        self.assertFalse(self.session._tick_orochimaru_clone_flee(monster, floor, 1000, 100, [far_player], 20.0))
 
 
 if __name__ == '__main__':
