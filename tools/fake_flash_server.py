@@ -15897,7 +15897,7 @@ class FakeFlashSession:
         """Launch tokens come from the gated login page; once licensing is required a bare password must not open the game socket, because it carries no device token."""
         if LICENSE_SERVICE.required and not password.startswith("launch:"):
             return None
-        return self.accounts.authenticate_game_login(username, password)
+        return self.accounts.authenticate_game_login(username, password, str(self.address[0]))
 
     def _login_credentials(self, read_str: str) -> tuple[str, str, int, int] | None:
         """Decode the JSON emitted by LoginProcessor.loginFromUrl()."""

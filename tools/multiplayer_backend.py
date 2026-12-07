@@ -14,7 +14,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from save_persistence import replace_with_retries
 
@@ -33,7 +33,7 @@ PASSWORD_ITERATIONS = 260_000
 ARENA_BOT_USERNAME_PREFIX = "arena"
 ARENA_BOT_NAME_PREFIX = "木叶精英"
 NATIVE_LAUNCH_TOKEN_TTL_SECONDS = 12 * 60 * 60.0
-NATIVE_LAUNCH_TOKEN_MAX_USES = 128
+NATIVE_LAUNCH_TOKEN_MAX_USES = 6    # a first login plus a few nyaReconnect reloads; a pass copied elsewhere runs out fast
 MAX_CHARACTERS_PER_ACCOUNT = 1
 TUTOR_STUDENT_MIN_LEVEL = 10
 TUTOR_LEVEL = 60
@@ -79,6 +79,14 @@ def _password_matches(password: str, encoded: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
+class LaunchPass(NamedTuple):
+    account_id: int
+    expires_at: float
+    remaining_uses: int
+    advertise_host: str
+    pinned_ip: str      # empty until the first use, then the only address that may use it again
+
+
 class AccountService:
     """Atomic JSON account storage shared by the HTTP launcher and game server."""
 
@@ -92,7 +100,7 @@ class AccountService:
         self.character_root = character_root
         self.legacy_save_path = legacy_save_path
         self.lock = threading.RLock()
-        self._native_launch_tokens: dict[str, tuple[int, float, int, str]] = {}
+        self._native_launch_tokens: dict[str, LaunchPass] = {}
         self.data = self._load_or_bootstrap()
 
     def _load_or_bootstrap(self) -> dict[str, Any]:
@@ -318,11 +326,12 @@ class AccountService:
             # Native Flash reloads the same local movie when its disconnect dialog
             # sends nyaReconnect. Keep the capability usable for that host session;
             # it remains account-bound, in memory only, and expires the same day.
-            self._native_launch_tokens[token] = (
+            self._native_launch_tokens[token] = LaunchPass(
                 int(account_id),
                 expires_at,
                 NATIVE_LAUNCH_TOKEN_MAX_USES,
                 str(advertise_host).strip(),
+                "",
             )
         return token
 
@@ -330,48 +339,50 @@ class AccountService:
         self,
         username: str,
         token: str,
+        peer_ip: str = "",
     ) -> dict[str, Any] | None:
-        """Consume one account-bound login pass from a native host session."""
+        """Use one account-bound login pass: it fits only the account it was issued for, only the address that first used it, and only a few times.
+        A wrong account or address never uses a pass up, so a stranger cannot burn the owner's pass."""
         with self.lock:
             self._prune_native_launch_tokens_locked()
-            issued = self._native_launch_tokens.pop(token, None)
+            issued = self._native_launch_tokens.get(token)
             if issued is None:
                 return None
-            account_id, expires_at, remaining_uses, advertise_host = issued
-            if expires_at <= time.monotonic():
-                return None
             account = self.data["accounts"].get(self._key(username))
-            if account is None or int(account.get("id", 0)) != account_id:
+            if account is None or int(account.get("id", 0)) != issued.account_id:
                 return None
-            if remaining_uses > 1:
-                self._native_launch_tokens[token] = (
-                    account_id,
-                    expires_at,
-                    remaining_uses - 1,
-                    advertise_host,
+            if issued.pinned_ip and issued.pinned_ip != peer_ip:
+                return None
+            if issued.remaining_uses > 1:
+                self._native_launch_tokens[token] = issued._replace(
+                    remaining_uses=issued.remaining_uses - 1,
+                    pinned_ip=peer_ip,
                 )
+            else:
+                del self._native_launch_tokens[token]
             authenticated = dict(account)
-            if advertise_host:
-                authenticated["_nativeAdvertiseHost"] = advertise_host
+            if issued.advertise_host:
+                authenticated["_nativeAdvertiseHost"] = issued.advertise_host
             return authenticated
 
     def authenticate_game_login(
         self,
         username: str,
         password: str,
+        peer_ip: str = "",
     ) -> dict[str, Any] | None:
-        """Authenticate either a password or a one-time native launch token."""
+        """Authenticate either a password or a native launch token."""
         prefix = "launch:"
         if password.startswith(prefix):
-            return self.consume_native_launch_token(username, password[len(prefix) :])
+            return self.consume_native_launch_token(username, password[len(prefix) :], peer_ip)
         return self.authenticate(username, password)
 
     def _prune_native_launch_tokens_locked(self) -> None:
         now = time.monotonic()
         expired = [
             token
-            for token, (_, expires_at, _, _) in self._native_launch_tokens.items()
-            if expires_at <= now
+            for token, issued in self._native_launch_tokens.items()
+            if issued.expires_at <= now
         ]
         for token in expired:
             self._native_launch_tokens.pop(token, None)

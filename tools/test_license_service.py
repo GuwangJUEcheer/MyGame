@@ -178,5 +178,36 @@ class GameSocketLoginTests(unittest.TestCase):
         self.assertEqual((refused, session.accounts.authenticate_game_login.called), (None, False))
 
 
+class LaunchPassTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="launch-pass-")
+        root = Path(self.temp.name)
+        self.accounts = AccountService(root / "accounts.json", root / "characters", root / "absent.json")
+        self.addCleanup(self.temp.cleanup)
+        self.owner = self.accounts.register("owner", "test-only-password")
+        self.other = self.accounts.register("other", "test-only-password")
+        self.token = self.accounts.issue_native_launch_token(self.owner["id"])
+
+    def use(self, username="owner", ip=HOME_IP):
+        return self.accounts.consume_native_launch_token(username, self.token, ip)
+
+    def test_a_pass_does_not_log_in_as_another_account(self):
+        self.assertIsNone(self.use("other"))
+
+    def test_a_pass_works_again_only_from_the_address_that_first_used_it(self):
+        self.use()
+        self.assertEqual((self.use(ip=OTHER_IP), self.use()["username"]), (None, "owner"))
+
+    def test_a_stranger_cannot_burn_the_owners_pass(self):
+        self.use("other")
+        self.use(ip=HOME_IP)
+        self.use(ip=OTHER_IP)
+        self.assertIsNotNone(self.use())
+
+    def test_a_pass_runs_out_after_a_few_uses(self):
+        uses = [self.use() for _ in range(7)]
+        self.assertEqual([value is not None for value in uses], [True] * 6 + [False])
+
+
 if __name__ == "__main__":
     unittest.main()
