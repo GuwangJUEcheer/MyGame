@@ -567,13 +567,14 @@ class FlashStaticHandler(SimpleHTTPRequestHandler):
                 request_host = self.headers.get("Host", "")
             native_advertise_host = runtime_advertise_host(request_host)
             if route == "/api/account/register":
-                account = LICENSE_SERVICE.register(
+                account, device_token = LICENSE_SERVICE.register(
                     username, password, str(payload.get("licenseCode", "")), client_ip(self),
                 )
                 response = {
                     "ok": True,
                     "account": account,
                     "playerApiToken": issue_player_api_token(int(account["id"])),
+                    "deviceToken": device_token,
                 }
                 if native_flash:
                     response["nativeLaunchToken"] = (
@@ -591,11 +592,14 @@ class FlashStaticHandler(SimpleHTTPRequestHandler):
                     HTTPStatus.UNAUTHORIZED,
                 )
                 return
-            LICENSE_SERVICE.check_login(account, str(payload.get("licenseCode", "")), client_ip(self))
+            device_token = LICENSE_SERVICE.admit(
+                account, str(payload.get("licenseCode", "")), str(payload.get("deviceToken", "")), client_ip(self),
+            )
             response = {
                 "ok": True,
                 "account": ACCOUNT_SERVICE.public_account(account),
                 "playerApiToken": issue_player_api_token(int(account["id"])),
+                "deviceToken": device_token,
             }
             if native_flash:
                 response["nativeLaunchToken"] = (

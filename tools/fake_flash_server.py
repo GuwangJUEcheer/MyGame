@@ -40,7 +40,7 @@ import max_equipment
 import sage_mode
 
 from save_persistence import SAVE_SERVICE, SaveFile
-from license_service import LICENSE_SERVICE, LicenseError
+from license_service import LICENSE_SERVICE
 from multiplayer_backend import (
     ACCOUNT_SERVICE,
     TUTOR_LEVEL,
@@ -15894,15 +15894,10 @@ class FakeFlashSession:
         self.enter_game()
 
     def _authenticate_licensed(self, username: str, password: str) -> dict[str, Any] | None:
-        """A launch token was issued by the gated login page; a bare password only works from an IP the account's activation code already unlocked."""
-        account = self.accounts.authenticate_game_login(username, password)
-        if account is None or password.startswith("launch:"):
-            return account
-        try:
-            LICENSE_SERVICE.check_login(account, "", str(self.address[0]))
-        except LicenseError:
+        """Launch tokens come from the gated login page; once licensing is required a bare password must not open the game socket, because it carries no device token."""
+        if LICENSE_SERVICE.required and not password.startswith("launch:"):
             return None
-        return account
+        return self.accounts.authenticate_game_login(username, password)
 
     def _login_credentials(self, read_str: str) -> tuple[str, str, int, int] | None:
         """Decode the JSON emitted by LoginProcessor.loginFromUrl()."""

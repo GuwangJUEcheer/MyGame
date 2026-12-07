@@ -227,6 +227,7 @@
         <button data-tab="shortcut">快捷功能</button>
         <button data-tab="saves">存档</button>
         <button data-tab="codes">兑换码</button>
+        <button data-tab="licenses">激活码</button>
         <button data-tab="news">新闻公告</button>
         <button data-tab="activity">活动编辑</button>
       </div>
@@ -688,6 +689,24 @@
           <div class="item-results" id="code-list"><div class="empty">加载中…</div></div>
         </div>
       </section>
+      <section class="panel" id="panel-licenses">
+        <h2>激活码（账号准入）</h2>
+        <div class="section">
+          <h3>生成激活码</h3>
+          <p class="hint">注册账号必须有一个未使用的激活码；新电脑/新浏览器首次登录要输入该账号的激活码，每个码最多绑定 2 台设备（云电脑多开会占满名额）。</p>
+          <div class="form-grid wide">
+            <label>数量<input id="license-count" type="number" min="1" max="200" value="1"></label>
+            <label>备注（发给谁）<input id="license-note" maxlength="120" placeholder="买家名字"></label>
+          </div>
+          <div class="actions"><button class="primary" id="license-generate">生成</button></div>
+          <pre id="license-new" style="margin:8px 0 0;user-select:all"></pre>
+        </div>
+        <div class="section">
+          <h3>全部激活码</h3>
+          <div class="actions"><button id="license-refresh">刷新列表</button></div>
+          <div class="item-results" id="license-list"><div class="empty">加载中…</div></div>
+        </div>
+      </section>
       <section class="panel" id="panel-news">
         <h2>新闻公告管理</h2>
         <div class="section">
@@ -1110,6 +1129,37 @@
     }
     $("code-refresh").onclick = loadCodes;
     loadCodes();
+    // ===== 激活码（账号准入） =====
+    function licenseTime(seconds) { return seconds ? new Date(seconds * 1000).toLocaleString() : "-"; }
+    async function loadLicenses() {
+      try {
+        const result = await request(adminApi("action"), { method: "POST", body: JSON.stringify({ action: "license-codes" }) });
+        $("license-list").innerHTML = (result.result || []).map(row => {
+          const devices = row.devices.map(device => `<div style="font-size:12px;opacity:.7">设备 首次 ${licenseTime(device.createdAt)}（${escapeHtml(device.firstIp)}） · 最近 ${licenseTime(device.lastSeen)}（${escapeHtml(device.lastIp)}）</div>`).join("");
+          const status = row.revoked ? '<span style="color:#e05c5c">已停用</span>' : (row.username ? `账号 ${escapeHtml(row.username)}` : '<span style="color:#9dda80">未使用</span>');
+          return `<div style="padding:8px 10px;border:1px solid var(--panel-border);border-radius:6px;margin-bottom:6px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+            <div style="min-width:0"><div><b>${escapeHtml(row.code)}</b> ${status}${row.note ? " · " + escapeHtml(row.note) : ""}</div>${devices}</div>
+            <div class="actions"><button data-reset="${escapeHtml(row.code)}">重置设备</button><button data-revoke="${escapeHtml(row.code)}" data-on="${row.revoked ? 0 : 1}">${row.revoked ? "恢复" : "停用"}</button></div>
+          </div>`;
+        }).join("") || '<div class="empty">暂无激活码</div>';
+        document.querySelectorAll("#license-list [data-reset]").forEach(node => node.onclick = () => {
+          if (!confirm(`重置 ${node.dataset.reset} 的全部设备？玩家需要重新输入激活码绑定。`)) return;
+          action("license-codes-reset-devices", { code: node.dataset.reset }).then(loadLicenses).catch(error => toast(error.message, true));
+        });
+        document.querySelectorAll("#license-list [data-revoke]").forEach(node => node.onclick = () => {
+          action("license-codes-set-revoked", { code: node.dataset.revoke, revoked: node.dataset.on === "1" }).then(loadLicenses).catch(error => toast(error.message, true));
+        });
+      } catch (error) { $("license-list").innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`; }
+    }
+    $("license-refresh").onclick = loadLicenses;
+    $("license-generate").onclick = async () => {
+      try {
+        const result = await action("license-codes-generate", { count: Number($("license-count").value) || 1, note: $("license-note").value });
+        $("license-new").textContent = result.codes.join(String.fromCharCode(10));
+        loadLicenses();
+      } catch (error) { toast(error.message, true); }
+    };
+    loadLicenses();
     // ===== 新闻公告管理 =====
     function renderNewsEntries() {
       $("news-entries").innerHTML = (app.newsEntries || []).map((entry, i) => `<div style="display:flex;gap:8px;margin-bottom:6px;align-items:flex-start"><span style="padding-top:8px;opacity:.7">${i + 1}.</span><textarea rows="2" data-entry="${i}" style="flex:1" maxlength="500">${escapeHtml(entry)}</textarea><button data-remove="${i}">移除</button></div>`).join("") || '<div class="empty">暂无条目</div>';

@@ -10,7 +10,7 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from license_service import LicenseError, LicenseService, format_code, normalize_code
+from license_service import LicenseError, LicenseService, normalize_code
 import license_service
 import static_flash_http
 from multiplayer_backend import AccountService
@@ -32,7 +32,8 @@ class LicenseServiceTests(unittest.TestCase):
         self.code = self.licenses.generate(2)[0]
 
     def register(self, name="buyer", code=None):
-        return self.licenses.register(name, "test-only-password", self.code if code is None else code, HOME_IP)
+        account, token = self.licenses.register(name, "test-only-password", self.code if code is None else code, HOME_IP)
+        return self.accounts.account_by_id(account["id"]), token
 
     def test_registering_without_a_code_is_refused(self):
         with self.assertRaises(LicenseError):
@@ -48,54 +49,81 @@ class LicenseServiceTests(unittest.TestCase):
             self.register("second")
 
     def test_a_refused_registration_leaves_the_code_unused(self):
-        self.register("taken", code=self.code)
-        other_code = [code for code in self.licenses.codes if not self.licenses.codes[code]["accountId"]][0]
+        self.register("taken")
+        spare = self.licenses.generate(1)[0]
         with self.assertRaises(ValueError):
-            self.licenses.register("taken", "test-only-password", other_code, HOME_IP)
-        self.assertEqual(self.licenses.codes[other_code]["accountId"], 0)
+            self.licenses.register("taken", "test-only-password", spare, HOME_IP)
+        self.assertEqual(self.licenses.rows()[-1]["username"], "")
 
-    def test_the_registering_ip_logs_in_without_a_code(self):
-        account = self.register()
-        self.licenses.check_login(self.accounts.account_by_id(account["id"]), "", HOME_IP)
+    def test_the_registering_device_logs_in_with_its_token_and_no_code(self):
+        account, token = self.register()
+        self.assertEqual(self.licenses.admit(account, "", token, OTHER_IP), "")
 
-    def test_a_new_ip_needs_the_code_and_is_remembered_afterwards(self):
-        account = self.accounts.account_by_id(self.register()["id"])
+    def test_a_device_without_the_token_needs_the_code_and_gets_its_own_token(self):
+        account, _ = self.register()
         with self.assertRaises(LicenseError) as refused:
-            self.licenses.check_login(account, "", OTHER_IP)
-        self.licenses.check_login(account, self.code.lower(), OTHER_IP)
-        self.licenses.check_login(account, "", OTHER_IP)
-        self.assertTrue(refused.exception.needs_code)
+            self.licenses.admit(account, "", "", OTHER_IP)
+        second = self.licenses.admit(account, self.code.lower(), "", OTHER_IP)
+        self.assertEqual((refused.exception.needs_code, self.licenses.admit(account, "", second, OTHER_IP)), (True, ""))
 
-    def test_a_code_cannot_be_spread_over_more_networks_than_the_limit(self):
-        account = self.accounts.account_by_id(self.register()["id"])
-        self.licenses.check_login(account, self.code, OTHER_IP)
+    def test_a_guessed_token_is_not_accepted(self):
+        account, _ = self.register()
         with self.assertRaises(LicenseError):
-            self.licenses.check_login(account, self.code, "192.0.2.77")
+            self.licenses.admit(account, "", "not-a-real-token", HOME_IP)
 
-    def test_another_accounts_code_does_not_unlock_a_new_ip(self):
-        account = self.accounts.account_by_id(self.register()["id"])
-        spare = [format_code(code) for code, record in self.licenses.codes.items() if not record["accountId"]][0]
+    def test_a_code_enrols_no_more_devices_than_the_limit(self):
+        account, _ = self.register()
+        self.licenses.admit(account, self.code, "", OTHER_IP)
         with self.assertRaises(LicenseError):
-            self.licenses.check_login(account, spare, OTHER_IP)
+            self.licenses.admit(account, self.code, "", "192.0.2.77")
+
+    def test_resetting_devices_frees_the_seats_and_drops_old_tokens(self):
+        account, token = self.register()
+        self.licenses.reset_devices(self.code)
+        with self.assertRaises(LicenseError):
+            self.licenses.admit(account, "", token, HOME_IP)
+        self.assertNotEqual(self.licenses.admit(account, self.code, "", HOME_IP), "")
+
+    def test_a_revoked_code_locks_its_account_out(self):
+        account, token = self.register()
+        self.licenses.set_revoked(self.code, True)
+        with self.assertRaises(LicenseError):
+            self.licenses.admit(account, self.code, token, HOME_IP)
+
+    def test_another_accounts_code_does_not_enrol_a_device(self):
+        account, _ = self.register()
+        spare = self.licenses.generate(1)[0]
+        with self.assertRaises(LicenseError):
+            self.licenses.admit(account, spare, "", OTHER_IP)
+
+    def test_guessing_codes_is_blocked_after_too_many_failures(self):
+        account, _ = self.register()
+        for _ in range(license_service.MAX_FAILURES_PER_WINDOW):
+            with self.assertRaises(LicenseError):
+                self.licenses.admit(account, "WRONG-CODE", "", OTHER_IP)
+        with self.assertRaises(LicenseError) as blocked:
+            self.licenses.admit(account, self.code, "", OTHER_IP)
+        self.assertFalse(blocked.exception.needs_code)
 
     def test_an_account_from_before_licensing_binds_a_code_at_its_first_login(self):
         old = self.accounts.register("veteran", "test-only-password")
+        account = self.accounts.account_by_id(old["id"])
         with self.assertRaises(LicenseError):
-            self.licenses.check_login(self.accounts.account_by_id(old["id"]), "", HOME_IP)
-        self.licenses.check_login(self.accounts.account_by_id(old["id"]), self.code, HOME_IP)
-        self.licenses.check_login(self.accounts.account_by_id(old["id"]), "", HOME_IP)
+            self.licenses.admit(account, "", "", HOME_IP)
+        token = self.licenses.admit(account, self.code, "", HOME_IP)
+        self.assertEqual(self.licenses.admit(account, "", token, HOME_IP), "")
 
-    def test_bindings_survive_a_restart(self):
-        account = self.register()
-        reloaded = LicenseService(self.licenses.path)
-        reloaded.check_login(self.accounts.account_by_id(account["id"]), "", HOME_IP)
+    def test_the_file_keeps_only_a_hash_of_the_token_and_survives_a_restart(self):
+        account, token = self.register()
+        self.assertNotIn(token, self.licenses.path.read_text(encoding="utf-8"))
+        self.assertEqual(LicenseService(self.licenses.path).admit(account, "", token, HOME_IP), "")
 
     def test_codes_ignore_case_and_dashes(self):
         self.assertEqual(normalize_code("ab12-cd34"), "AB12CD34")
 
     def test_a_switched_off_service_lets_anyone_register(self):
         open_service = LicenseService(Path(self.temp.name) / "off.json", required=False)
-        self.assertEqual(open_service.register("free", "test-only-password", "", HOME_IP)["username"], "free")
+        self.assertEqual(open_service.register("free", "test-only-password", "", HOME_IP)[0]["username"], "free")
 
 
 class LoginPageEndpointTests(unittest.TestCase):
@@ -131,6 +159,23 @@ class LoginPageEndpointTests(unittest.TestCase):
         refused = self.post("/api/account/register", account)
         accepted = self.post("/api/account/register", {**account, "licenseCode": self.code})
         self.assertEqual((refused[0], refused[1]["needsLicense"], accepted[0]), (403, True, 200))
+
+    def test_a_registered_device_logs_in_with_its_token_and_a_bare_browser_is_asked_for_the_code(self):
+        account = {"username": "tokenuser", "password": "test-only-password"}
+        token = self.post("/api/account/register", {**account, "licenseCode": self.code})[1]["deviceToken"]
+        with_token = self.post("/api/account/login", {**account, "deviceToken": token})
+        bare = self.post("/api/account/login", account)
+        self.assertEqual((with_token[0], bare[0], bare[1]["needsLicense"]), (200, 403, True))
+
+
+class GameSocketLoginTests(unittest.TestCase):
+    def test_a_bare_password_cannot_open_the_game_socket_while_licensing_is_required(self):
+        import fake_flash_server as game
+
+        session = mock.Mock()
+        with mock.patch.object(game, "LICENSE_SERVICE", LicenseService(Path(tempfile.gettempdir()) / "unused-licenses.json")):
+            refused = game.FakeFlashSession._authenticate_licensed(session, "someone", "right-password")
+        self.assertEqual((refused, session.accounts.authenticate_game_login.called), (None, False))
 
 
 if __name__ == "__main__":

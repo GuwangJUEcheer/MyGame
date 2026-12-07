@@ -1204,6 +1204,35 @@ def delete_redemption_code(payload: dict[str, Any]) -> dict[str, Any]:
     return {"code": code}
 
 
+def license_codes_list(payload: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    from license_service import LICENSE_SERVICE
+
+    return LICENSE_SERVICE.rows()
+
+
+def license_codes_generate(payload: dict[str, Any]) -> dict[str, Any]:
+    from license_service import LICENSE_SERVICE
+
+    count = int(payload.get("count", 1))
+    if not 1 <= count <= 200:
+        raise ValueError("一次生成 1-200 个")
+    return {"codes": LICENSE_SERVICE.generate(count, str(payload.get("note") or "").strip()[:120])}
+
+
+def license_codes_reset_devices(payload: dict[str, Any]) -> dict[str, Any]:
+    from license_service import LICENSE_SERVICE
+
+    LICENSE_SERVICE.reset_devices(str(payload.get("code") or ""))
+    return {"code": str(payload.get("code") or "")}
+
+
+def license_codes_set_revoked(payload: dict[str, Any]) -> dict[str, Any]:
+    from license_service import LICENSE_SERVICE
+
+    LICENSE_SERVICE.set_revoked(str(payload.get("code") or ""), bool(payload.get("revoked")))
+    return {"code": str(payload.get("code") or "")}
+
+
 def get_news(payload: dict[str, Any] | None = None) -> dict[str, Any]:
     """Return the current server-side news announcement."""
     server = _server()
@@ -4379,6 +4408,10 @@ ACTIONS = {
     "item": grant_item,
     "clear-inventory": clear_player_inventory,
     "redemption-codes": redemption_codes_list,
+    "license-codes": license_codes_list,
+    "license-codes-generate": license_codes_generate,
+    "license-codes-reset-devices": license_codes_reset_devices,
+    "license-codes-set-revoked": license_codes_set_revoked,
     "create-redemption-code": create_redemption_code,
     "delete-redemption-code": delete_redemption_code,
     "news": get_news,

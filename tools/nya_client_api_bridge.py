@@ -439,7 +439,9 @@ def handle_microclient_post(handler: Any) -> bool:
                     HTTPStatus.UNAUTHORIZED,
                 )
                 return True
-            LICENSE_SERVICE.check_login(account, str(payload.get("license_code", "")), client_ip(handler))
+            device_token = LICENSE_SERVICE.admit(
+                account, str(payload.get("license_code", "")), str(payload.get("device_token", "")), client_ip(handler),
+            )
             session_id = issue_launcher_session(int(account["id"]), str(account["username"]))
             _send_bridge_json(
                 handler,
@@ -449,6 +451,7 @@ def handle_microclient_post(handler: Any) -> bool:
                         "session_id": session_id,
                         "username": str(account["username"]),
                         "account_id": int(account["id"]),
+                        "device_token": device_token,
                     },
                 },
                 set_cookie=f"PHPSESSID={session_id}; Path=/; HttpOnly",
@@ -460,7 +463,7 @@ def handle_microclient_post(handler: Any) -> bool:
             confirm = str(payload.get("confirm_password", password))
             if password != confirm:
                 raise ValueError("两次密码不一致")
-            account = LICENSE_SERVICE.register(username, password, str(payload.get("license_code", "")), client_ip(handler))
+            account, device_token = LICENSE_SERVICE.register(username, password, str(payload.get("license_code", "")), client_ip(handler))
             # Email is accepted for contract compatibility but not persisted yet.
             _ = email
             _send_bridge_json(
@@ -470,6 +473,7 @@ def handle_microclient_post(handler: Any) -> bool:
                     "data": {
                         "username": account["username"],
                         "account_id": int(account["id"]),
+                        "device_token": device_token,
                     },
                     "message": "注册成功",
                 },
