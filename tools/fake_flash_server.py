@@ -40,6 +40,7 @@ import max_equipment
 import sage_mode
 
 from save_persistence import SAVE_SERVICE, SaveFile
+from license_service import LICENSE_SERVICE
 from multiplayer_backend import (
     ACCOUNT_SERVICE,
     TUTOR_LEVEL,
@@ -583,7 +584,6 @@ BYAKUGAN_TENSEIGAN_STAGE, BYAKUGAN_BLESSING_KEY = 2, "白眼:祝福"
 BYAKUGAN_OPEN_ROUQUAN_STAGE = 3                                  # 柔拳-八卦宗掌波: the 柔拳 stage from which the 白眼 can be opened
 BYAKUGAN_FIST_BONUS_MULTIPLIER = 5
 BYAKUGAN_UNMULTIPLIED_ATTRIBUTES = frozenset({"wlkspeed", "atkspeed"})   # a 5x walk speed would make the character fly
-WALK_SPEED_CAP = 300                  # percent; 100 is walking pace, and every growth system adds on top of it
 BYAKUGAN_PALM_DAMAGE_MULTIPLIER = 2
 EIGHT_TRIGRAMS_PALM_SKILL_ID = 3_110
 SECOND_PHASE_BODY_SPACING = 120
@@ -13537,7 +13537,7 @@ class FakeFlashSession:
             self.send_original_packet(ServerOpcode.LOGIN_STATUS, b"\x0c")
             return
 
-        account = self.accounts.authenticate_game_login(username, password)
+        account = self._authenticate_licensed(username, password)
         self.native_flash_direct = (
             self.native_flash_direct or password.startswith("launch:")
         )
@@ -13546,6 +13546,8 @@ class FakeFlashSession:
                 self.send_original_packet(ServerOpcode.LOGIN_STATUS, b"\x04")
                 return
             try:
+                if LICENSE_SERVICE.required:
+                    raise ValueError("accounts are created on the login page with an activation code")
                 public = self.accounts.register(username, password)
             except ValueError:
                 self.send_original_packet(ServerOpcode.LOGIN_STATUS, b"\x04")
@@ -15757,7 +15759,7 @@ class FakeFlashSession:
             self.send_json({"jylx": ServerOpcode.LOGIN_STATUS, "loginStatus": 12})
             return
         username, password, requested_character_id, requested_line = credentials
-        account = self.accounts.authenticate_game_login(username, password)
+        account = self._authenticate_licensed(username, password)
         if account is None:
             self.send_json({"jylx": ServerOpcode.LOGIN_STATUS, "loginStatus": 4})
             return
@@ -15890,6 +15892,12 @@ class FakeFlashSession:
                 self.lan_ip = ticket.advertise_host
             self._bind_character(owner[1], channel_position=ticket.position)
         self.enter_game()
+
+    def _authenticate_licensed(self, username: str, password: str) -> dict[str, Any] | None:
+        """Launch tokens come from the gated login page; once licensing is required a bare password must not open the game socket, because it carries no device token."""
+        if LICENSE_SERVICE.required and not password.startswith("launch:"):
+            return None
+        return self.accounts.authenticate_game_login(username, password, str(self.address[0]))
 
     def _login_credentials(self, read_str: str) -> tuple[str, str, int, int] | None:
         """Decode the JSON emitted by LoginProcessor.loginFromUrl()."""
@@ -53196,7 +53204,7 @@ class FakeFlashSession:
             self._active_item_parameter("wlkspeed_rate"),
             flat_bonus=self._active_item_parameter("wlkspeed"),
         ) + self._editor_buff_bonus("移动速度")
-        return min(WALK_SPEED_CAP, walk_speed)
+        return walk_speed
 
     def _current_walk_speed(self) -> int:
         return self._scale_edo_stat(self._unscaled_current_walk_speed())

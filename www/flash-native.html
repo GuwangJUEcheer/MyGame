@@ -63,6 +63,7 @@
         <div class="sub">登录后将在当前网页中加载原生 Flash。它与 Ruffle 使用同一服务端，可用不同账号同时测试多人功能。</div>
         <div class="row"><label for="account-name">账号</label><input id="account-name" autocomplete="username"></div>
         <div class="row"><label for="account-password">密码</label><input id="account-password" type="password" autocomplete="current-password"></div>
+        <div class="row"><label for="license-code">激活码</label><input id="license-code" autocomplete="off" placeholder="注册必填；新电脑/新浏览器首次登录需要"></div>
         <div class="actions">
           <button id="login-button" type="button">登录</button>
           <button id="register-button" class="secondary" type="button">注册新账号</button>
@@ -232,6 +233,15 @@
         message.textContent = text || "";
       }
 
+      function deviceKey(username) { return "narutoDeviceToken:" + username.toLowerCase(); }
+      function savedDeviceToken(username) {
+        try { return window.localStorage.getItem(deviceKey(username)) || ""; } catch (ignored) { return ""; }
+      }
+      function rememberDeviceToken(username, token) {
+        if (!token) return;
+        try { window.localStorage.setItem(deviceKey(username), token); } catch (ignored) { }
+      }
+
       function submit(registering) {
         var username = document.getElementById("account-name").value.trim();
         var password = document.getElementById("account-password").value;
@@ -243,9 +253,12 @@
         request(
           "POST",
           registering ? "/api/account/register" : "/api/account/login",
-          { username: username, password: password, nativeFlash: true },
+          { username: username, password: password, nativeFlash: true,
+            licenseCode: document.getElementById("license-code").value.trim(),
+            deviceToken: savedDeviceToken(username) },
           function (error, result) {
             if (error) { unlock(error.message); return; }
+            rememberDeviceToken(username, result.deviceToken);
             if (!result.nativeLaunchToken) { unlock("无法取得原生 Flash 启动票据，请重新登录。"); return; }
             startGame(result.account, username, result.nativeLaunchToken);
           }
