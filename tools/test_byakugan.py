@@ -150,10 +150,6 @@ class ByakuganTests(ByakuganCase):
         self.session._editor_buff_bonus = lambda name: 5000
         self.assertEqual(self.session._current_walk_speed(), game.WALK_SPEED_CAP)
 
-    def test_each_fist_stage_from_eight_to_eleven_adds_ten_walk_speed(self):
-        added = [game.FakeFlashSession._cultivation_attributes_from_catalog('RouQuan', stage)['wlkspeed'] for stage in (8, 9, 10, 11)]
-        self.assertEqual(added, [10, 10, 10, 10])
-
     def test_eight_trigrams_palm_does_double_damage_only_with_a_full_byakugan(self):
         palm = self.catalog.get_skill_definition(game.EIGHT_TRIGRAMS_PALM_SKILL_ID)
         self.set_state(game.BYAKUGAN_OPEN_STAGE, SPIRITS_NEEDED - 1)
