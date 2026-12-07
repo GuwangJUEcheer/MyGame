@@ -1,6 +1,6 @@
 """Activation codes: only people who bought a license may own an account.
 
-A code is bound to one account for good. Registering needs an unused code; logging in from an IP the account has not used before needs the account's code once, and the IP is remembered afterwards.
+A code is bound to one account for good. Registering needs an unused code; logging in from an IP the account has not used before needs the account's code once, and the IP is remembered afterwards, up to MAX_IPS_PER_CODE (a shared or cloud-PC-farmed code runs out of IPs).
 Accounts that existed before licensing have no code yet: their first login asks for one and binds it.
 """
 from __future__ import annotations
@@ -20,6 +20,7 @@ CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O/1/I, easy to read 
 CODE_GROUPS = 4
 CODE_GROUP_LENGTH = 4
 LOOPBACK_ADDRESSES = frozenset({"127.0.0.1", "::1"})
+MAX_IPS_PER_CODE = int(os.environ.get("NARUTO_LICENSE_MAX_IPS", "2"))   # one home plus one spare; a cloud-PC farm hits this wall
 
 
 class LicenseError(ValueError):
@@ -105,6 +106,8 @@ class LicenseService:
                 return
             if normalize_code(raw_code) != self._normalized_code(record):
                 raise LicenseError("激活码与该账号不符", needs_code=True)
+            if len(record["ips"]) >= MAX_IPS_PER_CODE:
+                raise LicenseError(f"该激活码已在 {MAX_IPS_PER_CODE} 个网络使用过，不能再增加；请联系管理员", needs_code=False)
             record["ips"].append(ip)
             self._save_locked()
 

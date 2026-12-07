@@ -66,6 +66,12 @@ class LicenseServiceTests(unittest.TestCase):
         self.licenses.check_login(account, "", OTHER_IP)
         self.assertTrue(refused.exception.needs_code)
 
+    def test_a_code_cannot_be_spread_over_more_networks_than_the_limit(self):
+        account = self.accounts.account_by_id(self.register()["id"])
+        self.licenses.check_login(account, self.code, OTHER_IP)
+        with self.assertRaises(LicenseError):
+            self.licenses.check_login(account, self.code, "192.0.2.77")
+
     def test_another_accounts_code_does_not_unlock_a_new_ip(self):
         account = self.accounts.account_by_id(self.register()["id"])
         spare = [format_code(code) for code, record in self.licenses.codes.items() if not record["accountId"]][0]
